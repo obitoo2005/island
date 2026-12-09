@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
+import android.graphics.Insets;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -71,6 +72,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private IslandView.Metrics metrics;
     private boolean portrait = true;
     private boolean hasCutout;
+    /** Where the expanded island's touch window may reach, clear of system gesture edges. */
+    private final Rect shield = new Rect();
     private boolean canvasAttached;
     private boolean touchAttached;
     private boolean closed;
@@ -293,10 +296,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         int width;
         int height;
         if (mode == IslandView.EXPANDED) {
-            // Cover the screen so the touch that dismisses the expanded island goes no further.
-            left = 0;
-            width = WindowManager.LayoutParams.MATCH_PARENT;
-            height = WindowManager.LayoutParams.MATCH_PARENT;
+            // Cover the screen so the touch that dismisses the expanded island goes no further,
+            // but leave the edges free: Home and Back gestures start there, often in windows
+            // that sit below this one. A touch there still collapses the island through
+            // ACTION_OUTSIDE.
+            left = shield.left;
+            width = Math.max(1, shield.width());
+            height = Math.max(1, shield.bottom);
         } else {
             RectF area = new RectF(canvas.targetIsland());
             if (!canvas.targetBubble().isEmpty()) {
@@ -386,6 +392,19 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         } catch (RuntimeException ignored) {
             // Some builds do not report insets for maximum metrics.
         }
+        Insets edges = Insets.NONE;
+        try {
+            WindowInsets insets = maximum.getWindowInsets();
+            edges = Insets.max(insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()),
+                    Insets.max(insets.getInsets(WindowInsets.Type.systemGestures()),
+                            insets.getInsets(WindowInsets.Type.mandatorySystemGestures())));
+        } catch (RuntimeException ignored) {
+            // Fall back to the minimum margins below.
+        }
+        int reserve = Math.round(24f * density);
+        shield.set(Math.max(reserve, edges.left), 0, screenWidth - Math.max(reserve, edges.right),
+                bounds.height() - Math.max(reserve, edges.bottom));
+
         int id = resources.getIdentifier("status_bar_height", "dimen", "android");
         if (id != 0) {
             status = Math.max(status, resources.getDimensionPixelSize(id));
