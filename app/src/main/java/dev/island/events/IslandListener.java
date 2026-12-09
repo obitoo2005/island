@@ -2,6 +2,7 @@ package dev.island.events;
 
 import android.app.KeyguardManager;
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -11,7 +12,9 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.media.AudioManager;
@@ -34,7 +37,9 @@ import android.util.LruCache;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -48,6 +53,8 @@ import dev.island.ui.IslandItem;
 public final class IslandListener extends NotificationListenerService {
     private static final long PAUSED_LINGER = 180_000L;
     private static final long TRANSIENT = 3_000L;
+    /** How long a new notification stays on the island, like an iPhone banner. */
+    private static final long ALERT_TIME = 5_000L;
     private static IslandListener connected;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -56,6 +63,12 @@ public final class IslandListener extends NotificationListenerService {
     private final LruCache<String, Drawable> appIcons = new LruCache<>(16);
     private final LruCache<String, Drawable> smallIcons = new LruCache<>(24);
     private final Runnable render = this::renderNow;
+    private final Runnable clearAlert = this::clearAlert;
+    private final Ranking ranking = new Ranking();
+    /** Keys that already alerted, so updates marked "only alert once" stay quiet. */
+    private final LinkedHashSet<String> alerted = new LinkedHashSet<>();
+    private IslandItem alert;
+    private String alertKey;
     // Separate from render: scheduleRender skips posting while render is queued, so a pending
     // expiry must never look like a pending render.
     private final Runnable expire = this::renderNow;
@@ -146,7 +159,11 @@ public final class IslandListener extends NotificationListenerService {
         try {
             StatusBarNotification[] snapshot = getActiveNotifications();
             if (snapshot != null) {
-                for (StatusBarNotification notification : snapshot) updateNotification(notification);
+                for (StatusBarNotification notification : snapshot) {
+                    updateNotification(notification);
+                    // Already on screen: their later "alert once" updates should stay quiet.
+                    remember(notification.getKey());
+                }
             }
             ComponentName listener = new ComponentName(this, IslandListener.class);
             media.addOnActiveSessionsChangedListener(sessionsChanged, listener, main);
@@ -162,6 +179,9 @@ public final class IslandListener extends NotificationListenerService {
     private void stopSources() {
         main.removeCallbacks(render);
         main.removeCallbacks(expire);
+        main.removeCallbacks(clearAlert);
+        alert = null;
+        alertKey = null;
         main.removeCallbacks(clearCharge);
         main.removeCallbacks(clearRinger);
         charge = null;
@@ -180,13 +200,147 @@ public final class IslandListener extends NotificationListenerService {
     // ---------------------------------------------------------------- notifications
 
     @Override
-    public void onNotificationPosted(StatusBarNotification notification) {
-        if (active && updateNotification(notification)) scheduleRender();
+    public void onNotificationPosted(StatusBarNotification notification, RankingMap rankings) {
+        if (!active || notification == null) return;
+        boolean changed = updateNotification(notification);
+        if (showAlert(notification, rankings)) changed = true;
+        if (changed) scheduleRender();
     }
 
     @Override
     public void onNotificationRemoved(StatusBarNotification notification) {
-        if (notification != null && notifications.remove(notification.getKey()) != null) scheduleRender();
+        if (notification == null) return;
+        String key = notification.getKey();
+        alerted.remove(key);
+        boolean changed = notifications.remove(key) != null;
+        if (key.equals(alertKey)) {
+            main.removeCallbacks(clearAlert);
+            alert = null;
+            alertKey = null;
+            changed = true;
+        }
+        if (changed) scheduleRender();
+    }
+
+    // ---------------------------------------------------------------- alerts from any app
+
+    /** Shows a new notification that would alert the user as a card on the island. */
+    private boolean showAlert(StatusBarNotification sbn, RankingMap rankings) {
+        Notification n = sbn.getNotification();
+        String pkg = sbn.getPackageName();
+        if (n == null || sbn.isOngoing() || getPackageName().equals(pkg)) return false;
+        String key = sbn.getKey();
+        // Android alerts for either a group's summary or its children, never both.
+        boolean summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
+        int behavior = n.getGroupAlertBehavior();
+        if (summary ? behavior != Notification.GROUP_ALERT_SUMMARY
+                : n.getGroup() != null && behavior == Notification.GROUP_ALERT_SUMMARY) return false;
+        if (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
+                || Notification.CATEGORY_TRANSPORT.equals(n.category)
+                || Notification.CATEGORY_SERVICE.equals(n.category)) return false;
+        if ((n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && alerted.contains(key)) return false;
+        if (rankings == null || !rankings.getRanking(key, ranking)
+                || ranking.getImportance() < NotificationManager.IMPORTANCE_DEFAULT
+                || !ranking.matchesInterruptionFilter() || ranking.isSuspended()) return false;
+
+        Bundle e = n.extras;
+        String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
+        CharSequence body = e.getCharSequence(Notification.EXTRA_TEXT);
+        if (body == null || body.length() == 0) body = e.getCharSequence(Notification.EXTRA_BIG_TEXT);
+        String detail = text(body, "");
+        if (title.isEmpty() && detail.isEmpty()) return false;
+        if (title.isEmpty()) title = appLabel(pkg);
+
+        String id = "alert:" + key + ":" + sbn.getPostTime();
+        boolean autoCancel = (n.flags & Notification.FLAG_AUTO_CANCEL) != 0;
+        Runnable dismiss = () -> {
+            if (alert != null && alert.id.equals(id)) clearAlert();
+        };
+        alert = new IslandItem.Builder(id, IslandItem.ALERT)
+                .title(title)
+                .subtitle(detail)
+                .packageName(pkg)
+                .icon(appIcon(pkg))
+                .glyph(smallIcon(sbn))
+                .artwork(avatar(n.getLargeIcon()))
+                .accent(accent(n.color))
+                .open(n.contentIntent)
+                .open(() -> {
+                    // Opening from the island counts as reading it, as it does in the shade.
+                    if (autoCancel) cancelNotification(key);
+                    dismiss.run();
+                })
+                .dismiss(dismiss)
+                .build();
+        alertKey = key;
+        remember(key);
+        main.removeCallbacks(clearAlert);
+        main.postDelayed(clearAlert, ALERT_TIME);
+        return true;
+    }
+
+    private void clearAlert() {
+        main.removeCallbacks(clearAlert);
+        if (alert == null) return;
+        alert = null;
+        alertKey = null;
+        scheduleRender();
+    }
+
+    private void remember(String key) {
+        alerted.remove(key);
+        alerted.add(key);
+        if (alerted.size() > 64) {
+            Iterator<String> oldest = alerted.iterator();
+            oldest.next();
+            oldest.remove();
+        }
+    }
+
+    /** A sender's picture or other large icon, scaled down once. */
+    private Bitmap avatar(Icon icon) {
+        if (icon == null) return null;
+        try {
+            Drawable drawable = icon.loadDrawable(this);
+            if (drawable == null) return null;
+            if (drawable instanceof BitmapDrawable) {
+                Bitmap source = ((BitmapDrawable) drawable).getBitmap();
+                return source == null ? null : Artwork.thumbnail(source, 160);
+            }
+            int w = drawable.getIntrinsicWidth() > 0 ? Math.min(160, drawable.getIntrinsicWidth()) : 160;
+            int h = drawable.getIntrinsicHeight() > 0 ? Math.min(160, drawable.getIntrinsicHeight()) : 160;
+            Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            drawable.setBounds(0, 0, w, h);
+            drawable.draw(new Canvas(bitmap));
+            return bitmap;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether an ongoing notification outside the known categories is a live activity. Apps mark
+     * quiet background services with low importance, so those stay off the island.
+     */
+    private boolean live(StatusBarNotification sbn, Notification n) {
+        String pkg = sbn.getPackageName();
+        if ("android".equals(pkg) || "com.android.systemui".equals(pkg) || getPackageName().equals(pkg)) {
+            return false;
+        }
+        String category = n.category;
+        if (Notification.CATEGORY_TRANSPORT.equals(category) || Notification.CATEGORY_SERVICE.equals(category)
+                || Notification.CATEGORY_SYSTEM.equals(category) || Notification.CATEGORY_STATUS.equals(category)
+                || n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= 36 && (n.flags & Notification.FLAG_PROMOTED_ONGOING) != 0) return true;
+        if (Notification.CATEGORY_PROGRESS.equals(category) || Notification.CATEGORY_WORKOUT.equals(category)
+                || Notification.CATEGORY_LOCATION_SHARING.equals(category)) {
+            return true;
+        }
+        RankingMap rankings = getCurrentRanking();
+        return rankings != null && rankings.getRanking(sbn.getKey(), ranking)
+                && ranking.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT;
     }
 
     private boolean updateNotification(StatusBarNotification sbn) {
@@ -207,6 +361,7 @@ public final class IslandListener extends NotificationListenerService {
         else if (e.getInt(Notification.EXTRA_PROGRESS_MAX) > 0
                 || e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) kind = IslandItem.PROGRESS;
         else if (chronometer && !Notification.CATEGORY_TRANSPORT.equals(n.category)) kind = IslandItem.TIMER;
+        else if (live(sbn, n)) kind = IslandItem.ACTIVITY;
         else return previous != null;
 
         String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
@@ -524,6 +679,7 @@ public final class IslandListener extends NotificationListenerService {
             return;
         }
         List<IslandItem> items = new ArrayList<>(notifications.values());
+        if (alert != null) items.add(alert);
         if (charge != null) items.add(charge);
         if (ringer != null) items.add(ringer);
         IslandItem headphone = headphones.current();
@@ -545,6 +701,7 @@ public final class IslandListener extends NotificationListenerService {
     private static int priority(String kind) {
         switch (kind) {
             case IslandItem.CALL: return 0;
+            case IslandItem.ALERT:
             case IslandItem.RINGER:
             case IslandItem.CHARGING:
             case IslandItem.HEADPHONES: return 1;

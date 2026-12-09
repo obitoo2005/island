@@ -98,6 +98,8 @@ final class IslandView extends View {
         RenderNode node;
         String title = "";
         String subtitle = "";
+        /** The second line of an alert's text. */
+        String detail = "";
         String trailing = "";
         final ArrayList<Hit> hits = new ArrayList<>(4);
         float wave;
@@ -367,6 +369,11 @@ final class IslandView extends View {
         }
         if (IslandItem.TIMER.equals(item.kind)) {
             return 88f * s;
+        }
+        if (IslandItem.ALERT.equals(item.kind)) {
+            body.setTextSize(15f * s);
+            boolean twoLines = !twoLines(item.subtitle, body, m.expandedW - (18f + 18f + 46f + 12f) * s)[1].isEmpty();
+            return (twoLines ? 18f + 66f + 16f : 18f + 46f + 18f) * s;
         }
         float h = 18f + 46f + 18f;
         if (item.progress >= 0 || item.indeterminate) {
@@ -810,6 +817,8 @@ final class IslandView extends View {
                     drawExpandedMedia(canvas, layer, a, now);
                 } else if (IslandItem.TIMER.equals(kind)) {
                     drawExpandedTimer(canvas, layer, a);
+                } else if (IslandItem.ALERT.equals(kind)) {
+                    drawExpandedAlert(canvas, layer, a);
                 } else {
                     drawExpandedActivity(canvas, layer, a);
                 }
@@ -1031,6 +1040,51 @@ final class IslandView extends View {
         }
     }
 
+    /** A notification card: the sender's picture with an app badge, a title and two lines. */
+    private void drawExpandedAlert(Canvas canvas, Layer layer, float a) {
+        IslandItem item = layer.item;
+        RectF f = layer.frame;
+        float s = m.s;
+        float p = 18f * s;
+        float size = 46f * s;
+        float ix = f.left + p;
+        float iy = f.top + p;
+        if (item.artwork != null) {
+            artwork(canvas, layer, ix, iy, size, size / 2f, a);
+            if (item.icon != null) {
+                float badge = 19f * s;
+                float bx = ix + size - badge + 3f * s;
+                float by = iy + size - badge + 3f * s;
+                paint(fill, 0xff000000, a);
+                canvas.drawCircle(bx + badge / 2f, by + badge / 2f, badge / 2f + 2f * s, fill);
+                drawable(canvas, item.icon, bx, by, badge, a, 0);
+            }
+        } else if (item.icon != null) {
+            drawable(canvas, item.icon, ix, iy, size, a, 0);
+        } else {
+            int accent = accent(item);
+            box.set(ix, iy, ix + size, iy + size);
+            paint(fill, (accent & 0x00ffffff) | 0x38000000, a);
+            canvas.drawRoundRect(box, 13f * s, 13f * s, fill);
+            float g = size * 0.56f;
+            symbol(canvas, item, ix + (size - g) / 2f, iy + (size - g) / 2f, g, accent, a);
+        }
+        boolean two = !layer.detail.isEmpty();
+        float tx = ix + size + 12f * s;
+        float base = iy + (two ? 17f : 20f) * s;
+        label.setTextSize(16f * s);
+        paint(label, WHITE, a);
+        label.setTextAlign(Paint.Align.LEFT);
+        canvas.drawText(layer.title, tx, base, label);
+        body.setTextSize(15f * s);
+        paint(body, SECONDARY, a);
+        body.setTextAlign(Paint.Align.LEFT);
+        canvas.drawText(layer.subtitle, tx, base + 20f * s, body);
+        if (two) {
+            canvas.drawText(layer.detail, tx, base + 39f * s, body);
+        }
+    }
+
     private void drawMinimal(Canvas canvas, Layer layer, float cx, float cy, float d, float a, long now) {
         IslandItem item = layer.item;
         if (item == null) {
@@ -1128,6 +1182,8 @@ final class IslandView extends View {
                     prepareMedia(layer);
                 } else if (IslandItem.TIMER.equals(item.kind)) {
                     prepareTimer(layer);
+                } else if (IslandItem.ALERT.equals(item.kind)) {
+                    prepareAlert(layer);
                 } else {
                     prepareActivity(layer);
                 }
@@ -1189,6 +1245,45 @@ final class IslandView extends View {
         layer.title = fit(item.title.isEmpty() ? "Timer" : item.title, label, f.right - p - x);
         body.setTextSize(17f * s);
         layer.subtitle = fit(item.subtitle, body, f.right - p - x);
+    }
+
+    private void prepareAlert(Layer layer) {
+        IslandItem item = layer.item;
+        RectF f = layer.frame;
+        float s = m.s;
+        float p = 18f * s;
+        float tx = f.left + p + 46f * s + 12f * s;
+        float width = f.right - p - tx;
+        label.setTextSize(16f * s);
+        layer.title = fit(item.title, label, width);
+        body.setTextSize(15f * s);
+        String[] lines = twoLines(item.subtitle, body, width);
+        layer.subtitle = lines[0];
+        layer.detail = lines[1];
+    }
+
+    /** Wraps text onto at most two lines at a word boundary, ellipsizing the second. */
+    private static String[] twoLines(String text, TextPaint paint, float width) {
+        String[] lines = {"", ""};
+        if (text == null || width <= 0f) {
+            return lines;
+        }
+        String flat = text.replace('\n', ' ').trim();
+        if (flat.isEmpty()) {
+            return lines;
+        }
+        int count = paint.breakText(flat, true, width, null);
+        if (count >= flat.length()) {
+            lines[0] = flat;
+            return lines;
+        }
+        int cut = flat.lastIndexOf(' ', count);
+        if (cut < count / 2) {
+            cut = count;
+        }
+        lines[0] = flat.substring(0, cut).trim();
+        lines[1] = fit(flat.substring(cut).trim(), paint, width);
+        return lines;
     }
 
     private void prepareActivity(Layer layer) {

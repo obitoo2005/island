@@ -203,7 +203,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             next = IslandView.HIDDEN;
         } else if (primary == null) {
             next = idleEnabled() ? IslandView.IDLE : IslandView.HIDDEN;
-        } else if (expanded) {
+        } else if (expanded || IslandItem.ALERT.equals(primary.kind)) {
+            // A new notification shows as an expanded card, like a banner in the island.
             next = IslandView.EXPANDED;
         } else if (IslandItem.CHARGING.equals(primary.kind) || IslandItem.HEADPHONES.equals(primary.kind)) {
             next = IslandView.WIDE;
@@ -295,7 +296,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         int left;
         int width;
         int height;
-        if (mode == IslandView.EXPANDED) {
+        if (mode == IslandView.EXPANDED && expanded) {
             // Cover the screen so the touch that dismisses the expanded island goes no further,
             // but leave the edges free: Home and Back gestures start there, often in windows
             // that sit below this one. A touch there still collapses the island through
@@ -468,7 +469,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 }
                 return false;
             case MotionEvent.ACTION_DOWN:
-                if (mode == IslandView.EXPANDED && !canvas.targetIsland().contains(x, y)) {
+                if (mode == IslandView.EXPANDED && expanded && !canvas.targetIsland().contains(x, y)) {
                     // Outside the expanded island: collapse and swallow the rest of the gesture.
                     tracking = false;
                     collapse();
@@ -627,6 +628,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void collapse() {
+        IslandItem item = primary();
+        if (!expanded && item != null && IslandItem.ALERT.equals(item.kind)) {
+            if (item.dismiss != null) {
+                item.dismiss.run();
+            }
+            return;
+        }
         if (expanded) {
             expanded = false;
             update();
@@ -641,7 +649,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         if (item.openIntent != null) {
             send(item.openIntent, from);
-        } else if (item.openAction != null) {
+        }
+        if (item.openAction != null) {
             item.openAction.run();
         }
     }

@@ -5,8 +5,13 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.Person;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.drawable.Icon;
 import android.os.Bundle;
 import android.widget.TextView;
 
@@ -14,6 +19,7 @@ import android.widget.TextView;
 public final class TimerActivity extends Activity {
     static final String TITLE = "Pasta timer";
     private static final int ID = 42;
+    private static final int MESSAGE_ID = 43;
 
     /** Posts an ongoing seven-minute countdown that the island should pick up. */
     static void post(Context context) {
@@ -48,11 +54,47 @@ public final class TimerActivity extends Activity {
         context.getSystemService(NotificationManager.class).cancel(ID);
     }
 
+    /** Posts a high-importance chat message with a sender picture, like a messaging app. */
+    static void message(Context context, String text) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel("chat", "Chat",
+                NotificationManager.IMPORTANCE_HIGH));
+        Bitmap face = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(face);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(0xff5e5ce6);
+        canvas.drawCircle(48, 48, 48, paint);
+        paint.setColor(0xffffffff);
+        paint.setTextSize(44);
+        paint.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText("IT", 48, 63, paint);
+        Person sender = new Person.Builder().setName("Island test").setIcon(Icon.createWithBitmap(face)).build();
+        PendingIntent open = PendingIntent.getActivity(context, 3,
+                new Intent(context, TimerActivity.class).putExtra("command", "open"),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        manager.notify(MESSAGE_ID, new Notification.Builder(context, "chat")
+                .setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setLargeIcon(face)
+                .setCategory(Notification.CATEGORY_MESSAGE)
+                .setStyle(new Notification.MessagingStyle(new Person.Builder().setName("Me").build())
+                        .addMessage(text, System.currentTimeMillis(), sender))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build());
+    }
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if ("clear".equals(getIntent().getStringExtra("command"))) {
+        String command = getIntent().getStringExtra("command");
+        if ("clear".equals(command)) {
             clear(this);
+            finish();
+            return;
+        }
+        if ("message".equals(command)) {
+            String text = getIntent().getStringExtra("text");
+            message(this, text == null ? "This is a test message from the Island test app." : text);
             finish();
             return;
         }

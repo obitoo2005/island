@@ -19,6 +19,8 @@ public final class IslandItem {
     public static final String HEADPHONES = "headphones";
     public static final String RINGER = "ringer";
     public static final String ACTIVITY = "activity";
+    /** A new notification from any app, shown briefly as an expanded card. */
+    public static final String ALERT = "alert";
 
     /** Marks an item without a running clock. */
     public static final long NO_CLOCK = Long.MIN_VALUE;
@@ -36,7 +38,10 @@ public final class IslandItem {
     /** Zero means the default accent for the kind. */
     public final int accent;
     public final PendingIntent openIntent;
+    /** Runs after {@link #openIntent} is sent, or alone when there is no intent. */
     public final Runnable openAction;
+    /** Runs when the user dismisses a transient item, such as by swiping it away. */
+    public final Runnable dismiss;
     public final List<Action> actions;
     /** In {@link android.os.SystemClock#elapsedRealtime()} time. */
     public final long clockBase;
@@ -67,6 +72,7 @@ public final class IslandItem {
         accent = b.accent;
         openIntent = b.openIntent;
         openAction = b.openAction;
+        dismiss = b.dismiss;
         actions = b.actions.isEmpty() ? Collections.emptyList()
                 : Collections.unmodifiableList(new ArrayList<>(b.actions));
         clockBase = b.clockBase;
@@ -138,6 +144,7 @@ public final class IslandItem {
         private int accent;
         private PendingIntent openIntent;
         private Runnable openAction;
+        private Runnable dismiss;
         private final List<Action> actions = new ArrayList<>(3);
         private long clockBase = NO_CLOCK;
         private boolean countDown;
@@ -168,6 +175,7 @@ public final class IslandItem {
         public Builder open(PendingIntent value) { openIntent = value; return this; }
         public Builder open(Runnable value) { openAction = value; return this; }
         public Builder level(int value) { level = value; return this; }
+        public Builder dismiss(Runnable value) { dismiss = value; return this; }
 
         public Builder action(Action value) {
             if (value != null) {
