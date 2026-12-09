@@ -57,6 +57,8 @@ public final class IslandSmoke extends Instrumentation {
             TimerActivity.clear(getContext());
             await("notification removal to clear the island", () -> island(TimerActivity.TITLE) == null);
 
+            verifyMessage();
+
             // Switch between ring and vibrate, then put the user's mode back.
             audio = getContext().getSystemService(AudioManager.class);
             ringerMode = audio.getRingerMode();
@@ -67,15 +69,43 @@ public final class IslandSmoke extends Instrumentation {
             String restored = ringing ? "Ring"
                     : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
             await("the restored ringer mode to reach the island", () -> island(restored) != null);
-            result.putString("stream", "\nPASS · timer posted, held, collapsed, opened and removed; ringer shown.\n");
+            result.putString("stream", "\nPASS · timer controls, message swipe and tap, and ringer changes.\n");
             code = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL · " + android.util.Log.getStackTraceString(failure) + "\n");
         } finally {
             TimerActivity.clear(getContext());
+            TimerActivity.clearMessage(getContext());
             restoreRinger();
             finish(code, result);
         }
+    }
+
+    private void verifyMessage() throws Exception {
+        TimerActivity.clearMessage(getContext());
+        TimerActivity.message(getContext(), TimerActivity.MESSAGE, false);
+        Rect bounds = messageBounds();
+        int x = bounds.centerX();
+        shell("input swipe " + x + " " + bounds.centerY() + " " + x + " " + bounds.top + " 120");
+        await("a swipe up to dismiss the message card", 1_500,
+                () -> island(TimerActivity.MESSAGE) == null);
+        if (!TimerActivity.hasMessage(getContext())) {
+            throw new AssertionError("Dismissing the message card removed the notification");
+        }
+
+        TimerActivity.message(getContext(), TimerActivity.MESSAGE, false);
+        bounds = messageBounds();
+        shell("input tap " + bounds.centerX() + " " + bounds.centerY());
+        await("the message tap to open the posting app", () -> find("Opened from Island") != null);
+        await("the opened message notification to clear", () -> !TimerActivity.hasMessage(getContext()));
+        shell("input keyevent KEYCODE_HOME");
+    }
+
+    private Rect messageBounds() {
+        await("the message to reach the island", () -> island(TimerActivity.MESSAGE) != null);
+        Rect bounds = new Rect();
+        island(TimerActivity.MESSAGE).getBoundsInScreen(bounds);
+        return bounds;
     }
 
     private void restoreRinger() {
@@ -115,7 +145,11 @@ public final class IslandSmoke extends Instrumentation {
     }
 
     private static void await(String step, BooleanSupplier complete) {
-        long end = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(10);
+        await(step, TimeUnit.SECONDS.toMillis(10), complete);
+    }
+
+    private static void await(String step, long timeoutMs, BooleanSupplier complete) {
+        long end = SystemClock.elapsedRealtime() + timeoutMs;
         while (!complete.getAsBoolean()) {
             if (SystemClock.elapsedRealtime() >= end) throw new AssertionError("Timed out waiting for " + step);
             SystemClock.sleep(100);

@@ -78,7 +78,8 @@ The `smoke` module builds a test APK that instruments itself rather than Island,
 2. swipes up to collapse it;
 3. taps it to open the posting app;
 4. cancels the notification and waits for the island to clear;
-5. switches the ringer between ring and vibrate, waits for each on the island, then restores your mode.
+5. swipes away a message card while keeping its notification in the shade, then posts it again and taps to open it;
+6. switches the ringer between ring and vibrate, waits for each on the island, then restores your mode.
 
 Run it on an unlocked phone with Island set up as described above:
 

@@ -18,6 +18,7 @@ import android.widget.TextView;
 /** The source app for the smoke test. It lives in the test APK, so opening it crosses a package boundary. */
 public final class TimerActivity extends Activity {
     static final String TITLE = "Pasta timer";
+    static final String MESSAGE = "This is a test message from the Island test app.";
     private static final int ID = 42;
     private static final int MESSAGE_ID = 43;
 
@@ -54,11 +55,12 @@ public final class TimerActivity extends Activity {
         context.getSystemService(NotificationManager.class).cancel(ID);
     }
 
-    /** Posts a high-importance chat message with a sender picture, like a messaging app. */
-    static void message(Context context, String text) {
+    /** Posts a chat message with a sender picture, like a messaging app. */
+    static void message(Context context, String text, boolean headsUp) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel("chat", "Chat",
-                NotificationManager.IMPORTANCE_HIGH));
+        String channel = headsUp ? "chat" : "chat_smoke";
+        manager.createNotificationChannel(new NotificationChannel(channel, "Chat",
+                headsUp ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT));
         Bitmap face = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(face);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -72,15 +74,26 @@ public final class TimerActivity extends Activity {
         PendingIntent open = PendingIntent.getActivity(context, 3,
                 new Intent(context, TimerActivity.class).putExtra("command", "open"),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        manager.notify(MESSAGE_ID, new Notification.Builder(context, "chat")
+        manager.notify(MESSAGE_ID, new Notification.Builder(context, channel)
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setLargeIcon(face)
                 .setCategory(Notification.CATEGORY_MESSAGE)
                 .setStyle(new Notification.MessagingStyle(new Person.Builder().setName("Me").build())
                         .addMessage(text, System.currentTimeMillis(), sender))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build());
+    }
+
+    static boolean hasMessage(Context context) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        for (var notification : manager.getActiveNotifications()) {
+            if (notification.getId() == MESSAGE_ID) return true;
+        }
+        return false;
+    }
+
+    static void clearMessage(Context context) {
+        context.getSystemService(NotificationManager.class).cancel(MESSAGE_ID);
     }
 
     @Override
@@ -94,7 +107,12 @@ public final class TimerActivity extends Activity {
         }
         if ("message".equals(command)) {
             String text = getIntent().getStringExtra("text");
-            message(this, text == null ? "This is a test message from the Island test app." : text);
+            message(this, text == null ? MESSAGE : text, true);
+            finish();
+            return;
+        }
+        if ("clear_message".equals(command)) {
+            clearMessage(this);
             finish();
             return;
         }

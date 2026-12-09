@@ -4,6 +4,7 @@ import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.Person;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -28,6 +29,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Parcelable;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.service.notification.NotificationListenerService;
@@ -252,7 +254,8 @@ public final class IslandListener extends NotificationListenerService {
         if (title.isEmpty()) title = appLabel(pkg);
 
         String id = "alert:" + key + ":" + sbn.getPostTime();
-        boolean autoCancel = (n.flags & Notification.FLAG_AUTO_CANCEL) != 0;
+        PendingIntent open = n.contentIntent;
+        boolean autoCancel = open != null && (n.flags & Notification.FLAG_AUTO_CANCEL) != 0;
         Runnable dismiss = () -> {
             if (alert != null && alert.id.equals(id)) clearAlert();
         };
@@ -262,9 +265,9 @@ public final class IslandListener extends NotificationListenerService {
                 .packageName(pkg)
                 .icon(appIcon(pkg))
                 .glyph(smallIcon(sbn))
-                .artwork(avatar(n.getLargeIcon()))
+                .artwork(alertArtwork(n))
                 .accent(accent(n.color))
-                .open(n.contentIntent)
+                .open(open)
                 .open(() -> {
                     // Opening from the island counts as reading it, as it does in the shade.
                     if (autoCancel) cancelNotification(key);
@@ -295,6 +298,28 @@ public final class IslandListener extends NotificationListenerService {
             oldest.next();
             oldest.remove();
         }
+    }
+
+    @SuppressWarnings("deprecation") // Android 12 uses the original Bundle overload.
+    private Bitmap alertArtwork(Notification notification) {
+        Bitmap artwork = avatar(notification.getLargeIcon());
+        if (artwork != null) return artwork;
+
+        try {
+            Parcelable[] entries = notification.extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+            if (entries == null) return null;
+            List<Notification.MessagingStyle.Message> messages =
+                    Notification.MessagingStyle.Message.getMessagesFromBundleArray(entries);
+            for (int i = messages.size() - 1; i >= 0; i--) {
+                Person sender = messages.get(i).getSenderPerson();
+                if (sender != null && sender.getName() != null && sender.getName().length() > 0) {
+                    return avatar(sender.getIcon());
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+        return null;
     }
 
     /** A sender's picture or other large icon, scaled down once. */

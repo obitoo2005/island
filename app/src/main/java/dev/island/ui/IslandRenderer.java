@@ -647,8 +647,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             expanded = false;
             update();
         }
-        if (item.openIntent != null) {
-            send(item.openIntent, from);
+        if (item.openIntent != null && !send(item.openIntent, from)) {
+            return;
         }
         if (item.openAction != null) {
             item.openAction.run();
@@ -670,7 +670,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
     }
 
-    private void send(PendingIntent intent, RectF from) {
+    private boolean send(PendingIntent intent, RectF from) {
         Bundle options = null;
         if (intent.isActivity()) {
             ActivityOptions launch;
@@ -692,8 +692,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         try {
             intent.send(context, 0, null, null, null, null, options);
+            return true;
         } catch (PendingIntent.CanceledException | RuntimeException failure) {
             Log.w(TAG, "Activity target is gone", failure);
+            return false;
         }
     }
 
