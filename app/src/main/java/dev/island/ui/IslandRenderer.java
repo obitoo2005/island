@@ -289,13 +289,23 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             removeTouch();
             return;
         }
-        RectF area = new RectF(canvas.targetIsland());
-        if (!canvas.targetBubble().isEmpty()) {
-            area.union(canvas.targetBubble());
+        int left;
+        int width;
+        int height;
+        if (mode == IslandView.EXPANDED) {
+            // Cover the screen so the touch that dismisses the expanded island goes no further.
+            left = 0;
+            width = WindowManager.LayoutParams.MATCH_PARENT;
+            height = WindowManager.LayoutParams.MATCH_PARENT;
+        } else {
+            RectF area = new RectF(canvas.targetIsland());
+            if (!canvas.targetBubble().isEmpty()) {
+                area.union(canvas.targetBubble());
+            }
+            left = (int) Math.floor(area.left);
+            width = Math.max(1, (int) Math.ceil(area.right) - left);
+            height = Math.max(1, (int) Math.ceil(area.bottom + 4f * density));
         }
-        int left = (int) Math.floor(area.left);
-        int width = Math.max(1, (int) Math.ceil(area.right) - left);
-        int height = Math.max(1, (int) Math.ceil(area.bottom + 4f * density));
         if (touchAttached && left == touchX && width == touchWidth && height == touchHeight) {
             return;
         }
@@ -439,6 +449,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 }
                 return false;
             case MotionEvent.ACTION_DOWN:
+                if (mode == IslandView.EXPANDED && !canvas.targetIsland().contains(x, y)) {
+                    // Outside the expanded island: collapse and swallow the rest of the gesture.
+                    tracking = false;
+                    collapse();
+                    return true;
+                }
                 tracking = true;
                 swiping = false;
                 longFired = false;

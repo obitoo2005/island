@@ -56,6 +56,9 @@ public final class IslandListener extends NotificationListenerService {
     private final LruCache<String, Drawable> appIcons = new LruCache<>(16);
     private final LruCache<String, Drawable> smallIcons = new LruCache<>(24);
     private final Runnable render = this::renderNow;
+    // Separate from render: scheduleRender skips posting while render is queued, so a pending
+    // expiry must never look like a pending render.
+    private final Runnable expire = this::renderNow;
     private final Runnable checkRenderer = this::checkRenderer;
     private final Runnable clearCharge = () -> { charge = null; scheduleRender(); };
     private final Runnable clearRinger = () -> { ringer = null; scheduleRender(); };
@@ -158,6 +161,7 @@ public final class IslandListener extends NotificationListenerService {
 
     private void stopSources() {
         main.removeCallbacks(render);
+        main.removeCallbacks(expire);
         main.removeCallbacks(clearCharge);
         main.removeCallbacks(clearRinger);
         charge = null;
@@ -534,7 +538,8 @@ public final class IslandListener extends NotificationListenerService {
         }
         items.sort((a, b) -> Integer.compare(priority(a.kind), priority(b.kind)));
         IslandHub.publish(items, true);
-        if (expiry != Long.MAX_VALUE) main.postDelayed(render, expiry + 50L);
+        main.removeCallbacks(expire);
+        if (expiry != Long.MAX_VALUE) main.postDelayed(expire, expiry + 50L);
     }
 
     private static int priority(String kind) {
