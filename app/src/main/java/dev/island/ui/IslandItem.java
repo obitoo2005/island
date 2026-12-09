@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /** An immutable snapshot of one live activity. Reuse the id when the same activity updates. */
 public final class IslandItem {
@@ -30,7 +31,7 @@ public final class IslandItem {
     public final String title;
     public final String subtitle;
     public final String packageName;
-    /** Full-color app icon, used in expanded layouts. */
+    /** Full-color launcher or app icon. */
     public final Drawable icon;
     /** Monochrome symbol, such as a notification's small icon. Tinted with the accent. */
     public final Drawable glyph;
@@ -109,6 +110,26 @@ public final class IslandItem {
 
     static boolean same(IslandItem first, IslandItem second) {
         return first == second || first != null && second != null && first.id.equals(second.id);
+    }
+
+    /** Reposted ongoing notifications often have exactly the same content and actions. */
+    public boolean matchesOngoingNotification(IslandItem previous) {
+        if (previous == null || !id.equals(previous.id) || !kind.equals(previous.kind)
+                || !title.equals(previous.title) || !subtitle.equals(previous.subtitle)
+                || icon != previous.icon || glyph != previous.glyph || accent != previous.accent
+                || !Objects.equals(openIntent, previous.openIntent)
+                || clockBase != previous.clockBase || countDown != previous.countDown
+                || progress != previous.progress || indeterminate != previous.indeterminate
+                || actions.size() != previous.actions.size()) {
+            return false;
+        }
+        for (int i = 0; i < actions.size(); i++) {
+            Action action = actions.get(i);
+            Action old = previous.actions.get(i);
+            if (action.role != old.role || !action.label.equals(old.label)
+                    || !Objects.equals(action.intent, old.intent)) return false;
+        }
+        return true;
     }
 
     public static final class Action {

@@ -444,6 +444,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.cx = cx;
         next.top = top;
         next.h = h;
+        next.cutoutRight = hole == null ? 0f : hole.right;
         next.idleW = Math.max(126f * s, hole == null ? 0f : hole.width() + h * 0.8f);
         next.compactW = Math.min(screenWidth - 2f * margin, Math.max(232f * s, next.idleW + 2f * 46f * s));
         next.expandedW = screenWidth - 2f * margin;

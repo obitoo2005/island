@@ -12,6 +12,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -370,11 +371,12 @@ public final class IslandListener extends NotificationListenerService {
 
     private boolean updateNotification(StatusBarNotification sbn) {
         if (sbn == null) return false;
-        IslandItem previous = notifications.remove(sbn.getKey());
+        String key = sbn.getKey();
+        IslandItem previous = notifications.get(key);
         Notification n = sbn.getNotification();
         if (n == null || n.visibility == Notification.VISIBILITY_SECRET
                 || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || !sbn.isOngoing()) {
-            return previous != null;
+            return notifications.remove(key) != null;
         }
         Bundle e = n.extras;
         boolean chronometer = e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
@@ -386,13 +388,14 @@ public final class IslandListener extends NotificationListenerService {
         else if (e.getInt(Notification.EXTRA_PROGRESS_MAX) > 0
                 || e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) kind = IslandItem.PROGRESS;
         else if (chronometer && !Notification.CATEGORY_TRANSPORT.equals(n.category)) kind = IslandItem.TIMER;
-        else if (live(sbn, n)) kind = IslandItem.ACTIVITY;
-        else return previous != null;
+        else if (live(sbn, n)) kind = Notification.CATEGORY_PROGRESS.equals(n.category)
+                ? IslandItem.PROGRESS : IslandItem.ACTIVITY;
+        else return notifications.remove(key) != null;
 
         String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
         String detail = text(e.getCharSequence(Notification.EXTRA_TEXT), "");
         String pkg = sbn.getPackageName();
-        IslandItem.Builder item = new IslandItem.Builder(sbn.getKey(), kind)
+        IslandItem.Builder item = new IslandItem.Builder(key, kind)
                 .title(title.isEmpty() ? appLabel(pkg) : title)
                 .subtitle(detail)
                 .packageName(pkg)
@@ -440,8 +443,13 @@ public final class IslandListener extends NotificationListenerService {
                 added++;
             }
         }
-        if (notifications.size() >= 24) notifications.remove(notifications.keySet().iterator().next());
-        notifications.put(sbn.getKey(), item.build());
+        IslandItem next = item.build();
+        if (next.matchesOngoingNotification(previous)) return false;
+        if (previous != null) notifications.remove(key);
+        if (previous == null && notifications.size() >= 24) {
+            notifications.remove(notifications.keySet().iterator().next());
+        }
+        notifications.put(key, next);
         return true;
     }
 
@@ -483,7 +491,12 @@ public final class IslandListener extends NotificationListenerService {
         Drawable icon = appIcons.get(pkg);
         if (icon == null) {
             try {
-                icon = getPackageManager().getApplicationIcon(pkg);
+                PackageManager pm = getPackageManager();
+                Intent launcher = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setPackage(pkg);
+                ResolveInfo activity = pm.resolveActivity(launcher, 0);
+                icon = activity != null && activity.activityInfo != null && pkg.equals(activity.activityInfo.packageName)
+                        ? activity.loadIcon(pm) : pm.getApplicationIcon(pkg);
                 appIcons.put(pkg, icon);
             } catch (PackageManager.NameNotFoundException missing) {
                 return null;
@@ -733,7 +746,8 @@ public final class IslandListener extends NotificationListenerService {
             case IslandItem.NAVIGATION: return 2;
             case IslandItem.TIMER: return 3;
             case IslandItem.MEDIA: return 4;
-            default: return 5;
+            case IslandItem.PROGRESS: return 5;
+            default: return 6;
         }
     }
 
