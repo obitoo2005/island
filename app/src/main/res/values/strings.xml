@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">Island</string>
+    <string name="intro">Music, calls, timers and directions in a Dynamic Island at the top of your screen.</string>
+    <string name="enable_island">Enable Island</string>
+    <string name="show_idle">Show the island when nothing is playing</string>
+    <string name="access">Android permissions</string>
+    <string name="island_help">Android only lets accessibility services draw over the status bar, so the island needs this to sit where an iPhone\'s does. Island requests no accessibility events and never reads your screen. On Android 13 and later, if the switch is greyed out, open App info for Island, tap ⋮ and choose Allow restricted settings.</string>
+    <string name="listener_help">Android grants broad notification access. Island uses it to find ongoing activities and media controls. Processing stays on your phone.</string>
+    <string name="using_island">Using the island</string>
+    <string name="gestures">Tap the island to open the app. Touch and hold, or pull it down, for details and controls. Swipe sideways to switch between two activities. Swipe up or tap outside to close it.</string>
+    <string name="try_sample">Try sample activities</string>
+    <string name="sample_started">Sample music and timer are on the island for two minutes.</string>
+    <string name="state_off">Off. Turn on Island when you’re ready.</string>
+    <string name="state_access">Allow both permissions below to show live activities.</string>
+    <string name="state_ready">On. The island appears when a supported activity starts.</string>
+    <string name="island_grant">Turn on Island in Accessibility</string>
+    <string name="island_manage">Accessibility · On</string>
+    <string name="listener_grant">Allow notification access</string>
+    <string name="listener_manage">Notification access · Allowed</string>
+    <string name="settings_unavailable">Open Android Settings and search for this permission.</string>
+    <string name="island_required">Turn on Island in Accessibility to try the island.</string>
+    <string name="service_description">Draws the Dynamic Island over the status bar and handles its touches. Island requests no accessibility events, does not read the screen, and does not perform actions for you.</string>
+    <string name="recovery_channel">Island status</string>
+    <string name="recovery_title">Island is paused</string>
+    <string name="recovery_restart">Android stopped Island’s accessibility service. Tap here, open Island, turn it off, then turn it on again.</string>
+    <string name="recovery_enable">Island is on but can’t draw yet. Tap here, open Island and turn it on.</string>
+</resources>

@@ -1,0 +1,70 @@
+package dev.island;
+
+import java.util.Collections;
+import java.util.List;
+
+import dev.island.ui.IslandItem;
+
+/**
+ * Connects the notification listener, which finds activities, to the accessibility service, which
+ * draws them. Both run in this process and either can start first. Main thread only.
+ */
+public final class IslandHub {
+    public interface Renderer {
+        /** {@code present} is false while the screen is off, locked, or Island is turned off. */
+        void render(List<IslandItem> items, boolean present);
+    }
+
+    private static Renderer renderer;
+    private static List<IslandItem> live = Collections.emptyList();
+    private static boolean livePresent;
+    private static List<IslandItem> preview;
+
+    private IslandHub() {}
+
+    public static void publish(List<IslandItem> items, boolean present) {
+        live = items;
+        livePresent = present;
+        push();
+    }
+
+    /** Shows sample activities instead of live ones. Pass null to return to live activities. */
+    public static void preview(List<IslandItem> items) {
+        preview = items;
+        push();
+    }
+
+    public static boolean previewing() {
+        return preview != null;
+    }
+
+    public static void attach(Renderer next) {
+        renderer = next;
+        push();
+    }
+
+    public static void detach(Renderer old) {
+        if (renderer == old) {
+            renderer = null;
+        }
+    }
+
+    public static boolean connected() {
+        return renderer != null;
+    }
+
+    public static void refresh() {
+        push();
+    }
+
+    private static void push() {
+        if (renderer == null) {
+            return;
+        }
+        if (preview != null) {
+            renderer.render(preview, true);
+        } else {
+            renderer.render(live, livePresent);
+        }
+    }
+}

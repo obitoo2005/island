@@ -1,0 +1,22 @@
+plugins {
+    id 'com.android.test'
+}
+
+// A separate test APK that instruments itself. Instrumenting dev.island would restart Island's
+// process, and Android leaves an accessibility service switched off after its process dies.
+android {
+    namespace 'dev.island.fixture'
+    compileSdk 36
+    targetProjectPath ':app'
+
+    defaultConfig {
+        minSdk 31
+        targetSdk 36
+        testInstrumentationRunner 'dev.island.fixture.IslandSmoke'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    experimentalProperties['android.experimental.self-instrumenting'] = true
+}
