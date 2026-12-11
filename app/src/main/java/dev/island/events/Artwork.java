@@ -30,35 +30,58 @@ final class Artwork {
         }
     }
 
-    /** A bright, saturated color from the artwork, weighted toward its most colorful pixels. */
+    /**
+     * Dominant vibrant accent extracted via 12-hue bucketing so complementary colors in album art
+     * do not cancel out into grey. Falls back to white/blue when monochrome.
+     */
     static int accent(Bitmap bitmap) {
         try {
             Bitmap tiny = Bitmap.createScaledBitmap(bitmap, 12, 12, true);
             float[] hsv = new float[3];
-            double r = 0;
-            double g = 0;
-            double b = 0;
-            double total = 0;
+            double[] bucketWeight = new double[12];
+            double[] bucketR = new double[12];
+            double[] bucketG = new double[12];
+            double[] bucketB = new double[12];
+            double grayScore = 0;
+
             for (int y = 0; y < 12; y++) {
                 for (int x = 0; x < 12; x++) {
                     int pixel = tiny.getPixel(x, y);
+                    if (Color.alpha(pixel) < 128) {
+                        continue;
+                    }
                     Color.colorToHSV(pixel, hsv);
-                    double weight = 0.05 + hsv[1] * hsv[2] * hsv[2];
-                    r += Color.red(pixel) * weight;
-                    g += Color.green(pixel) * weight;
-                    b += Color.blue(pixel) * weight;
-                    total += weight;
+                    if (hsv[1] < 0.16f || hsv[2] < 0.14f) {
+                        grayScore += 0.05;
+                        continue;
+                    }
+                    int bucket = Math.min(11, Math.max(0, (int) (hsv[0] / 30f)));
+                    double weight = hsv[1] * hsv[1] * hsv[2];
+                    bucketWeight[bucket] += weight;
+                    bucketR[bucket] += Color.red(pixel) * weight;
+                    bucketG[bucket] += Color.green(pixel) * weight;
+                    bucketB[bucket] += Color.blue(pixel) * weight;
                 }
             }
             if (tiny != bitmap) {
                 tiny.recycle();
             }
-            int average = Color.rgb((int) (r / total), (int) (g / total), (int) (b / total));
-            Color.colorToHSV(average, hsv);
-            if (hsv[1] < 0.12f) {
-                return 0xffebebf5;
+
+            int best = -1;
+            double bestWeight = 0.05;
+            for (int i = 0; i < 12; i++) {
+                if (bucketWeight[i] > bestWeight) {
+                    bestWeight = bucketWeight[i];
+                    best = i;
+                }
             }
-            hsv[1] = Math.max(0.4f, Math.min(1f, hsv[1] * 1.25f));
+            if (best < 0) {
+                return grayScore > 0 ? 0xff0a84ff : 0xffebebf5;
+            }
+            int average = Color.rgb((int) (bucketR[best] / bestWeight),
+                    (int) (bucketG[best] / bestWeight), (int) (bucketB[best] / bestWeight));
+            Color.colorToHSV(average, hsv);
+            hsv[1] = Math.max(0.45f, Math.min(1f, hsv[1] * 1.2f));
             hsv[2] = Math.max(0.88f, hsv[2]);
             return Color.HSVToColor(hsv);
         } catch (RuntimeException unreadable) {

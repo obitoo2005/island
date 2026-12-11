@@ -5,15 +5,15 @@ package dev.island.ui;
  * 60, 90, 120 or 165 Hz display all trace the same curve. Retargeting keeps the current velocity,
  * which is what makes interrupted gestures feel continuous.
  */
-final class Spring {
-    float value;
-    float target;
-    float velocity;
+public final class Spring {
+    public float value;
+    public float target;
+    public float velocity;
     private final float precision;
     private double omega;
     private double zeta;
 
-    Spring(float initial, float precision) {
+    public Spring(float initial, float precision) {
         value = initial;
         target = initial;
         this.precision = precision;
@@ -21,23 +21,29 @@ final class Spring {
     }
 
     /** Uses SwiftUI's parameters: response is the period in seconds, damping 1 means no bounce. */
-    void configure(float response, float dampingFraction) {
+    public void configure(float response, float dampingFraction) {
         omega = 2.0 * Math.PI / Math.max(0.02f, response);
         zeta = Math.max(0.05f, dampingFraction);
     }
 
-    void snap(float to) {
+    /** Configures the spring from stiffness (k) and damping ratio (zeta), matching Compose spring(). */
+    public void configureStiffness(float stiffness, float dampingRatio) {
+        omega = Math.sqrt(Math.max(1.0f, stiffness));
+        zeta = Math.max(0.05f, dampingRatio);
+    }
+
+    public void snap(float to) {
         value = to;
         target = to;
         velocity = 0f;
     }
 
-    boolean moving() {
+    public boolean moving() {
         return value != target || velocity != 0f;
     }
 
     /** Advances by {@code dt} seconds. Returns true while the spring is still moving. */
-    boolean step(double dt) {
+    public boolean step(double dt) {
         if (!moving()) {
             return false;
         }

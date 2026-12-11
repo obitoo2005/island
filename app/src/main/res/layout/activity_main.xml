@@ -12,28 +12,76 @@
             android:layout_marginTop="16dp" android:text="@string/app_name" android:textColor="#F8F8F5"
             android:textSize="44sp" android:fontFamily="sans-serif-medium" android:letterSpacing="-0.04"/>
         <TextView style="@style/Body" android:text="@string/intro" />
+
         <LinearLayout android:id="@+id/status_card" style="@style/Card" android:layout_marginTop="24dp">
             <Switch android:id="@+id/enabled" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:minHeight="48dp"
                 android:switchPadding="12dp" android:text="@string/enable_island"
                 android:textSize="20sp" android:fontFamily="sans-serif-medium" android:textColor="#F8F8F5"/>
             <TextView android:id="@+id/state" style="@style/Body" android:accessibilityLiveRegion="polite"/>
-            <View android:layout_width="match_parent" android:layout_height="1dp"
-                android:layout_marginTop="16dp" android:layout_marginBottom="8dp" android:background="#363A3C"/>
-            <Switch android:id="@+id/idle" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:minHeight="48dp"
-                android:switchPadding="12dp" android:text="@string/show_idle"
-                android:textSize="16sp" android:textColor="#F8F8F5"/>
+            <View style="@style/CardDivider"/>
+            <Switch android:id="@+id/idle" style="@style/ToggleRow" android:text="@string/show_idle"/>
+            <Switch android:id="@+id/privacy_dots" style="@style/ToggleRow" android:text="@string/privacy_dots"/>
+            <Switch android:id="@+id/hide_fullscreen" style="@style/ToggleRow" android:text="@string/hide_fullscreen"/>
+            <Switch android:id="@+id/notification_drop" style="@style/ToggleRow" android:text="@string/notification_drop"/>
+            <TextView style="@style/Body" android:textSize="13sp" android:text="@string/notification_drop_help"
+                android:layout_marginBottom="6dp"/>
+            <Switch android:id="@+id/lockscreen" style="@style/ToggleRow" android:text="@string/show_lockscreen"/>
+            <TextView style="@style/Body" android:textSize="13sp" android:text="@string/show_lockscreen_help"/>
+            <View style="@style/CardDivider"/>
+            <Button android:id="@+id/flashlight_toggle" style="@style/AccessButton"
+                android:text="@string/flashlight_on"/>
+            <TextView style="@style/Body" android:textSize="13sp" android:text="@string/flashlight_help"/>
         </LinearLayout>
+
         <TextView style="@style/SectionTitle" android:text="@string/access" />
         <LinearLayout style="@style/Card">
             <Button android:id="@+id/island_access" style="@style/AccessButton" />
             <TextView style="@style/Body" android:text="@string/island_help" />
-            <View android:layout_width="match_parent" android:layout_height="1dp"
-                android:layout_marginTop="16dp" android:layout_marginBottom="12dp" android:background="#363A3C"/>
+            <View style="@style/CardDivider"/>
             <Button android:id="@+id/listener_access" style="@style/AccessButton" />
             <TextView style="@style/Body" android:text="@string/listener_help" />
+            <View style="@style/CardDivider"/>
+            <Button android:id="@+id/bluetooth_access" style="@style/AccessButton" />
+            <TextView style="@style/Body" android:text="@string/bluetooth_help" />
+            <View style="@style/CardDivider"/>
+            <Button android:id="@+id/battery_access" style="@style/AccessButton" />
+            <TextView style="@style/Body" android:text="@string/battery_help" />
+            <TextView android:id="@+id/oem_notice" style="@style/Body" android:layout_marginTop="12dp"
+                android:textColor="#FF9F0A" android:visibility="gone" android:text="@string/oem_pill_notice"/>
         </LinearLayout>
+
+        <LinearLayout android:id="@+id/xiaomi_card" style="@style/Card"
+            android:layout_marginTop="24dp" android:visibility="gone">
+            <TextView style="@style/Body" android:textColor="#FF9F0A" android:textSize="17sp"
+                android:fontFamily="sans-serif-medium" android:text="@string/xiaomi_title"/>
+            <TextView style="@style/Body" android:textSize="13sp" android:text="@string/xiaomi_help"/>
+            <Button android:id="@+id/xiaomi_popups" style="@style/AccessButton"
+                android:text="@string/xiaomi_popup_grant"/>
+            <Button android:id="@+id/overlay_access" style="@style/AccessButton"
+                android:text="@string/overlay_grant"/>
+            <TextView style="@style/Body" android:textSize="13sp" android:text="@string/overlay_help"/>
+        </LinearLayout>
+
+        <TextView style="@style/SectionTitle" android:text="@string/calibration" />
+        <LinearLayout style="@style/Card">
+            <TextView style="@style/Body" android:text="@string/calibration_help" android:layout_marginBottom="10dp"/>
+            <TextView android:id="@+id/cal_x_label" style="@style/Body" android:textColor="#F8F8F5"/>
+            <SeekBar android:id="@+id/cal_x_seek" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="40dp" android:max="80"/>
+            <TextView android:id="@+id/cal_y_label" style="@style/Body" android:textColor="#F8F8F5"/>
+            <SeekBar android:id="@+id/cal_y_seek" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="40dp" android:max="40"/>
+            <TextView android:id="@+id/cal_w_label" style="@style/Body" android:textColor="#F8F8F5"/>
+            <SeekBar android:id="@+id/cal_w_seek" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="40dp" android:max="70"/>
+            <TextView android:id="@+id/cal_r_label" style="@style/Body" android:textColor="#F8F8F5"/>
+            <SeekBar android:id="@+id/cal_r_seek" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:minHeight="40dp" android:max="20"/>
+            <Button android:id="@+id/cal_reset" style="@style/AccessButton"
+                android:text="@string/cal_reset" android:layout_marginTop="4dp"/>
+        </LinearLayout>
+
         <TextView style="@style/SectionTitle" android:text="@string/using_island" />
         <TextView style="@style/Body" android:text="@string/gestures" />
         <Button android:id="@+id/sample" android:layout_width="wrap_content" android:layout_height="wrap_content"

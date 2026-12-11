@@ -3,15 +3,18 @@ package dev.island.events;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.media.AudioManager;
@@ -22,11 +25,13 @@ import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.BatteryManager;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.Process;
 import android.os.SystemClock;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.LruCache;
@@ -34,34 +39,46 @@ import android.util.LruCache;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 import dev.island.HeadphoneConnections;
 import dev.island.IslandHub;
+import dev.island.PrivacyMonitor;
 import dev.island.Recovery;
+import dev.island.TorchController;
 import dev.island.ui.IslandItem;
+import dev.island.ui.IslandStateController;
 
-/** Finds live activities in ongoing notifications, media sessions and system events. */
-public final class IslandListener extends NotificationListenerService {
+/** Finds live activities in ongoing notifications, media sessions, privacy monitors, and system events. */
+public final class IslandListener extends NotificationListenerService
+        implements NotificationExtractor.IconProvider, NotificationExtractor.AlertCallbacks {
     private static final long PAUSED_LINGER = 180_000L;
-    private static final long TRANSIENT = 3_000L;
+    private static final long TRANSIENT_MS = 2_200L;
+    private static final long ALERT_TIME_MS = 3_000L;
+    private static final int LOW_BATTERY_THRESHOLD = 20;
+    private static final int LOW_BATTERY_REARM = 25;
     private static IslandListener connected;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, IslandItem> notifications = new LinkedHashMap<>();
+    private final Map<String, Long> firstSeenByKey = new HashMap<>();
     private final Map<MediaSession.Token, Session> players = new LinkedHashMap<>();
     private final LruCache<String, Drawable> appIcons = new LruCache<>(16);
     private final LruCache<String, Drawable> smallIcons = new LruCache<>(24);
+    private final LinkedHashSet<String> alertedKeys = new LinkedHashSet<>();
     private final Runnable render = this::renderNow;
     // Separate from render: scheduleRender skips posting while render is queued, so a pending
     // expiry must never look like a pending render.
     private final Runnable expire = this::renderNow;
     private final Runnable checkRenderer = this::checkRenderer;
     private final Runnable clearCharge = () -> { charge = null; scheduleRender(); };
+    private final Runnable clearLowBattery = () -> { lowBattery = null; scheduleRender(); };
     private final Runnable clearRinger = () -> { ringer = null; scheduleRender(); };
+    private final Runnable clearAlert = this::clearAlert;
     private final SharedPreferences.OnSharedPreferenceChangeListener preferencesChanged =
             (preferences, key) -> refreshIfConnected();
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsChanged = this::updatePlayers;
@@ -70,9 +87,21 @@ public final class IslandListener extends NotificationListenerService {
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
             if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
+                lowBatteryNotified = false;
+                clearLowBattery.run();
                 if (active) showCharge();
             } else if (Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
                 clearCharge.run();
+            } else if (Intent.ACTION_BATTERY_CHANGED.equals(action)) {
+                if (!isInitialStickyBroadcast()) {
+                    handleBatteryChanged(intent);
+                }
+            } else if (Intent.ACTION_BATTERY_LOW.equals(action)) {
+                if (active && !lowBatteryNotified) {
+                    int lvl = getSystemService(BatteryManager.class)
+                            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                    showLowBattery(lvl >= 0 && lvl <= 100 ? lvl : 15);
+                }
             } else if (AudioManager.RINGER_MODE_CHANGED_ACTION.equals(action)) {
                 if (active && !isInitialStickyBroadcast()) {
                     showRinger(intent.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1));
@@ -85,15 +114,36 @@ public final class IslandListener extends NotificationListenerService {
 
     private MediaSessionManager media;
     private HeadphoneConnections headphones;
+    private PrivacyMonitor privacy;
+    private NotificationExtractor extractor;
+    private LauncherApps launcherApps;
+    private TorchController torch;
     private IslandItem charge;
+    private IslandItem lowBattery;
     private IslandItem ringer;
+    private IslandItem alert;
+    private IslandItem flashlight;
+    private String alertKey;
     private SharedPreferences preferences;
     private boolean active;
     private boolean observingSessions;
+    private boolean lowBatteryNotified;
 
     public static void refreshIfConnected() {
         if (connected != null) {
             connected.refresh();
+        }
+    }
+
+    /** Asks Android to rebind the NotificationListenerService when permission is granted but disconnected. */
+    public static void ensureBound(Context context) {
+        if (connected != null) {
+            return;
+        }
+        try {
+            requestRebind(new ComponentName(context, IslandListener.class));
+        } catch (RuntimeException ignored) {
+            // Permission may not be granted yet.
         }
     }
 
@@ -109,11 +159,18 @@ public final class IslandListener extends NotificationListenerService {
         preferences.registerOnSharedPreferenceChangeListener(preferencesChanged);
         media = getSystemService(MediaSessionManager.class);
         headphones = new HeadphoneConnections(this, this::scheduleRender);
+        privacy = new PrivacyMonitor(this, this::onPrivacyChanged);
+        extractor = new NotificationExtractor(this, this);
+        launcherApps = getSystemService(LauncherApps.class);
+        torch = new TorchController(this, this::onTorchChanged);
+
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_USER_PRESENT);
         filter.addAction(Intent.ACTION_POWER_CONNECTED);
         filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        filter.addAction(Intent.ACTION_BATTERY_CHANGED);
+        filter.addAction(Intent.ACTION_BATTERY_LOW);
         filter.addAction(AudioManager.RINGER_MODE_CHANGED_ACTION);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
@@ -124,15 +181,36 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     private boolean canPresent() {
-        return connected == this && preferences.getBoolean("enabled", false)
-                && getSystemService(PowerManager.class).isInteractive()
-                && !getSystemService(KeyguardManager.class).isKeyguardLocked();
+        if (connected != this || !preferences.getBoolean("enabled", false)) {
+            return false;
+        }
+        PowerManager power = getSystemService(PowerManager.class);
+        if (power == null || !power.isInteractive()) {
+            return false;
+        }
+        if (preferences.getBoolean("lockscreen", false)) {
+            return true;
+        }
+        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
+        return keyguard == null || !keyguard.isKeyguardLocked();
+    }
+
+    private boolean isKeyguardLocked() {
+        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
+        return keyguard != null && keyguard.isKeyguardLocked();
     }
 
     private void refresh() {
+        PowerManager power = getSystemService(PowerManager.class);
+        IslandHub.setInteractive(power != null && power.isInteractive());
+
         boolean wanted = canPresent();
         if (wanted == active) {
-            if (active) scheduleRender();
+            if (active) {
+                syncPrivacyWatcher();
+                recomputeNotificationsForLockState();
+                scheduleRender();
+            }
             return;
         }
         active = wanted;
@@ -141,37 +219,121 @@ public final class IslandListener extends NotificationListenerService {
             stopSources();
             return;
         }
-        // Give a restarting accessibility service a moment to reconnect before prompting.
         main.postDelayed(checkRenderer, 6_000L);
         try {
             StatusBarNotification[] snapshot = getActiveNotifications();
             if (snapshot != null) {
-                for (StatusBarNotification notification : snapshot) updateNotification(notification);
+                for (StatusBarNotification notification : snapshot) {
+                    updateNotification(notification, getCurrentRanking());
+                    rememberAlerted(notification.getKey());
+                }
             }
             ComponentName listener = new ComponentName(this, IslandListener.class);
             media.addOnActiveSessionsChangedListener(sessionsChanged, listener, main);
             observingSessions = true;
             updatePlayers(media.getActiveSessions(listener));
         } catch (SecurityException disconnected) {
-            // The notification grant can change while the system is delivering a callback.
+            // Notification access revoked concurrently.
         }
         headphones.setWatching(true);
+        syncPrivacyWatcher();
+        syncTorchWatcher();
         scheduleRender();
+    }
+
+    private void syncTorchWatcher() {
+        if (torch != null) {
+            torch.setWatching(active);
+        }
+    }
+
+    private void syncPrivacyWatcher() {
+        if (privacy == null) return;
+        boolean watch = active && preferences.getBoolean("privacy_dots", true);
+        privacy.setWatching(watch);
+        IslandHub.setPrivacy(watch && privacy.cameraActive(), watch && privacy.micActive());
+    }
+
+    private void onPrivacyChanged() {
+        boolean watch = active && preferences.getBoolean("privacy_dots", true);
+        IslandHub.setPrivacy(watch && privacy.cameraActive(), watch && privacy.micActive());
+    }
+
+    private void onTorchChanged(boolean available, boolean on, int level, int maxLevel) {
+        if (privacy != null) {
+            // The torch keeps the camera device busy, but that is not camera capture; never let it
+            // light the green privacy dot.
+            privacy.setTorchCamera(on && torch != null ? torch.cameraId() : null);
+        }
+        if (!on) {
+            if (flashlight != null) {
+                flashlight = null;
+                scheduleRender();
+            }
+            return;
+        }
+        boolean bright = maxLevel > 1;
+        flashlight = new IslandItem.Builder("flashlight", IslandItem.FLASHLIGHT)
+                .relevance(IslandItem.PRIORITY_MEDIA + 50)
+                .title("Flashlight")
+                .subtitle(bright ? "Brightness" : "On")
+                .accent(0xffffd60a)
+                .torch(true, level, maxLevel, this::onTorchLevel)
+                .action(new IslandItem.Action("Turn off", IslandItem.Action.CANCEL, null,
+                        () -> { if (torch != null) torch.setEnabled(false); }))
+                .controls(null, new IslandItem.Action("Power", IslandItem.Action.DEFAULT, null,
+                        () -> { if (torch != null) torch.toggle(); }), null)
+                .build();
+        scheduleRender();
+    }
+
+    private void onTorchLevel(int level, boolean commit) {
+        if (torch != null) {
+            torch.setLevel(level);
+        }
+    }
+
+    private void recomputeNotificationsForLockState() {
+        try {
+            StatusBarNotification[] snapshot = getActiveNotifications();
+            if (snapshot != null) {
+                RankingMap map = getCurrentRanking();
+                for (StatusBarNotification sbn : snapshot) {
+                    updateNotification(sbn, map);
+                }
+            }
+        } catch (SecurityException ignored) {
+            // Listener disconnected.
+        }
     }
 
     private void stopSources() {
         main.removeCallbacks(render);
         main.removeCallbacks(expire);
         main.removeCallbacks(clearCharge);
+        main.removeCallbacks(clearLowBattery);
         main.removeCallbacks(clearRinger);
+        main.removeCallbacks(clearAlert);
         charge = null;
+        lowBattery = null;
         ringer = null;
-        headphones.setWatching(false);
+        alert = null;
+        alertKey = null;
+        flashlight = null;
+        if (torch != null) torch.setWatching(false);
+        if (headphones != null) headphones.setWatching(false);
+        if (privacy != null) {
+            privacy.setWatching(false);
+            privacy.setTorchCamera(null);
+        }
+        IslandHub.setPrivacy(false, false);
         if (observingSessions) {
             media.removeOnActiveSessionsChangedListener(sessionsChanged);
             observingSessions = false;
         }
-        for (Session player : players.values()) player.controller.unregisterCallback(player);
+        for (Session player : players.values()) {
+            player.controller.unregisterCallback(player);
+        }
         players.clear();
         notifications.clear();
         IslandHub.publish(Collections.emptyList(), false);
@@ -180,148 +342,212 @@ public final class IslandListener extends NotificationListenerService {
     // ---------------------------------------------------------------- notifications
 
     @Override
-    public void onNotificationPosted(StatusBarNotification notification) {
-        if (active && updateNotification(notification)) scheduleRender();
+    public void onNotificationPosted(StatusBarNotification notification, RankingMap rankings) {
+        if (!active || notification == null) {
+            return;
+        }
+        boolean changed = updateNotification(notification, rankings);
+        if (preferences.getBoolean("notification_drop", false)) {
+            IslandItem nextAlert = extractor.extractAlert(notification, rankings, alertedKeys,
+                    isKeyguardLocked(), this);
+            if (nextAlert != null) {
+                alert = nextAlert;
+                alertKey = notification.getKey();
+                rememberAlerted(alertKey);
+                main.removeCallbacks(clearAlert);
+                main.postDelayed(clearAlert, ALERT_TIME_MS);
+                changed = true;
+            }
+        }
+        if (changed) {
+            scheduleRender();
+        }
     }
 
     @Override
     public void onNotificationRemoved(StatusBarNotification notification) {
-        if (notification != null && notifications.remove(notification.getKey()) != null) scheduleRender();
+        removeNotification(notification);
     }
 
-    private boolean updateNotification(StatusBarNotification sbn) {
-        if (sbn == null) return false;
-        IslandItem previous = notifications.remove(sbn.getKey());
-        Notification n = sbn.getNotification();
-        if (n == null || n.visibility == Notification.VISIBILITY_SECRET
-                || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || !sbn.isOngoing()) {
-            return previous != null;
+    /**
+     * Android 14+ reports why a notification left the shade. Only evict the island activity for
+     * real dismissals (swipe, clear-all, app cancel, timeout) so unrelated transient reasons such
+     * as a click or package suspend do not tear down a still-valid live card.
+     */
+    @Override
+    public void onNotificationRemoved(StatusBarNotification notification, RankingMap rankings,
+            int reason) {
+        if (NotificationRemoval.shouldEvict(reason)) {
+            removeNotification(notification);
         }
-        Bundle e = n.extras;
-        boolean chronometer = e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
-        String kind;
-        if (Notification.CATEGORY_CALL.equals(n.category)) kind = IslandItem.CALL;
-        else if (Notification.CATEGORY_ALARM.equals(n.category)
-                || Notification.CATEGORY_STOPWATCH.equals(n.category)) kind = IslandItem.TIMER;
-        else if (Notification.CATEGORY_NAVIGATION.equals(n.category)) kind = IslandItem.NAVIGATION;
-        else if (e.getInt(Notification.EXTRA_PROGRESS_MAX) > 0
-                || e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) kind = IslandItem.PROGRESS;
-        else if (chronometer && !Notification.CATEGORY_TRANSPORT.equals(n.category)) kind = IslandItem.TIMER;
-        else return previous != null;
+    }
 
-        String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
-        String detail = text(e.getCharSequence(Notification.EXTRA_TEXT), "");
-        String pkg = sbn.getPackageName();
-        IslandItem.Builder item = new IslandItem.Builder(sbn.getKey(), kind)
-                .title(title.isEmpty() ? appLabel(pkg) : title)
-                .subtitle(detail)
-                .packageName(pkg)
-                .icon(appIcon(pkg))
-                .glyph(smallIcon(sbn))
-                .accent(accent(n.color))
-                .open(n.contentIntent);
+    private void removeNotification(StatusBarNotification notification) {
+        if (notification == null) {
+            return;
+        }
+        String key = notification.getKey();
+        alertedKeys.remove(key);
+        firstSeenByKey.remove(key);
+        boolean changed = notifications.remove(key) != null;
+        if (key.equals(alertKey)) {
+            main.removeCallbacks(clearAlert);
+            alert = null;
+            alertKey = null;
+            changed = true;
+        }
+        if (changed) {
+            scheduleRender();
+        }
+    }
 
-        long now = System.currentTimeMillis();
-        if (chronometer && n.when > 0) {
-            item.clock(SystemClock.elapsedRealtime() + (n.when - now),
-                    e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN));
-        } else if (IslandItem.TIMER.equals(kind) && n.when > now + 1_500L) {
-            // Clock apps that redraw their own text often put the end time in "when".
-            item.clock(SystemClock.elapsedRealtime() + (n.when - now), true);
-        } else if (IslandItem.TIMER.equals(kind)) {
-            // Others only rewrite "3 minutes 16 seconds" once a second. Read it, and keep the
-            // previous end time when it agrees so the countdown never jitters between reposts.
-            long remaining = Durations.parse(title + " " + detail);
-            if (remaining >= 0) {
-                long base = SystemClock.elapsedRealtime() + remaining;
-                if (previous != null && previous.hasClock() && previous.countDown
-                        && Math.abs(previous.clockBase - base) < 1_500L) {
-                    base = previous.clockBase;
-                }
-                item.clock(base, true);
-            }
+    private boolean updateNotification(StatusBarNotification sbn, RankingMap rankings) {
+        if (sbn == null) {
+            return false;
         }
-        int max = e.getInt(Notification.EXTRA_PROGRESS_MAX);
-        boolean indeterminate = e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE);
-        if (max > 0 || indeterminate) {
-            int percent = max > 0 ? (int) Math.max(0L, Math.min(100L,
-                    100L * e.getInt(Notification.EXTRA_PROGRESS) / max)) : -1;
-            item.progress(percent, indeterminate && max <= 0);
+        String key = sbn.getKey();
+        IslandItem previous = notifications.get(key);
+        long nowElapsed = SystemClock.elapsedRealtime();
+        long firstSeen = firstSeenByKey.containsKey(key) ? firstSeenByKey.get(key) : nowElapsed;
+
+        IslandItem next = extractor.extractOngoing(sbn, rankings, previous, firstSeen, isKeyguardLocked());
+        if (next == null) {
+            firstSeenByKey.remove(key);
+            return notifications.remove(key) != null;
         }
-        if (n.actions != null) {
-            int added = 0;
-            for (Notification.Action action : n.actions) {
-                if (added == 3) break;
-                if (action == null || action.actionIntent == null || action.getRemoteInputs() != null
-                        || action.isAuthenticationRequired()) continue;
-                String label = text(action.title, "");
-                if (label.isEmpty()) continue;
-                item.action(new IslandItem.Action(label, role(label), action.actionIntent, null));
-                added++;
-            }
+        if (IslandStateController.isExpired(next, nowElapsed)) {
+            return notifications.remove(key) != null;
         }
-        if (notifications.size() >= 24) notifications.remove(notifications.keySet().iterator().next());
-        notifications.put(sbn.getKey(), item.build());
+        firstSeenByKey.put(key, firstSeen);
+        if (next.matchesOngoingNotification(previous)) {
+            return false;
+        }
+        if (previous != null) {
+            notifications.remove(key);
+        }
+        if (previous == null && notifications.size() >= 24) {
+            String evicted = notifications.keySet().iterator().next();
+            notifications.remove(evicted);
+            firstSeenByKey.remove(evicted);
+        }
+        notifications.put(key, next);
         return true;
     }
 
-    private static int role(String label) {
-        String value = label.toLowerCase(Locale.ROOT);
-        if (value.matches(".*\\b(hang ?up|end call|end|decline|reject)\\b.*")) return IslandItem.Action.END_CALL;
-        if (value.matches(".*\\b(answer|accept)\\b.*")) return IslandItem.Action.ANSWER;
-        if (value.matches(".*\\b(cancel|dismiss|stop|delete|reset|clear)\\b.*")) return IslandItem.Action.CANCEL;
-        if (value.matches(".*\\bpause\\b.*")) return IslandItem.Action.PAUSE;
-        if (value.matches(".*\\b(resume|start|continue|play)\\b.*")) return IslandItem.Action.RESUME;
-        return IslandItem.Action.DEFAULT;
+    @Override
+    public void onOpenAlert(String alertId, String notificationKey, boolean autoCancel) {
+        if (autoCancel) {
+            try {
+                cancelNotification(notificationKey);
+            } catch (SecurityException ignored) {
+                // Listener access changed.
+            }
+        }
+        onDismissAlert(alertId);
     }
 
-    /** Keeps the app's color only when it reads well on black. */
-    private static int accent(int color) {
-        if (color == Notification.COLOR_DEFAULT || Color.alpha(color) < 200) return 0;
-        float[] hsv = new float[3];
-        Color.colorToHSV(color, hsv);
-        if (hsv[1] < 0.25f || hsv[2] < 0.55f) return 0;
-        return color | 0xff000000;
+    @Override
+    public void onDismissAlert(String alertId) {
+        if (alert != null && alert.id.equals(alertId)) {
+            clearAlert();
+        }
     }
 
-    private static String text(CharSequence value, String fallback) {
-        return value == null || value.length() == 0 ? fallback
-                : value.subSequence(0, Math.min(180, value.length())).toString();
+    private void clearAlert() {
+        main.removeCallbacks(clearAlert);
+        if (alert == null) {
+            return;
+        }
+        alert = null;
+        alertKey = null;
+        scheduleRender();
     }
 
-    private String appLabel(String pkg) {
+    private void rememberAlerted(String key) {
+        alertedKeys.remove(key);
+        alertedKeys.add(key);
+        if (alertedKeys.size() > 64) {
+            Iterator<String> oldest = alertedKeys.iterator();
+            oldest.next();
+            oldest.remove();
+        }
+    }
+
+    @Override
+    public String appLabel(String pkg, UserHandle user) {
+        if (pkg == null) {
+            return "";
+        }
+        if (user == null) {
+            user = Process.myUserHandle();
+        }
+        PackageManager pm = getPackageManager();
         try {
-            PackageManager pm = getPackageManager();
-            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+            ApplicationInfo info = launcherApps == null
+                    ? pm.getApplicationInfo(pkg, 0) : launcherApps.getApplicationInfo(pkg, 0, user);
+            return info == null ? "" : info.loadLabel(pm).toString();
         } catch (PackageManager.NameNotFoundException missing) {
+            return "";
+        } catch (RuntimeException unavailable) {
             return "";
         }
     }
 
-    private Drawable appIcon(String pkg) {
-        if (pkg == null) return null;
-        Drawable icon = appIcons.get(pkg);
+    @Override
+    public Drawable appIcon(String pkg, UserHandle user) {
+        if (pkg == null) {
+            return null;
+        }
+        if (user == null) {
+            user = Process.myUserHandle();
+        }
+        String key = pkg + "@" + user.hashCode();
+        Drawable icon = appIcons.get(key);
         if (icon == null) {
             try {
-                icon = getPackageManager().getApplicationIcon(pkg);
-                appIcons.put(pkg, icon);
+                PackageManager pm = getPackageManager();
+                if (launcherApps != null) {
+                    // LauncherApps resolves the correct icon for the notification's profile,
+                    // including work profile apps whose personal twin has different artwork.
+                    ApplicationInfo info = launcherApps.getApplicationInfo(pkg, 0, user);
+                    icon = info == null ? null : info.loadIcon(pm);
+                } else {
+                    Intent launcher = new Intent(Intent.ACTION_MAIN)
+                            .addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg);
+                    ResolveInfo resolved = pm.resolveActivity(launcher, 0);
+                    icon = resolved != null && resolved.activityInfo != null
+                            && pkg.equals(resolved.activityInfo.packageName)
+                            ? resolved.loadIcon(pm) : pm.getApplicationIcon(pkg);
+                }
+                if (icon != null) {
+                    appIcons.put(key, icon);
+                }
             } catch (PackageManager.NameNotFoundException missing) {
+                return null;
+            } catch (RuntimeException unavailable) {
                 return null;
             }
         }
         return icon;
     }
 
-    private Drawable smallIcon(StatusBarNotification sbn) {
+    @Override
+    public Drawable smallIcon(StatusBarNotification sbn) {
         Icon icon = sbn.getNotification().getSmallIcon();
-        if (icon == null) return null;
-        String key = icon.getType() == Icon.TYPE_RESOURCE
-                ? sbn.getPackageName() + ":" + icon.getResId() : sbn.getKey();
+        if (icon == null) {
+            return null;
+        }
+        UserHandle user = sbn.getUser();
+        String key = (icon.getType() == Icon.TYPE_RESOURCE
+                ? sbn.getPackageName() + ":" + icon.getResId() : sbn.getKey())
+                + "@" + (user == null ? 0 : user.hashCode());
         Drawable drawable = smallIcons.get(key);
         if (drawable == null) {
             try {
                 Drawable loaded = icon.loadDrawable(this);
-                if (loaded == null) return null;
+                if (loaded == null) {
+                    return null;
+                }
                 drawable = loaded.mutate();
                 smallIcons.put(key, drawable);
             } catch (RuntimeException unavailable) {
@@ -349,7 +575,9 @@ public final class IslandListener extends NotificationListenerService {
                 players.put(token, entry);
             }
         }
-        for (Session entry : stale.values()) entry.controller.unregisterCallback(entry);
+        for (Session entry : stale.values()) {
+            entry.controller.unregisterCallback(entry);
+        }
         scheduleRender();
     }
 
@@ -367,6 +595,16 @@ public final class IslandListener extends NotificationListenerService {
                 return true;
             default:
                 return false;
+        }
+    }
+
+    private void openOutputSwitcher() {
+        Intent panel = new Intent(Settings.Panel.ACTION_VOLUME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(panel);
+        } catch (ActivityNotFoundException | SecurityException ignored) {
+            // Fallback silently on restricted OEM builds.
         }
     }
 
@@ -397,7 +635,9 @@ public final class IslandListener extends NotificationListenerService {
 
         @Override
         public void onPlaybackStateChanged(PlaybackState next) {
-            if (playing(state) && !playing(next)) pausedAt = SystemClock.elapsedRealtime();
+            if (playing(state) && !playing(next)) {
+                pausedAt = SystemClock.elapsedRealtime();
+            }
             state = next;
             scheduleRender();
         }
@@ -420,7 +660,6 @@ public final class IslandListener extends NotificationListenerService {
             tint = art == null ? 0 : Artwork.accent(art);
         }
 
-        /** Milliseconds until a paused session leaves the island, or -1. */
         long lingers() {
             if (state == null || playing(state) || state.getState() != PlaybackState.STATE_PAUSED) return -1L;
             return PAUSED_LINGER - (SystemClock.elapsedRealtime() - pausedAt);
@@ -430,15 +669,20 @@ public final class IslandListener extends NotificationListenerService {
             if (state == null) return null;
             boolean isPlaying = playing(state);
             if (!isPlaying && lingers() <= 0) return null;
-            String title = metadata == null ? "" : text(metadata.getText(MediaMetadata.METADATA_KEY_TITLE), "");
+            String title = metadata == null ? ""
+                    : NotificationExtractor.text(metadata.getText(MediaMetadata.METADATA_KEY_TITLE), "");
             String artist = "";
             if (metadata != null) {
-                artist = text(metadata.getText(MediaMetadata.METADATA_KEY_ARTIST), "");
-                if (artist.isEmpty()) artist = text(metadata.getText(MediaMetadata.METADATA_KEY_ALBUM_ARTIST), "");
-                if (artist.isEmpty()) artist = text(metadata.getText(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE), "");
+                artist = NotificationExtractor.text(metadata.getText(MediaMetadata.METADATA_KEY_ARTIST), "");
+                if (artist.isEmpty()) {
+                    artist = NotificationExtractor.text(metadata.getText(MediaMetadata.METADATA_KEY_ALBUM_ARTIST), "");
+                }
+                if (artist.isEmpty()) {
+                    artist = NotificationExtractor.text(metadata.getText(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE), "");
+                }
             }
             String pkg = controller.getPackageName();
-            if (title.isEmpty()) title = appLabel(pkg);
+            if (title.isEmpty()) title = appLabel(pkg, Process.myUserHandle());
             long duration = metadata == null ? 0L : Math.max(0L, metadata.getLong(MediaMetadata.METADATA_KEY_DURATION));
             long actions = state.getActions();
             MediaController.TransportControls controls = controller.getTransportControls();
@@ -451,34 +695,72 @@ public final class IslandListener extends NotificationListenerService {
                     : new IslandItem.Action("Previous", IslandItem.Action.DEFAULT, null, controls::skipToPrevious);
             IslandItem.Action forward = (actions & PlaybackState.ACTION_SKIP_TO_NEXT) == 0 ? null
                     : new IslandItem.Action("Next", IslandItem.Action.DEFAULT, null, controls::skipToNext);
+            IslandItem.SeekListener seek = (actions & PlaybackState.ACTION_SEEK_TO) != 0 && duration > 0
+                    ? controls::seekTo : null;
             PendingIntent open = controller.getSessionActivity();
             return new IslandItem.Builder("media:" + pkg + ":" + controller.getSessionToken().hashCode(),
                     IslandItem.MEDIA)
+                    .relevance(IslandItem.PRIORITY_MEDIA)
                     .title(title)
                     .subtitle(artist)
                     .packageName(pkg)
-                    .icon(appIcon(pkg))
+                    .icon(appIcon(pkg, Process.myUserHandle()))
                     .artwork(art)
                     .accent(tint)
                     .open(open)
                     .media(isPlaying, duration, state.getPosition(), state.getLastPositionUpdateTime(),
                             state.getPlaybackSpeed() == 0f ? 1f : state.getPlaybackSpeed())
                     .controls(back, toggle, forward)
+                    .seek(seek)
+                    .audioOutput(headphones.activeRouteLabel(), IslandListener.this::openOutputSwitcher)
                     .build();
         }
     }
 
     // ---------------------------------------------------------------- system events
 
+    private void handleBatteryChanged(Intent intent) {
+        int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+        int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+        boolean charging = plugged != 0 || status == BatteryManager.BATTERY_STATUS_CHARGING;
+        int raw = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        if (raw < 0 || scale <= 0) return;
+        int pct = Math.max(0, Math.min(100, raw * 100 / scale));
+        if (charging || pct >= LOW_BATTERY_REARM) {
+            lowBatteryNotified = false;
+            clearLowBattery.run();
+            return;
+        }
+        if (active && pct < LOW_BATTERY_THRESHOLD && !lowBatteryNotified) {
+            showLowBattery(pct);
+        }
+    }
+
     private void showCharge() {
         int level = getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
         charge = new IslandItem.Builder("charging", IslandItem.CHARGING)
+                .relevance(IslandItem.PRIORITY_TRANSIENT)
                 .title("Charging")
                 .subtitle(level >= 0 && level <= 100 ? level + "%" : "")
                 .level(level >= 0 && level <= 100 ? level : -1)
                 .build();
         main.removeCallbacks(clearCharge);
-        main.postDelayed(clearCharge, TRANSIENT);
+        main.postDelayed(clearCharge, TRANSIENT_MS);
+        scheduleRender();
+    }
+
+    private void showLowBattery(int level) {
+        lowBatteryNotified = true;
+        lowBattery = new IslandItem.Builder("low_battery", IslandItem.LOW_BATTERY)
+                .relevance(IslandItem.PRIORITY_TRANSIENT + 10)
+                .title("Low Battery")
+                .subtitle(level + "% remaining")
+                .level(level)
+                .accent(0xffff453a)
+                .build();
+        main.removeCallbacks(clearLowBattery);
+        main.postDelayed(clearLowBattery, TRANSIENT_MS);
         scheduleRender();
     }
 
@@ -497,14 +779,14 @@ public final class IslandListener extends NotificationListenerService {
         } else {
             return;
         }
-        // A new id each time replays the bell animation.
         ringer = new IslandItem.Builder("ringer:" + SystemClock.elapsedRealtime(), IslandItem.RINGER)
+                .relevance(IslandItem.PRIORITY_TRANSIENT)
                 .title(title)
                 .accent(color)
                 .level(mode)
                 .build();
         main.removeCallbacks(clearRinger);
-        main.postDelayed(clearRinger, TRANSIENT);
+        main.postDelayed(clearRinger, TRANSIENT_MS);
         scheduleRender();
     }
 
@@ -523,11 +805,26 @@ public final class IslandListener extends NotificationListenerService {
             refresh();
             return;
         }
-        List<IslandItem> items = new ArrayList<>(notifications.values());
+        long nowElapsed = SystemClock.elapsedRealtime();
+        List<IslandItem> items = new ArrayList<>(notifications.size() + players.size() + 4);
+        Iterator<Map.Entry<String, IslandItem>> notifIt = notifications.entrySet().iterator();
+        while (notifIt.hasNext()) {
+            Map.Entry<String, IslandItem> entry = notifIt.next();
+            if (IslandStateController.isExpired(entry.getValue(), nowElapsed)) {
+                notifIt.remove();
+                firstSeenByKey.remove(entry.getKey());
+            } else {
+                items.add(entry.getValue());
+            }
+        }
+        if (alert != null) items.add(alert);
+        if (lowBattery != null) items.add(lowBattery);
         if (charge != null) items.add(charge);
         if (ringer != null) items.add(ringer);
+        if (flashlight != null) items.add(flashlight);
         IslandItem headphone = headphones.current();
         if (headphone != null) items.add(headphone);
+
         long expiry = Long.MAX_VALUE;
         for (Session session : players.values()) {
             IslandItem item = session.item();
@@ -536,23 +833,16 @@ public final class IslandListener extends NotificationListenerService {
             long lingers = session.lingers();
             if (lingers > 0) expiry = Math.min(expiry, lingers);
         }
-        items.sort((a, b) -> Integer.compare(priority(a.kind), priority(b.kind)));
+        for (IslandItem item : items) {
+            if (!IslandItem.MEDIA.equals(item.kind) && !item.isTransient() && item.firstSeenElapsed > 0) {
+                long capLeft = IslandStateController.MAX_LIVE_AGE_MS - Math.max(0L, nowElapsed - item.firstSeenElapsed);
+                if (capLeft > 0) expiry = Math.min(expiry, capLeft);
+            }
+        }
+        items.sort((a, b) -> Integer.compare(b.relevanceScore, a.relevanceScore));
         IslandHub.publish(items, true);
         main.removeCallbacks(expire);
         if (expiry != Long.MAX_VALUE) main.postDelayed(expire, expiry + 50L);
-    }
-
-    private static int priority(String kind) {
-        switch (kind) {
-            case IslandItem.CALL: return 0;
-            case IslandItem.RINGER:
-            case IslandItem.CHARGING:
-            case IslandItem.HEADPHONES: return 1;
-            case IslandItem.NAVIGATION: return 2;
-            case IslandItem.TIMER: return 3;
-            case IslandItem.MEDIA: return 4;
-            default: return 5;
-        }
     }
 
     private void detach() {

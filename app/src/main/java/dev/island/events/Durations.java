@@ -5,7 +5,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Reads remaining time from timer notification text such as "3 minutes 16 seconds" or "03:16". */
-final class Durations {
+public final class Durations {
     private static final Pattern HOURS = Pattern.compile("(\\d{1,3})\\s*(?:hours?|hrs?|h)\\b");
     private static final Pattern MINUTES = Pattern.compile("(\\d{1,3})\\s*(?:minutes?|mins?|m)\\b");
     private static final Pattern SECONDS = Pattern.compile("(\\d{1,3})\\s*(?:seconds?|secs?|s)\\b");
@@ -18,7 +18,7 @@ final class Durations {
     private Durations() {}
 
     /** Milliseconds remaining, or -1 when the text holds no running duration. */
-    static long parse(String text) {
+    public static long parse(String text) {
         if (text == null || text.isEmpty()) {
             return -1L;
         }

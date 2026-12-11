@@ -22,6 +22,9 @@ final class Glyphs {
     static final int NOTE = 12;
     static final int ARROW = 13;
     static final int DOT = 14;
+    static final int WARNING = 15;
+    static final int SPEAKER = 16;
+    static final int FLASHLIGHT = 17;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint solid = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -157,6 +160,49 @@ final class Glyphs {
                 path.lineTo(4.8f, 20.2f);
                 path.close();
                 canvas.drawPath(path, solid);
+                break;
+            case WARNING:
+                stroke.setStrokeWidth(2.1f);
+                path.rewind();
+                path.moveTo(12f, 3.6f);
+                path.lineTo(20.6f, 19.2f);
+                path.lineTo(3.4f, 19.2f);
+                path.close();
+                canvas.drawPath(path, stroke);
+                canvas.drawLine(12f, 9.5f, 12f, 13.8f, stroke);
+                canvas.drawCircle(12f, 16.6f, 1.1f, fill);
+                break;
+            case SPEAKER:
+                path.rewind();
+                path.moveTo(4f, 9.5f);
+                path.lineTo(8.2f, 9.5f);
+                path.lineTo(13.2f, 5.2f);
+                path.lineTo(13.2f, 18.8f);
+                path.lineTo(8.2f, 14.5f);
+                path.lineTo(4f, 14.5f);
+                path.close();
+                canvas.drawPath(path, solid);
+                stroke.setStrokeWidth(1.9f);
+                oval.set(14.5f, 8.6f, 18.2f, 15.4f);
+                canvas.drawArc(oval, -52f, 104f, false, stroke);
+                oval.set(16.2f, 6.1f, 21.4f, 17.9f);
+                canvas.drawArc(oval, -52f, 104f, false, stroke);
+                break;
+            case FLASHLIGHT:
+                // Side-on torch with a widening beam, readable at 18–20 dp.
+                oval.set(2.4f, 9.2f, 9.4f, 14.8f);
+                canvas.drawRoundRect(oval, 1.8f, 1.8f, fill);
+                path.rewind();
+                path.moveTo(9.4f, 7.4f);
+                path.lineTo(14.2f, 5.8f);
+                path.lineTo(14.2f, 18.2f);
+                path.lineTo(9.4f, 16.6f);
+                path.close();
+                canvas.drawPath(path, fill);
+                stroke.setStrokeWidth(2f);
+                canvas.drawLine(16.6f, 9.2f, 20.6f, 7.2f, stroke);
+                canvas.drawLine(17.4f, 12f, 21.8f, 12f, stroke);
+                canvas.drawLine(16.6f, 14.8f, 20.6f, 16.8f, stroke);
                 break;
             default:
                 canvas.drawCircle(12f, 12f, 4.2f, fill);

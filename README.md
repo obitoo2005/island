@@ -1,6 +1,6 @@
 # Island for Android
 
-Island puts a Dynamic Island at the top of an Android 12 or later phone. The island shows music, calls, timers, navigation, downloads, charging, headphones and silent mode. It sits in the status bar, centered on the camera cutout when the phone has one.
+Island puts a Dynamic Island at the top of an Android 12 or later phone (`minSdk = 31` through `targetSdk = 36`). The island shows music (with interactive scrubbing and output route switching), `CallStyle` phone/VoIP calls, timers with rolling numeric digits, navigation, Android 16+ `ProgressStyle` & Android 12–15 `RemoteViews` live updates, charging, low battery warnings, Bluetooth earbuds battery, ringer changes, and camera/mic privacy indicator dots.
 
 ## Set up
 
@@ -8,41 +8,36 @@ Island puts a Dynamic Island at the top of an Android 12 or later phone. The isl
 2. Turn on **Enable Island**.
 3. Tap **Turn on Island in Accessibility** and turn Island on. On Android 13 and later, if the switch is greyed out, open App info for Island, tap ⋮ and choose **Allow restricted settings**.
 4. Tap **Allow notification access** and allow Island.
+5. Optionally grant Bluetooth accessory permission (for earbuds battery), battery optimization exemption, enable **Notification Drop cards**, or fine-tune **Cutout calibration** sliders.
 
-**Try sample activities** puts a music player and a timer on the island for two minutes. **Show the island when nothing is playing** keeps the idle island on screen. It's on by default on phones with a camera cutout.
+**Try sample activities** puts a seekable music player, a countdown timer, and a segmented live delivery on the island for two minutes. **Show the island when nothing is playing** keeps the idle pill on screen.
 
 ## Use it
 
 | Gesture | Result |
 | --- | --- |
 | Tap | Opens the app behind the activity, growing out of the island |
-| Touch and hold, or pull down | Expands the island with details and controls |
+| Touch and hold (350 ms), or pull down | Expands the island with details, progress, scrubber, and controls |
 | Swipe up, or tap outside | Collapses the expanded island |
-| Swipe sideways | Swaps the main activity with the one in the small bubble |
-
-The island appears only while the phone is unlocked and the screen is on.
+| Swipe sideways | Cycles between 2+ stacked activities, or hides a single activity until updated |
 
 ## What appears on the island
 
 | Source | Shown as | Expanded view |
 | --- | --- | --- |
-| Media session | Artwork and a waveform in the app's accent color | Artwork, title, scrubber, previous, play/pause, next |
-| Ongoing call notification | Call glyph and timer | Answer and end call buttons when the app provides them |
-| Timer, stopwatch or alarm notification | Glyph and live clock | Pause or resume and cancel when the app provides them |
-| Navigation or progress notification | Arrow or app icon, with a progress ring for downloads | Title, text and the app's actions |
-| Charger connected or disconnected | Battery level, wide, for 3 seconds | None |
-| Ringer mode change | Bell that shakes, for 3 seconds | None |
-| Headphones connected | Headphone glyph, wide, for 3.5 seconds | None |
-
-Calls take the main island first. Charging, ringer and headphones come next, then navigation, timers, media and everything else. Paused media stays for three minutes. Timer clocks come from the notification's chronometer. Island falls back to the post time or to text such as "3 minutes 16 seconds".
+| Media session | Artwork and tinted live waveform | Artwork, title, interactive scrubber, output route pill, previous, play/pause, next |
+| `CallStyle` / ongoing call | Incoming call auto-expands; active call shows green glyph and rolling chronometer | Caller avatar, title, Answer / Decline or End call buttons |
+| Timer, stopwatch or alarm | Amber glyph and rolling numeric clock | Pause/resume and cancel controls with large rolling clock |
+| Live updates (`ProgressStyle` / `RemoteViews` / `EXTRA_PROGRESS`) | App icon or navigation arrow with progress ring / ETA badge | Multi-segment or determinate progress bar, details, and actions |
+| System & privacy monitors | Charging, low battery (<20%), ringer bell, Bluetooth earbuds + battery, 6 dp camera (green) / mic (orange) dots | Transient wide alert (`2.4 s`) |
+| Notification Drop (optional) | Off by default | Transient card with sender avatar, app badge, and swipe-up dismiss |
 
 ## How it works
 
-- **Window.** Android only lets accessibility overlays draw above the status bar, so Island is an accessibility service. It subscribes to no accessibility events, cannot read window content and performs no actions. It draws in a full-width window that never takes touches. A second, invisible window the size of the island takes touches on its own thread, so moving it never stalls a frame. Neither window is resized during an animation.
-- **Motion.** Every size, position and opacity change is a closed-form spring with SwiftUI's response and damping parameters, stepped on the display's vsync. A gesture that interrupts an animation keeps its velocity. Content fades in through a blur and a slight scale-up. A second activity pinches off into its bubble through a liquid neck.
-- **Haptics.** Island uses the vibrator's composition primitives when the phone supports them and predefined effects otherwise. If neither works, it plays short pulses of 7 to 16 ms. It follows the system **Touch feedback** setting.
-- **Data.** A notification listener turns ongoing notifications and media sessions into island items. Artwork is scaled to 160 px once and cached. Nothing leaves the phone, and the app requests no network permission.
-- **Idle cost.** Island runs no periodic work. It draws only while something moves, when a clock ticks over, or while music is playing, when the waveform updates at about 30 fps. When the island is hidden, both windows are removed.
+- **Window & Cutout Geometry.** An accessibility overlay draws above the status bar with a `#000000` OLED surface and `1 dp` `#1F1F24` (40% alpha) hairline border. A separate touch window runs on its own thread and dynamically toggles `FLAG_WATCH_OUTSIDE_TOUCH`. Window bounds only (never app text) are checked to hide cleanly under the Notification Shade or during fullscreen video.
+- **Motion.** Closed-form damped springs evaluated on `Choreographer` vsync (`stiffness 380 / damping 0.72` expand, `480 / 0.85` collapse), `RenderEffect` metaball liquid split/merge, vertical rolling digit transitions, and blur crossfades.
+- **Haptics.** Uses Android 12+ `VibratorManager` primitives (`PRIMITIVE_CLICK`, `TICK`, `THUD`, `LOW_TICK`) with independent capability caching and predefined/one-shot fallbacks.
+- **Lifecycle.** Arbitrates activities by relevance tier (`1000` incoming call → `200` transient alerts), evicts stale non-media Live Activities after 8 hours, shifts the idle pill to prevent OLED burn-in, and never leaves the phone (`no network permission`).
 
 ## Measured on a Nubia phone at 165 Hz
 

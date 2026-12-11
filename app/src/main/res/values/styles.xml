@@ -43,4 +43,19 @@
         <item name="android:textSize">16sp</item>
         <item name="android:textColor">#C1ED9D</item>
     </style>
+    <style name="ToggleRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:switchPadding">12dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">#F8F8F5</item>
+    </style>
+    <style name="CardDivider">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:layout_marginTop">12dp</item>
+        <item name="android:layout_marginBottom">10dp</item>
+        <item name="android:background">#363A3C</item>
+    </style>
 </resources>
