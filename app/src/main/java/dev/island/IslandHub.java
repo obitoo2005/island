@@ -35,6 +35,10 @@ public final class IslandHub {
         push();
     }
 
+    public static void stopPreview() {
+        if (preview != null) Samples.stop();
+    }
+
     public static boolean previewing() {
         return preview != null;
     }

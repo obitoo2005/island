@@ -6,6 +6,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Person;
+import android.app.RemoteInput;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -66,6 +68,24 @@ public final class TimerActivity extends Activity {
         context.getSystemService(NotificationManager.class).cancel(ID);
     }
 
+    /** Test-only local destination. Never sends a message to a real account. */
+    public static final class ReplySink extends BroadcastReceiver {
+        static volatile String received;
+        @Override public void onReceive(Context context, Intent intent) {
+            Bundle results = RemoteInput.getResultsFromIntent(intent);
+            if (results != null) received = String.valueOf(results.getCharSequence("reply"));
+        }
+    }
+
+    static void journey(Context context, String title, String detail, int percent) {
+        context.getSystemService(NotificationManager.class).notify(ID,
+                new Notification.Builder(context, "timer")
+                        .setSmallIcon(android.R.drawable.ic_menu_compass)
+                        .setContentTitle(title).setContentText(detail)
+                        .setCategory(Notification.CATEGORY_STATUS)
+                        .setProgress(100, percent, false).setOngoing(true).build());
+    }
+
     /** Posts a chat message with a sender picture, like a messaging app. */
     static void message(Context context, String text, boolean headsUp) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
@@ -85,7 +105,13 @@ public final class TimerActivity extends Activity {
         PendingIntent open = PendingIntent.getActivity(context, 3,
                 new Intent(context, TimerActivity.class).putExtra("command", "open"),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent receiver = PendingIntent.getBroadcast(context, 8, new Intent(context, ReplySink.class),
+                PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Action reply = new Notification.Action.Builder(null, "Reply", receiver)
+                .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
+                .addRemoteInput(new RemoteInput.Builder("reply").build()).build();
         manager.notify(MESSAGE_ID, new Notification.Builder(context, channel)
+                .addAction(reply)
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
                 .setCategory(Notification.CATEGORY_MESSAGE)
                 .setStyle(new Notification.MessagingStyle(new Person.Builder().setName("Me").build())

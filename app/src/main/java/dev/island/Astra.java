@@ -16,7 +16,16 @@ import java.util.Collections;
 
 /** Shared preferences and display gates used by both services. */
 public final class Astra {
+    public static final String PRIVACY = "privacy_mode";
     private Astra() {}
+
+    public static boolean privateSharing(Context context) {
+        return prefs(context).getBoolean(PRIVACY, false);
+    }
+
+    public static AlertStyle style(SharedPreferences prefs, String pkg) {
+        return AlertStyle.from(prefs.getString(AlertStyle.PREFIX + pkg, null));
+    }
 
     public static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("island", Context.MODE_PRIVATE);

@@ -14,6 +14,7 @@ public final class IslandItem {
     public static final String MEDIA = "media";
     public static final String TIMER = "timer";
     public static final String CALL = "call";
+    public static final String TRIP = "trip";
     public static final String NAVIGATION = "navigation";
     public static final String PROGRESS = "progress";
     public static final String CHARGING = "charging";
@@ -50,7 +51,14 @@ public final class IslandItem {
     /** 0 to 100, or -1 without determinate progress. */
     public final int progress;
     public final boolean indeterminate;
+    public final String compactTitle;
+    final int[] milestones;
+    public final long expiresAt;
     public final boolean compactAlert;
+    public interface Reply {
+        boolean send(String text);
+    }
+    public final Reply reply;
     public final java.util.function.LongConsumer seek;
     public final boolean playing;
     public final long duration;
@@ -82,7 +90,11 @@ public final class IslandItem {
         countDown = b.countDown;
         progress = b.progress;
         indeterminate = b.indeterminate;
+        compactTitle = b.compactTitle == null ? title : b.compactTitle;
+        milestones = b.milestones;
+        expiresAt = b.expiresAt;
         compactAlert = b.compactAlert;
+        reply = b.reply;
         seek = b.seek;
         playing = b.playing;
         duration = b.duration;
@@ -123,6 +135,8 @@ public final class IslandItem {
                 || icon != previous.icon || glyph != previous.glyph || accent != previous.accent
                 || !Objects.equals(openIntent, previous.openIntent)
                 || clockBase != previous.clockBase || countDown != previous.countDown
+                || !compactTitle.equals(previous.compactTitle) || expiresAt != previous.expiresAt
+                || !java.util.Arrays.equals(milestones, previous.milestones)
                 || progress != previous.progress || indeterminate != previous.indeterminate
                 || actions.size() != previous.actions.size()) {
             return false;
@@ -175,7 +189,11 @@ public final class IslandItem {
         private boolean countDown;
         private int progress = -1;
         private boolean indeterminate;
+        private String compactTitle;
+        private int[] milestones;
+        private long expiresAt;
         private boolean compactAlert;
+        private Reply reply;
         private java.util.function.LongConsumer seek;
         private boolean playing;
         private long duration;
@@ -201,6 +219,7 @@ public final class IslandItem {
         public Builder accent(int value) { accent = value; return this; }
         public Builder open(PendingIntent value) { openIntent = value; return this; }
         public Builder open(Runnable value) { openAction = value; return this; }
+        public Builder reply(Reply value) { reply = value; return this; }
         public Builder compactAlert(boolean compact) { compactAlert = compact; return this; }
         public Builder seek(java.util.function.LongConsumer value) { seek = value; return this; }
         public Builder level(int value) { level = value; return this; }
@@ -216,6 +235,17 @@ public final class IslandItem {
         public Builder clock(long base, boolean down) {
             clockBase = base;
             countDown = down;
+            return this;
+        }
+
+        public Builder trip(String title, long expiry) {
+            compactTitle = title;
+            expiresAt = expiry;
+            return this;
+        }
+
+        public Builder milestones(int[] values) {
+            milestones = values;
             return this;
         }
 

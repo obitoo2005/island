@@ -42,6 +42,25 @@ public final class LayoutTest {
                 }
             }
         }
+        PinnedActivity pin = new PinnedActivity();
+        java.util.Set<String> ids = java.util.Set.of("timer", "music", "alert");
+        assert pin.preferred(ids, null, null) == null;
+        pin.toggle("music");
+        assert "music".equals(pin.preferred(ids, null, null));
+        assert "alert".equals(pin.preferred(ids, null, "alert"));
+        assert "call".equals(pin.preferred(ids, "call", "alert"));
+        assert "music".equals(pin.preferred(ids, null, null));
+        pin.toggle("timer");
+        assert pin.is("timer") && !pin.is("music");
+        pin.toggle("timer");
+        assert pin.preferred(ids, null, null) == null;
+        pin.toggle("timer");
+        assert pin.preferred(java.util.Set.of("music"), null, null) == null;
+        assert pin.preferred(ids, null, null) == null;
+        pin.toggle("music");
+        pin.clear();
+        assert !pin.is("music");
+        System.out.println("Pin, unpin, inspection, call priority, removal and reset passed");
         checkAutoFit();
         checkAlerts();
         checkMusicLayout(false);

@@ -1,11 +1,11 @@
-# Island Astra 6.3.4
+# Island Astra 6.4.0
 
 An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 `dev.island.astra`, so you can keep the original Island installed. Run one overlay at a time.
 
 ## Install
 
-1. Install **Island-Astra-6.3.4.apk** from the local build below. A test build signed
+1. Install **Island-Astra-6.4.0.apk** from the local build below. A test build signed
    by a different key requires removing the previous Astra first. This clears its settings.
 2. Disable the original Island overlay and turn on **Enable Astra**. Follow the highlighted
    **Enable Accessibility** button, select **Island Astra** in Android settings and return.
@@ -18,6 +18,32 @@ An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
    to **100%** (widest safe setting). Tap a value to restore Auto. **Preview music** starts a
    two-minute demo. Hold the pill for the expanded player. Height, position and corner controls
    use **50%** for the default. **Auto-fit all sizes and positions** clears every adjustment.
+
+## What changed in 6.4.0
+
+- **Notification styles by app** is in **Customize Astra → Notifications**. Search by app or package,
+  then choose the global style, compact, expanded, app name only, or mute. Muting a card keeps
+  that app's live activities. Excluding the app hides both. Global filters and hidden previews
+  take priority over overrides.
+- **Privacy mode** hides the entire Island, dismisses replies and clears queued messages.
+  Add **Astra privacy** from the Android Quick Settings tile editor for one-tap access.
+  Turn it on before sharing your screen and off when finished. It only affects Astra.
+  Android's own banners and other apps stay visible.
+- **Quick replies** appear on expanded cards when the originating app supplies a compatible
+  free-text reply action. Hold a compact message, tap **Reply**, check the recipient and app,
+  then tap **Send**. The app receives the response through Android RemoteInput. Astra does
+  not store drafts. Cancel, screen lock, privacy mode or a two-minute timeout closes the editor.
+  A changed or missing message requires reopening the conversation. Turn off **Quick replies**
+  to hide the button.
+- **Deliveries and rides** use status updates in notifications. The English fallback recognizes
+  common delivery and ride phrases. Numeric progress and milestones come from the source app.
+  No GPS or network connection is used. Ordinary status posts expire after two hours at most.
+  Ongoing items follow the source notification. Availability depends on the source app.
+- **Pin** is available on expanded live activities, including music, timers and navigation.
+  Hold one and tap **Pin**. A new message fits beside the pin when there is room.
+  Calls take priority. Reopen the pinned activity to **Unpin**. A pin ends when the activity
+  disappears, the phone locks, privacy mode starts or the service stops. Turn **Pin controls**
+  off in **Interaction** for the original expanded panel size.
 
 ## Controls
 

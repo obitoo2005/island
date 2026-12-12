@@ -159,10 +159,16 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         retries = 0;
+        preferences.registerOnSharedPreferenceChangeListener(privacyChange);
         refresh();
     }
 
+    private final SharedPreferences.OnSharedPreferenceChangeListener privacyChange = (prefs, key) -> {
+        if (Astra.PRIVACY.equals(key)) refresh();
+    };
+
     @Override protected void onPause() {
+        preferences.unregisterOnSharedPreferenceChangeListener(privacyChange);
         state.removeCallbacks(refreshState);
         if (pulse != null) pulse.cancel();
         super.onPause();
@@ -193,6 +199,7 @@ public final class MainActivity extends Activity {
             if (canRead && !IslandListener.connected() && retries == 0) IslandListener.reconnect(this);
             if (step == 2) message = R.string.state_draw;
             else if (step == 3) message = R.string.state_listen;
+            else if (ready && Astra.privateSharing(this)) message = R.string.sharing_private;
             else if (ready) message = idle.isChecked() ? R.string.state_ready : R.string.state_hidden;
             else message = retries < 12 ? R.string.state_connecting : R.string.state_paused;
         }
@@ -263,6 +270,10 @@ public final class MainActivity extends Activity {
     }
 
     private void startPreview() {
+        if (Astra.privateSharing(this)) {
+            Toast.makeText(this, "Turn off Privacy mode to preview activities", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (!enabled.isChecked()) {
             Toast.makeText(this, "Enable Astra to use the preview", Toast.LENGTH_SHORT).show();
             return;

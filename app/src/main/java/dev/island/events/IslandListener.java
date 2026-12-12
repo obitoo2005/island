@@ -44,6 +44,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import dev.island.Astra;
+import dev.island.AlertStyle;
 import dev.island.HeadphoneConnections;
 import dev.island.IslandHub;
 import dev.island.Recovery;
@@ -73,12 +74,15 @@ public final class IslandListener extends NotificationListenerService {
     private final SharedPreferences.OnSharedPreferenceChangeListener preferencesChanged =
             (prefs, key) -> {
                 if (Astra.geometry(key)) return;
-                if ("excluded".equals(key) || "mode".equals(key) || "previews".equals(key)) {
+                if ("excluded".equals(key) || "mode".equals(key) || "previews".equals(key)
+                        || "quick_replies".equals(key) || key != null && key.startsWith(AlertStyle.PREFIX)) {
                     // Dismiss visible cards without forgetting which posts were already seen.
                     alerts.clearCards();
                     main.removeCallbacks(alertExpiry);
                 }
-                if (this.active && canPresent() && "excluded".equals(key)) {
+                if (this.active && canPresent() && ("excluded".equals(key) || "show_trip".equals(key)
+                        || "mode".equals(key) || "previews".equals(key)
+                        || key != null && key.startsWith(AlertStyle.PREFIX))) {
                     reconcile(getCurrentRanking(), false);
                 }
                 refresh();
@@ -157,7 +161,8 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     private boolean canPresent() {
-        return connected == this && preferences.getBoolean("enabled", false) && Astra.unlocked(this);
+        return connected == this && preferences.getBoolean("enabled", false)
+                && !Astra.privateSharing(this) && Astra.unlocked(this);
     }
 
     private void refresh() {
@@ -260,7 +265,7 @@ public final class IslandListener extends NotificationListenerService {
                 remove(key);
                 return;
             }
-            boolean changed = updateNotification(sbn);
+            boolean changed = updateNotification(sbn, map);
             if (notifications.containsKey(key) || sbn.isOngoing()) {
                 changed |= alerts.remove(key);
             } else if (initial) {
@@ -339,9 +344,11 @@ public final class IslandListener extends NotificationListenerService {
                 || !ranked(key, rankings, n.visibility == Notification.VISIBILITY_SECRET)) return false;
         String[] words = words(n);
         if (words[0].isEmpty() && words[1].isEmpty()) return false;
-        boolean preview = preferences.getBoolean("previews", true);
-        boolean compact = preferences.getInt("mode", 3) == 2
-                && ranking.getImportance() < NotificationManager.IMPORTANCE_HIGH;
+        AlertStyle style = Astra.style(preferences, pkg);
+        if (style == AlertStyle.OFF) return false;
+        boolean preview = style.previews(preferences.getBoolean("previews", true));
+        boolean compact = style.compact(preferences.getInt("mode", 3) == 2,
+                ranking.getImportance() >= NotificationManager.IMPORTANCE_HIGH);
         String title = !preview || words[0].isEmpty() ? appLabel(pkg) : words[0];
         String detail = preview ? words[1] : "New notification";
         String thread = n.getShortcutId() == null || !n.extras.containsKey(Notification.EXTRA_MESSAGES)
@@ -354,6 +361,8 @@ public final class IslandListener extends NotificationListenerService {
         };
         slot[0] = new IslandItem.Builder("alert:" + thread, IslandItem.ALERT)
                 .title(title).subtitle(detail).compactAlert(compact)
+                .reply(preview && preferences.getBoolean("quick_replies", true)
+                        ? replyFor(sbn, words[0] + "\n" + words[1]) : null)
                 .packageName(pkg).icon(appIcon(pkg)).glyph(preview ? smallIcon(sbn) : null)
                 .artwork(preview ? alertArtwork(n) : null).accent(accent(n.color))
                 .open(open).open(() -> {
@@ -365,6 +374,39 @@ public final class IslandListener extends NotificationListenerService {
         alerts.offer(key, thread, words[0] + "\n" + words[1],
                 (n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0, slot[0], SystemClock.elapsedRealtime());
         return true;
+    }
+
+    private IslandItem.Reply replyFor(StatusBarNotification post, String signature) {
+        DirectReply target;
+        try {
+            target = DirectReply.find(post);
+        } catch (RuntimeException malformedAction) {
+            return null; // Keep the card usable when an app supplies a broken action.
+        }
+        if (target == null) return null;
+        String key = post.getKey(), pkg = post.getPackageName();
+        ReplyGuard guard = new ReplyGuard(key, pkg, post.getNotification().getShortcutId(),
+                signature, post.getPostTime());
+        return message -> {
+            try {
+                if (!active || !canPresent() || !preferences.getBoolean("quick_replies", true)
+                        || !Astra.style(preferences, pkg).previews(preferences.getBoolean("previews", true))
+                        || Astra.blocked(preferences, pkg)) return false;
+                StatusBarNotification[] live = getActiveNotifications(new String[]{key});
+                if (live == null || live.length != 1 || live[0] == null) return false;
+                StatusBarNotification current = live[0];
+                Notification n = current.getNotification();
+                boolean allowed = !current.isOngoing() && ranked(key, getCurrentRanking(),
+                        n.visibility == Notification.VISIBILITY_SECRET);
+                if (!guard.claim(current.getKey(), current.getPackageName(), n.getShortcutId(),
+                        signature(n), current.getPostTime(), allowed, target.matches(DirectReply.find(current)),
+                        message)) return false;
+                target.send(this, message);
+                return true;
+            } catch (PendingIntent.CanceledException | RuntimeException unavailable) {
+                return false;
+            }
+        };
     }
 
     private Bitmap alertArtwork(Notification notification) {
@@ -423,20 +465,45 @@ public final class IslandListener extends NotificationListenerService {
                 && ranking.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT;
     }
 
-    private boolean updateNotification(StatusBarNotification sbn) {
+    private Journey journey(StatusBarNotification sbn, Notification n, RankingMap map) {
+        if (n.extras.containsKey(Notification.EXTRA_MESSAGES)
+                || n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
+                || n.category != null && !Notification.CATEGORY_PROGRESS.equals(n.category)
+                && !Notification.CATEGORY_STATUS.equals(n.category) && !Notification.CATEGORY_SERVICE.equals(n.category)
+                && !Notification.CATEGORY_EVENT.equals(n.category) && !Notification.CATEGORY_NAVIGATION.equals(n.category)) {
+            return null;
+        }
+        AlertStyle style = Astra.style(preferences, sbn.getPackageName());
+        if (!style.previews(preferences.getBoolean("previews", true))) return null;
+        if (!sbn.isOngoing() && (style != AlertStyle.DEFAULT || n.getGroup() != null
+                && n.getGroupAlertBehavior() == Notification.GROUP_ALERT_SUMMARY
+                || System.currentTimeMillis() - sbn.getPostTime() >= Journey.MAX_AGE
+                || !ranked(sbn.getKey(), map, false))) return null;
+        return Journey.read(text(n.extras.getCharSequence(Notification.EXTRA_TITLE), ""),
+                text(n.extras.getCharSequence(Notification.EXTRA_TEXT),
+                        text(n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT), "")));
+    }
+
+    private boolean updateNotification(StatusBarNotification sbn, RankingMap map) {
         if (sbn == null) return false;
         String key = sbn.getKey();
         IslandItem previous = notifications.get(key);
         Notification n = sbn.getNotification();
         boolean call = "android.app.Notification$CallStyle".equals(n.extras.getString(Notification.EXTRA_TEMPLATE))
                 || (sbn.isOngoing() && Notification.CATEGORY_CALL.equals(n.category));
-        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || (!sbn.isOngoing() && !call)) {
+        Journey trip = call ? null : journey(sbn, n, map);
+        if (trip != null && !preferences.getBoolean("show_trip", true)) {
+            // Leave ordinary posts eligible for the user's chosen message style.
+            return notifications.remove(key) != null;
+        }
+        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || (!sbn.isOngoing() && !call && trip == null)) {
             return notifications.remove(key) != null;
         }
         Bundle e = n.extras;
         boolean chronometer = e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
         String kind;
         if (call) kind = IslandItem.CALL;
+        else if (trip != null) kind = IslandItem.TRIP;
         else if (Notification.CATEGORY_ALARM.equals(n.category)
                 || Notification.CATEGORY_STOPWATCH.equals(n.category)) kind = IslandItem.TIMER;
         else if (Notification.CATEGORY_NAVIGATION.equals(n.category)) kind = IslandItem.NAVIGATION;
@@ -461,8 +528,16 @@ public final class IslandListener extends NotificationListenerService {
                 .accent(accent(n.color))
                 .open(n.contentIntent);
 
+        String critical = Build.VERSION.SDK_INT >= 36 ? text(n.getShortCriticalText(), "") : "";
+        if (trip != null) {
+            String concise = trip.estimate.isEmpty() ? trip.stage : trip.estimate;
+            item.trip(critical.isEmpty() ? concise : critical,
+                    sbn.isOngoing() ? 0 : sbn.getPostTime() + Journey.MAX_AGE);
+        } else if (IslandItem.PROGRESS.equals(kind) && !critical.isEmpty()) {
+            item.trip(critical, 0);
+        }
         long now = System.currentTimeMillis();
-        if (chronometer && n.when > 0) {
+        if (trip == null && chronometer && n.when > 0) {
             item.clock(SystemClock.elapsedRealtime() + (n.when - now),
                     e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN));
         } else if (IslandItem.TIMER.equals(kind) && !Durations.paused(title + " " + detail)) {
@@ -493,11 +568,16 @@ public final class IslandListener extends NotificationListenerService {
                 if (style instanceof Notification.ProgressStyle ps) {
                     int total = ps.getProgressMax();
                     if (ps.isProgressIndeterminate()) item.progress(-1, true);
-                    else if (total > 0) item.progress((int) Math.max(0, Math.min(100, 100L * ps.getProgress() / total)), false);
+                    else if (total > 0) {
+                        item.progress((int) Math.max(0, Math.min(100, 100L * ps.getProgress() / total)), false);
+                        item.milestones(Journey.milestones(total,
+                                ps.getProgressPoints().stream().mapToInt(Notification.ProgressStyle.Point::getPosition).toArray(),
+                                ps.getProgressSegments().stream().mapToInt(Notification.ProgressStyle.Segment::getLength).toArray()));
+                    }
                 }
             } catch (RuntimeException ignored) { /* standard progress extras remain usable */ }
         }
-        if (n.actions != null) {
+        if (n.actions != null && (sbn.isOngoing() || call)) {
             int added = 0;
             for (Notification.Action action : n.actions) {
                 if (added == 3) break;
@@ -813,7 +893,11 @@ public final class IslandListener extends NotificationListenerService {
             long lingers = session.lingers();
             if (lingers > 0) expiry = Math.min(expiry, lingers);
         }
-        items.removeIf(item -> !preferences.getBoolean("show_" + item.kind, true)
+        long wall = System.currentTimeMillis();
+        for (IslandItem item : items) {
+            if (item.expiresAt > wall) expiry = Math.min(expiry, item.expiresAt - wall);
+        }
+        items.removeIf(item -> item.expiresAt > 0 && item.expiresAt <= wall || !preferences.getBoolean("show_" + item.kind, true)
                 || (item.packageName != null && Astra.blocked(preferences, item.packageName)));
         items.sort((a, b) -> Integer.compare(priority(a.kind), priority(b.kind)));
         IslandHub.publish(items, true);
@@ -828,6 +912,7 @@ public final class IslandListener extends NotificationListenerService {
             case IslandItem.RINGER:
             case IslandItem.CHARGING:
             case IslandItem.HEADPHONES: return 1;
+            case IslandItem.TRIP:
             case IslandItem.NAVIGATION: return 2;
             case IslandItem.TIMER: return 3;
             case IslandItem.MEDIA: return 4;

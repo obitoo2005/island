@@ -81,10 +81,16 @@ public final class IslandSmoke extends Instrumentation {
             await("real percentage after unknown progress", () -> island("Fixture download, 72%") != null);
             TimerActivity.clear(getContext());
             await("progress removal", () -> island("Fixture download") == null);
-            if (virtualSensors) verifyPlayer();
+            if (virtualSensors) {
+                verifyJourney();
+                verifyPlayer();
+            }
             shell("input keyevent KEYCODE_HOME");
             verifyMessage();
-            if (virtualSensors) verifyAccessibilityAndSleep();
+            if (virtualSensors) {
+                verifyReply();
+                verifyAccessibilityAndSleep();
+            }
 
             // Switch between ring and vibrate, then put the user's mode back.
             audio = getContext().getSystemService(AudioManager.class);
@@ -97,7 +103,7 @@ public final class IslandSmoke extends Instrumentation {
                     : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
             await("the restored ringer mode to reach the island", () -> island(restored) != null);
             result.putString("stream", "\nPASS · timer controls, message swipe and tap, and ringer changes."
-                    + (virtualSensors ? " Virtual mic and camera passed. Media, accessibility action and sleep/wake passed." : "") + "\n");
+                    + (virtualSensors ? " Virtual mic and camera passed. Media, pinning, replies, journey updates, accessibility action and sleep/wake passed." : "") + "\n");
             code = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL · " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -192,18 +198,64 @@ public final class IslandSmoke extends Instrumentation {
             if (bottom < 0) throw new AssertionError("Expanded panel unavailable");
             // The expanded controls retain full size on a Pixel 5 even with a shorter pill.
             float scale = dp;
-            int buttons = bottom - Math.round(30 * scale);
+            int panelBottom = bottom - Math.round(54 * scale);
+            int buttons = panelBottom - Math.round(30 * scale);
             shell("input tap " + (center - Math.round(88 * scale)) + " " + buttons);
             SystemClock.sleep(350);
             if (island("Test song, expanded") == null) throw new AssertionError("Disabled previous closed the panel");
             shell("input tap " + center + " " + buttons);
             await("the pause callback", paused::get);
-            shell("input tap " + center + " " + (bottom - Math.round(72 * scale)));
+            shell("input tap " + center + " " + (panelBottom - Math.round(72 * scale)));
             await("seek to the middle", () -> Math.abs(seek.get() - 90000) < 6000);
+            shell("input tap " + center + " " + (bottom - Math.round(32 * scale)));
+            await("Pin to collapse the player", () -> island("Test song, expanded") == null);
+            TimerActivity.message(getContext(), "Beside pinned song", false);
+            await("a message beside pinned music", () -> island("Test song. Also Island test") != null);
+            TimerActivity.clearMessage(getContext());
+            await("the message to clear", () -> island("Also Island test") == null);
+            shell("input swipe " + x + " " + y + " " + x + " " + y + " 650");
+            await("Unpin control", () -> island("Unpin available") != null);
+            extra("Unpin");
+            await("Unpin to collapse", () -> island("Test song, expanded") == null);
         } finally {
             session.release();
         }
         await("session release", () -> island("Test song") == null);
+    }
+
+    private void extra(String label) {
+        AccessibilityNodeInfo node = island(label + " available");
+        if (node != null) for (AccessibilityNodeInfo.AccessibilityAction action : node.getActionList()) {
+            if (label.equals(String.valueOf(action.getLabel())) && node.performAction(action.getId())) return;
+        }
+        throw new AssertionError("Missing action " + label);
+    }
+
+    private void verifyJourney() {
+        TimerActivity.journey(getContext(), "Order confirmed", "Preparing your order", 20);
+        await("order progress", () -> island("Order confirmed, Preparing your order, 20%") != null);
+        TimerActivity.journey(getContext(), "Your driver is arriving", "3 min away", 80);
+        await("updated ETA and progress", () -> island("Your driver is arriving, 3 min away, 80%") != null);
+        TimerActivity.clear(getContext());
+        await("journey removal", () -> island("Your driver is arriving") == null);
+    }
+
+    private void verifyReply() throws Exception {
+        TimerActivity.ReplySink.received = null;
+        TimerActivity.message(getContext(), "Local reply check", false);
+        await("the fixture reply button", () -> island("Reply available") != null);
+        extra("Reply");
+        await("an open reply editor", () -> find("Write a reply") != null);
+        SystemClock.sleep(400);
+        shell("input text LocalOnly");
+        await("text in the editor", () -> find("LocalOnly") != null);
+        if (TimerActivity.ReplySink.received != null) throw new AssertionError("Sent before confirmation");
+        if (!find("Send").performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            throw new AssertionError("Send unavailable");
+        }
+        await("the local fixture to receive the reply",
+                () -> "LocalOnly".equals(TimerActivity.ReplySink.received));
+        TimerActivity.clearMessage(getContext());
     }
 
     private void verifyAccessibilityAndSleep() throws Exception {

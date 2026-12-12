@@ -5,9 +5,12 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 src=app/src/main/java/dev/island
 tests=app/src/test/java/dev/island
-javac -d "$out" "$src/events/Durations.java" "$tests/events/DurationsTest.java" "$src/events/AlertQueue.java" "$src/IslandFit.java" "$src/IslandWidths.java" "$src/ui/PillBounds.java" \
+javac -encoding UTF-8 -d "$out" "$src/AlertStyle.java" "$src/events/Journey.java" "$src/events/ReplyGuard.java" \
+  "$tests/events/FeatureTest.java" "$src/ui/PinnedActivity.java" \
+  "$src/events/Durations.java" "$tests/events/DurationsTest.java" "$src/events/AlertQueue.java" "$src/IslandFit.java" "$src/IslandWidths.java" "$src/ui/PillBounds.java" \
   "$src/ui/PlaybackTimeline.java" "$src/ui/Spring.java" "$src/ui/FocusHistory.java" "$src/ui/PrivacyDot.java" "$tests/events/AlertQueueTest.java" "$tests/events/StressTest.java" "$tests/ui/LayoutTest.java"
 java -ea -cp "$out" dev.island.events.DurationsTest
 java -ea -cp "$out" dev.island.events.AlertQueueTest
 java -ea -cp "$out" dev.island.events.StressTest
+java -ea -cp "$out" dev.island.events.FeatureTest
 java -ea -cp "$out" dev.island.ui.LayoutTest
