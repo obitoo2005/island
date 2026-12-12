@@ -39,17 +39,27 @@ fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
 adb shell am start -W -n dev.island.astra/dev.island.MainActivity
 mkdir -p previews
-capture() {
-  sleep 1
-  adb exec-out screencap -p > "previews/$1.png"
-  adb shell uiautomator dump /sdcard/window.xml >/dev/null
-  adb exec-out cat /sdcard/window.xml > view.xml
+wait_for_screen() {
+  for attempt in {1..5}; do
+    adb shell rm -f /sdcard/window.xml
+    if adb shell uiautomator dump /sdcard/window.xml >/dev/null &&
+        adb exec-out cat /sdcard/window.xml > view.xml &&
+        grep -Fq "$1" view.xml; then
+      # Wait for the compositor to present the newly verified view.
+      sleep 1
+      if [[ -n "${2:-}" ]]; then adb exec-out screencap -p > "previews/$2.png"; fi
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Timed out waiting for $1" >&2
+  return 1
 }
 tap() {
   read -r x y < <(python3 - "$1" <<'PY'
 import sys, re, xml.etree.ElementTree as xml
 for node in xml.parse("view.xml").iter("node"):
-    if node.get("resource-id", "").endswith("/" + sys.argv[1]):
+    if node.get("resource-id", "").endswith("/" + sys.argv[1]) or node.get("text") == sys.argv[1]:
         a,b,c,d = map(int, re.findall(r"\d+",node.get("bounds")))
         print((a+c)//2,(b+d)//2)
         break
@@ -60,12 +70,19 @@ PY
 )
   adb shell input tap "$x" "$y"
 }
-capture home
+wait_for_screen "Customize Astra" setup
 tap customize
-capture customize
-grep -q "Smart" view.xml
+wait_for_screen "Smart" customize
+tap Smart
+wait_for_screen "Regular alerts stay compact"
 adb shell input keyevent KEYCODE_BACK
-capture setup
+wait_for_screen "Customize Astra"
+tap customize
+wait_for_screen "Regular alerts stay compact" smart
+tap All
+wait_for_screen "Show a card for every eligible alert"
+adb shell input keyevent KEYCODE_BACK
+wait_for_screen "Customize Astra"
 tap enabled
 sleep 1
 adb shell cmd notification allow_listener dev.island.astra/dev.island.events.IslandListener
