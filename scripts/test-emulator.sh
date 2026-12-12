@@ -52,6 +52,8 @@ wait_for_screen() {
     fi
     sleep 1
   done
+  adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' || true
+  adb exec-out screencap -p > previews/timeout.png
   echo "Timed out waiting for $1" >&2
   return 1
 }
@@ -83,6 +85,14 @@ tap All
 wait_for_screen "Show a card for every eligible alert"
 adb shell input keyevent KEYCODE_BACK
 wait_for_screen "Customize Astra"
+return_to_astra() {
+  adb shell input keyevent KEYCODE_BACK
+  sleep 1
+  if ! adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep -q dev.island.astra; then
+    # Some Settings variants leave an extra screen on the task stack.
+    adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
+  fi
+}
 tap enabled
 wait_for_screen "Enable Accessibility" accessibility
 grep -Fq "STEP 2 OF 3" view.xml
@@ -91,14 +101,14 @@ sleep 2
 adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep 'com.android.settings'
 adb shell settings put secure enabled_accessibility_services dev.island.astra/dev.island.IslandService
 adb shell settings put secure accessibility_enabled 1
-adb shell am start -W -n dev.island.astra/dev.island.MainActivity
+return_to_astra
 wait_for_screen "Allow notification access" notifications
 grep -Fq "STEP 3 OF 3" view.xml
 tap next_access
 sleep 2
 adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep 'com.android.settings'
 adb shell cmd notification allow_listener dev.island.astra/dev.island.events.IslandListener
-adb shell am start -W -n dev.island.astra/dev.island.MainActivity
+return_to_astra
 wait_for_screen "Try sample activities" ready
 if grep -Fq "STEP " view.xml; then echo "Setup guide failed to collapse"; exit 1; fi
 adb shell pm list instrumentation
