@@ -27,7 +27,8 @@ jobs:
           java-version: '21'
           cache: gradle
       - name: Install Android 36
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
       - name: Run regression tests
         run: bash scripts/test-core.sh
       - name: Build phone and smoke-test apps
