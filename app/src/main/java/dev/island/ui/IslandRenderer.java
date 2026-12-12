@@ -9,7 +9,6 @@ import android.graphics.Insets;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -17,8 +16,6 @@ import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.Process;
 import android.util.Log;
-import android.view.Display;
-import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -33,6 +30,7 @@ import java.util.HashSet;
 import java.util.List;
 
 import dev.island.IslandHub;
+import dev.island.IslandWidths;
 import dev.island.Astra;
 
 /**
@@ -50,7 +48,6 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private final Context context;
     private final WindowManager windows;
-    private final DisplayManager displays;
     private final SharedPreferences preferences;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Haptics haptics;
@@ -107,7 +104,6 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     public IslandRenderer(Context service) {
         context = service;
         windows = service.getSystemService(WindowManager.class);
-        displays = service.getSystemService(DisplayManager.class);
         preferences = service.getSharedPreferences("island", Context.MODE_PRIVATE);
         density = service.getResources().getDisplayMetrics().density;
         slop = ViewConfiguration.get(service).getScaledTouchSlop();
@@ -127,7 +123,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
                         | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
-        canvasParams.flags |= WindowManager.LayoutParams.FLAG_SECURE;
+        // The canvas spans the screen. Protecting this entire translucent surface
+        // would black out the underlying app in screenshots and screen recordings.
         configure(canvasParams, "Island Astra");
 
         touchParams = new WindowManager.LayoutParams(1, 1, WINDOW_TYPE,
@@ -522,12 +519,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             status = Math.round(24f * density);
         }
 
-        Display display = displays == null ? null : displays.getDisplay(Display.DEFAULT_DISPLAY);
-        DisplayCutout cutout = display == null ? null : display.getCutout();
-        Rect hole = cutout == null ? null : cutout.getBoundingRectTop();
-        if (hole != null && hole.isEmpty()) {
-            hole = null;
-        }
+        Rect hole = Astra.cameraCutout(context);
         hasCutout = hole != null;
 
         // Apple's island is 126 x 37.33 pt, 11.33 pt from the top of a 393 pt wide screen.
@@ -549,8 +541,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 h + preferences.getInt("shape_h", 0) * density));
         cx += preferences.getInt("shape_x", 0) * density;
         top = Math.max(0f, top + preferences.getInt("shape_y", 0) * density);
-        float s = Math.min(h / 37.33f, screenWidth / 300f);
-        float margin = Math.max(8f * density, 11f * widthScale);
+        // Tall camera housings should not magnify the player controls or widen the pill.
+        float s = Math.min(density, Math.min(h / 37.33f, screenWidth / 300f));
         IslandView.Metrics next = new IslandView.Metrics();
         next.screenWidth = screenWidth;
         next.edge = 4f * density;
@@ -562,12 +554,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.h = h;
         next.cutoutLeft = hole == null ? 0f : hole.left;
         next.cutoutRight = hole == null ? 0f : hole.right;
-        next.idleW = Math.max(126f * s, hole == null ? 0f : hole.width() + h * 0.8f);
-        next.expandedW = Math.min(screenWidth - 2f * margin, 420f * density);
-        next.idleW = Math.min(next.expandedW, Math.max(60f * density,
-                next.idleW + preferences.getInt("shape_w", 0) * density));
-        next.compactW = Math.min(next.expandedW, Math.max(232f * s, next.idleW + 2f * 46f * s));
-        next.wideW = Math.min(next.expandedW, Math.max(next.compactW, 330f * s));
+        IslandWidths widths = Astra.widths(context, hole);
+        next.idleW = density * Astra.width(preferences, widths.idle);
+        next.musicW = density * Astra.width(preferences, widths.music);
+        next.compactW = density * Astra.width(preferences, widths.compact);
+        next.wideW = density * Astra.width(preferences, widths.banner);
+        next.playerW = density * Astra.width(preferences, widths.player);
+        next.expandedW = density * Astra.width(preferences, widths.expanded);
         next.expandedRadius = Math.max(16f * density, 44f * s + preferences.getInt("shape_r", 0) * density);
         next.gap = 7f * s;
         boolean first = metrics == null;

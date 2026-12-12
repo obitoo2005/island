@@ -5,7 +5,7 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 src=app/src/main/java/dev/island
 tests=app/src/test/java/dev/island
-javac -d "$out" "$src/events/AlertQueue.java" "$src/ui/PillBounds.java" \
+javac -d "$out" "$src/events/AlertQueue.java" "$src/IslandWidths.java" "$src/ui/PillBounds.java" \
   "$src/ui/FocusHistory.java" "$src/ui/PrivacyDot.java" "$tests/events/AlertQueueTest.java" "$tests/ui/LayoutTest.java"
 java -ea -cp "$out" dev.island.events.AlertQueueTest
 java -ea -cp "$out" dev.island.ui.LayoutTest

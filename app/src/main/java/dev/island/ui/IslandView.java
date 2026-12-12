@@ -58,6 +58,8 @@ final class IslandView extends View {
         float h;
         float idleW;
         float compactW;
+        float musicW;
+        float playerW;
         float cutoutLeft;
         float cutoutRight;
         float wideW;
@@ -96,7 +98,7 @@ final class IslandView extends View {
         IslandItem item;
         final int mode;
         final RectF frame = new RectF();
-        final long born;
+        long born;
         final long delay;
         long dying = -1;
         float alphaAtDeath = 1f;
@@ -294,6 +296,9 @@ final class IslandView extends View {
         layers.clear();
         bubbleLayer = null;
         setScene(p, current, sec);
+        // Dragging a width slider must not restart the content fade on every frame.
+        Layer layer = liveLayer();
+        if (layer != null) layer.born = SystemClock.uptimeMillis() - layer.delay - FADE_IN;
         snapAll();
     }
 
@@ -327,7 +332,7 @@ final class IslandView extends View {
             stretchX.snap(0f);
             stretchY.snap(0f);
         }
-        width.target = widthFor(nextMode);
+        width.target = widthFor(nextMode, nextPrimary);
         height.target = heightFor(nextMode, nextPrimary) + (nextMode == EXPANDED ? m.headerInset : 0f);
         opacity.target = nextMode == HIDDEN ? 0f : 1f;
         float tw = width.target;
@@ -428,12 +433,13 @@ final class IslandView extends View {
         opacity.configure(to == HIDDEN ? 0.3f : 0.2f, 1f);
     }
 
-    private float widthFor(int target) {
+    private float widthFor(int target, IslandItem item) {
+        boolean music = item != null && IslandItem.MEDIA.equals(item.kind);
         switch (target) {
             case IDLE: return m.idleW;
-            case COMPACT: return m.compactW;
+            case COMPACT: return music ? m.musicW : m.compactW;
             case WIDE: return m.wideW;
-            case EXPANDED: return m.expandedW;
+            case EXPANDED: return music ? m.playerW : m.expandedW;
             default: return m.idleW * 0.5f;
         }
     }
@@ -1142,6 +1148,9 @@ final class IslandView extends View {
         canvas.drawText(layer.title, f.right - p, f.top + p + 13f * s, label);
         if (item.hasClock()) {
             large.setTextSize(42f * s);
+            float available = f.width() - (40f + 62f * Math.max(1, layer.hits.size())) * s;
+            float measured = large.measureText(clock(layer));
+            if (measured > available) large.setTextSize(large.getTextSize() * Math.max(1f, available) / measured);
             paint(large, accent, a);
             large.setTextAlign(Paint.Align.RIGHT);
             canvas.drawText(clock(layer), f.right - p, f.bottom - p + 1f * s, large);
@@ -1335,12 +1344,14 @@ final class IslandView extends View {
             case WIDE:
                 label.setTextSize(15f * s);
                 if (IslandItem.CHARGING.equals(item.kind)) {
-                    layer.title = fit(item.title, label, f.width() * 0.5f);
+                    float battery = 34.5f * s + label.measureText(item.level + "%");
+                    layer.title = fit(item.title, label, f.width() - 40f * s - battery);
                     layer.trailing = item.level >= 0 ? item.level + "%" : "";
                 } else {
-                    layer.title = fit(item.title, label, f.width() * 0.52f - 40f * s);
                     body.setTextSize(15f * s);
                     layer.trailing = fit(item.subtitle, body, f.width() * 0.34f);
+                    float room = f.width() - (f.height() + 23f * s) / 2f - 36f * s;
+                    layer.title = fit(item.title, label, room - body.measureText(layer.trailing));
                 }
                 break;
             case EXPANDED:
@@ -1373,11 +1384,12 @@ final class IslandView extends View {
         float cy = f.top + p + 52f * s + 24f * s + 42f * s;
         float cx = f.centerX();
         float half = 26f * s;
-        layer.hits.add(new Hit(new RectF(cx - 88f * s - half, cy - half, cx - 88f * s + half, cy + half),
+        float spacing = Math.min(88f * s, f.width() / 2f - half - 16f * s);
+        layer.hits.add(new Hit(new RectF(cx - spacing - half, cy - half, cx - spacing + half, cy + half),
                 item.previous, Hit.PLAIN, Glyphs.PREVIOUS, 0, WHITE));
         layer.hits.add(new Hit(new RectF(cx - half, cy - half, cx + half, cy + half), item.toggle,
                 Hit.PLAIN, item.playing ? Glyphs.PAUSE : Glyphs.PLAY, 0, WHITE));
-        layer.hits.add(new Hit(new RectF(cx + 88f * s - half, cy - half, cx + 88f * s + half, cy + half),
+        layer.hits.add(new Hit(new RectF(cx + spacing - half, cy - half, cx + spacing + half, cy + half),
                 item.next, Hit.PLAIN, Glyphs.NEXT, 0, WHITE));
     }
 

@@ -34,7 +34,7 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell wm dismiss-keyguard
 adb shell svc power stayon true
-adb install Island-Astra-6.3.1.apk
+adb install Island-Astra-6.3.2.apk
 fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
 adb shell am start -W -n dev.island.astra/dev.island.MainActivity
@@ -47,7 +47,10 @@ wait_for_screen() {
         grep -Fq "$1" view.xml; then
       # Wait for the compositor to present the newly verified view.
       sleep 1
-      if [[ -n "${2:-}" ]]; then adb exec-out screencap -p > "previews/$2.png"; fi
+      if [[ -n "${2:-}" ]]; then
+        adb exec-out screencap -p > "previews/$2.png"
+        test -s "previews/$2.png" || continue
+      fi
       return 0
     fi
     sleep 1
@@ -58,12 +61,14 @@ wait_for_screen() {
   return 1
 }
 tap() {
-  read -r x y < <(python3 - "$1" <<'PY'
+  read -r x y < <(python3 - "$1" "${2:-0.5}" <<'PY'
 import sys, re, xml.etree.ElementTree as xml
 for node in xml.parse("view.xml").iter("node"):
-    if node.get("resource-id", "").endswith("/" + sys.argv[1]) or node.get("text") == sys.argv[1]:
+    target = sys.argv[1]
+    if (node.get("resource-id", "").endswith("/" + target) or node.get("text") == target
+            or node.get("content-desc", "").startswith(target)):
         a,b,c,d = map(int, re.findall(r"\d+",node.get("bounds")))
-        print((a+c)//2,(b+d)//2)
+        print(round(a+(c-a)*float(sys.argv[2])), (b+d)//2)
         break
 else:
     print("Missing " + sys.argv[1], file=sys.stderr)
@@ -121,3 +126,26 @@ grep -q 'PASS.*Virtual mic and camera passed' smoke.txt || {
   adb shell dumpsys accessibility | grep -i island | head -20 || true
   exit 1
 }
+
+# Exercise the real width controls on a synthetic song. The emulator contains no user content.
+adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
+wait_for_screen "Customize Astra"
+tap customize
+wait_for_screen "Adjust Island widths"
+tap "Adjust Island widths  ↓"
+wait_for_screen "Preview music"
+tap "Preview music"
+wait_for_screen "Stop preview" music
+tap "Music and video width" 0.10
+sleep 1
+adb exec-out screencap -p > previews/narrow.png
+tap "Music and video width" 0.75
+sleep 1
+adb exec-out screencap -p > previews/wide.png
+tap "Reset Music and video width to"
+sleep 1
+adb exec-out screencap -p > previews/reset.png
+java scripts/CheckCapture.java
+adb shell screenrecord --time-limit 4 --size 480x1040 --bit-rate 2000000 /sdcard/music.mp4
+adb pull /sdcard/music.mp4 previews/music.mp4
+test -s previews/music.mp4

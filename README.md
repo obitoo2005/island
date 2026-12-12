@@ -1,4 +1,4 @@
-# Island Astra 6.3.1
+# Island Astra 6.3.2
 
 An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 `dev.island.astra`, so you can keep the original Island installed. Run one overlay at a time.
@@ -6,14 +6,17 @@ An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 ## Install
 
 1. Open **Actions → Astra APK** on GitHub and select the latest successful run for `astra-6.3`.
-2. Download the **Island-Astra-6.3.1** artifact. Extract the ZIP and install **Island-Astra-6.3.1.apk**.
+2. Download the **Island-Astra-6.3.2** artifact. Extract the ZIP and install **Island-Astra-6.3.2.apk**.
 3. Disable the original Island overlay and turn on **Enable Astra**. Follow the highlighted
    **Enable Accessibility** button, select **Island Astra** in Android settings and return.
    Repeat for **Allow notification access**. The guide collapses when complete.
    Astra cannot read window contents. Notification access supplies messages and live activities.
    Recovery alerts are optional under **Manage permissions**.
-4. Open **Customize Astra**. Try the sample timer and music while adjusting the fit. Reset size and
-   position returns to automatic sizing. The preview replaces live activities for up to two minutes.
+4. Open **Customize Astra → Adjust Island widths**. Tap **Preview music** for a two-minute
+   demo. Drag the first slider for the compact pill. Hold the pill to check the expanded player.
+   Each width has its own slider in dp. Tap its value to return to the automatic size.
+   **Reset all widths** keeps the height and position. **Reset size and position** resets both.
+   **Try sample activities** on the home screen still shows the timer and music together.
 
 The Actions build uses a temporary debug signing key. A later run may require uninstalling only
 the previous **Astra** test build, which resets its preferences. No signing key is stored in the repository.
@@ -31,8 +34,9 @@ the previous **Astra** test build, which resets its preferences. No signing key 
 - Exclude individual launcher apps, hide sender and message previews, or turn off individual
   live activities and system events. Alert duration and panel auto-collapse are separate.
 - The lock-screen option defaults to off. When enabled it draws only an empty pill with no
-  touch target. Live content is cleared while locked. The overlay uses Android's secure window
-  flag, so screenshots may omit it. Landscape and screen-off remain hidden.
+  touch target. Live content is cleared while locked. Landscape and screen-off remain hidden.
+- Screenshots and screen recordings can include the visible Island. Turn off **Show sender and
+  message** under **Customize Astra** to hide chat text and sender details before sharing.
 
 ## Indicators and haptics
 

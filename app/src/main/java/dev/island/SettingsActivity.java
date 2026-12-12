@@ -44,10 +44,12 @@ public final class SettingsActivity extends Activity {
     private static final int WHITE = 0xfff6f7f4, MUTED = 0xffb8bfbd, MINT = 0xffc1ed9d;
     private SharedPreferences prefs;
     private LinearLayout page, card;
+    private TextView widthHeading;
     private Button preview, excluded;
+    private final List<Runnable> resetWidths = new ArrayList<>();
     private final List<Runnable> resetShape = new ArrayList<>();
     private final Runnable updatePreview = () -> preview.setText(
-            IslandHub.previewing() ? "Stop preview" : "Preview music and timer");
+            IslandHub.previewing() ? "Stop preview" : "Preview music");
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -70,6 +72,8 @@ public final class SettingsActivity extends Activity {
         page.addView(back);
         page.addView(text("Customize", 34, WHITE, true));
         page.addView(text("Changes apply as you go.", 15, MUTED, false));
+        page.addView(action("Adjust Island widths  ↓", () ->
+                scroll.smoothScrollTo(0, widthHeading.getTop())));
 
         section("Notifications");
         TextView hint = text("", 14, MUTED, false);
@@ -102,6 +106,7 @@ public final class SettingsActivity extends Activity {
         card.addView(hint);
         divider();
         toggle("Show sender and message", "previews", true);
+        note("Screenshots and recordings include the Island. Turn this off to hide message previews.");
         slider("Card duration", "hold", 2, 10, 5, false);
         excluded = action("", this::chooseApps);
         updateExcluded();
@@ -117,21 +122,27 @@ public final class SettingsActivity extends Activity {
         toggle("Show pill on lock screen", "lockscreen", false);
         note("Only the empty pill appears while locked. Messages, artwork and actions wait for unlock. The pill is hidden when the screen is off.");
 
-        section("Size and position");
-        note("Start with your camera cutout. Move the sliders to fine-tune the fit in dp.");
+        widthHeading = section("Island widths");
+        note("Adjust each width independently. Tap a value to restore its automatic fit.");
         preview = action("", this::togglePreview);
         card.addView(preview);
-        slider("Width", "shape_w", -40, 80, 0, true);
+        IslandWidths widths = Astra.widths(this, Astra.cameraCutout(this));
+        widthSlider("Music and video", widths.music);
+        widthSlider("Expanded player", widths.player);
+        divider();
+        widthSlider("Idle pill", widths.idle);
+        widthSlider("Calls and activities", widths.compact);
+        widthSlider("Charging and headphones", widths.banner);
+        widthSlider("Expanded cards", widths.expanded);
+        card.addView(action("Reset all widths", () -> resetGeometry(true)));
+
+        section("Size and position");
+        note("Change the height and position without changing the width.");
         slider("Height", "shape_h", -8, 14, 0, true);
         slider("Left / right", "shape_x", -48, 48, 0, true);
         slider("Up / down", "shape_y", -16, 32, 0, true);
         slider("Expanded corners", "shape_r", -18, 12, 0, true);
-        card.addView(action("Reset size and position", () -> {
-            SharedPreferences.Editor editor = prefs.edit();
-            for (String key : prefs.getAll().keySet()) if (Astra.geometry(key)) editor.remove(key);
-            editor.apply();
-            for (Runnable reset : resetShape) reset.run();
-        }));
+        card.addView(action("Reset size and position", () -> resetGeometry(false)));
 
         section("Live activities");
         toggle("Calls", "show_call", true);
@@ -181,7 +192,7 @@ public final class SettingsActivity extends Activity {
         preview.removeCallbacks(updatePreview);
         if (IslandHub.previewing()) Samples.stop();
         else if (prefs.getBoolean("enabled", false) && IslandHub.connected()) {
-            Samples.start(this);
+            Samples.startMusic(this);
             preview.postDelayed(updatePreview, 120_100);
         } else Toast.makeText(this, "Enable Astra and its accessibility service first", Toast.LENGTH_SHORT).show();
         updatePreview.run();
@@ -198,6 +209,64 @@ public final class SettingsActivity extends Activity {
         v.setOnCheckedChangeListener((button, on) -> prefs.edit().putBoolean(key, on).apply());
         card.addView(v);
         return v;
+    }
+
+    private void resetGeometry(boolean widthsOnly) {
+        SharedPreferences.Editor editor = prefs.edit();
+        for (String key : prefs.getAll().keySet()) {
+            if (Astra.geometry(key) && (!widthsOnly || key.startsWith("shape_width_") || key.equals("shape_w"))) {
+                editor.remove(key);
+            }
+        }
+        editor.apply();
+        for (Runnable reset : resetWidths) reset.run();
+        if (!widthsOnly) for (Runnable reset : resetShape) reset.run();
+    }
+
+    private void widthSlider(String name, IslandWidths.Range range) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(text(name, 16, WHITE, false), new LinearLayout.LayoutParams(0, -2, 1));
+        Button value = new Button(this, null, 0, R.style.AccessButton);
+        value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        value.setTextSize(14);
+        value.setPadding(dp(8), 0, 0, 0);
+        row.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        card.addView(row);
+        SeekBar seek = new SeekBar(this);
+        seek.setContentDescription(name + " width");
+        seek.setMax(range.max);
+        seek.setMin(range.min);
+        seek.setKeyProgressIncrement(1);
+        Runnable refresh = () -> {
+            int width = Astra.width(prefs, range);
+            seek.setProgress(width);
+            String label = width + " dp";
+            boolean automatic = !prefs.contains(range.key) && width == range.auto;
+            value.setText(automatic ? "Auto · " + label : label + "  ↺");
+            value.setContentDescription("Reset " + name + " width to " + range.auto + " dp");
+            seek.setStateDescription(label);
+        };
+        refresh.run();
+        resetWidths.add(refresh);
+        value.setOnClickListener(v -> {
+            SharedPreferences.Editor edit = prefs.edit().remove(range.key);
+            if ("shape_width_idle".equals(range.key)) edit.remove("shape_w");
+            edit.apply();
+            refresh.run();
+        });
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int dp, boolean user) {
+                if (user) {
+                    prefs.edit().putInt(range.key, dp).apply();
+                    value.setText(dp + " dp  ↺");
+                    bar.setStateDescription(dp + " dp");
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        card.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
     }
 
     private void slider(String name, String key, int min, int max, int def, boolean shape) {
@@ -328,7 +397,7 @@ public final class SettingsActivity extends Activity {
         return view;
     }
 
-    private void section(String title) {
+    private TextView section(String title) {
         TextView heading = text(title, 20, WHITE, true);
         heading.setAccessibilityHeading(true);
         heading.setPadding(dp(2), dp(24), 0, dp(10));
@@ -337,6 +406,7 @@ public final class SettingsActivity extends Activity {
         card.setBackgroundResource(R.drawable.card);
         card.setPadding(dp(18), dp(10), dp(18), dp(14));
         page.addView(card);
+        return heading;
     }
 
     private void note(String value) {

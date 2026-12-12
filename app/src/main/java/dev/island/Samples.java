@@ -49,6 +49,14 @@ final class Samples {
     private Samples() {}
 
     static void start(Context context) {
+        start(context, true);
+    }
+
+    static void startMusic(Context context) {
+        start(context, false);
+    }
+
+    private static void start(Context context, boolean includeTimer) {
         app = context.getApplicationContext();
         openApp = PendingIntent.getActivity(app, 7, new Intent(app, MainActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -57,7 +65,7 @@ final class Samples {
         playing = true;
         position = 41_000L;
         positionTime = SystemClock.elapsedRealtime();
-        timerVisible = true;
+        timerVisible = includeTimer;
         timerRunning = true;
         timerBase = SystemClock.elapsedRealtime() + 180_000L;
         MAIN.removeCallbacks(END);

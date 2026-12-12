@@ -1,8 +1,27 @@
 package dev.island.ui;
 
+import dev.island.IslandWidths;
+
 public final class LayoutTest {
     public static void main(String[] args) {
         for (int screen : new int[]{320, 360, 393, 432, 800}) {
+            for (int cutout : new int[] {0, 18, 42, 96, 220}) {
+                IslandWidths w = new IslandWidths(screen, cutout);
+                java.util.Set<String> keys = new java.util.HashSet<>();
+                for (IslandWidths.Range range : new IslandWidths.Range[] {
+                        w.idle, w.music, w.compact, w.banner, w.player, w.expanded}) {
+                    assert keys.add(range.key);
+                    assert range.min <= range.auto && range.auto <= range.max;
+                    assert range.clamp(-1) == range.min && range.clamp(10000) == screen - 16;
+                    for (int size = range.min; size <= range.max; size++) assert range.clamp(size) == size;
+                }
+                if (cutout <= 42) {
+                    assert w.music.auto < 174 && w.music.auto <= screen * .45f;
+                    assert w.music.min >= cutout + 92;
+                    assert w.music.max > w.music.auto && w.music.min < w.music.auto;
+                    assert w.player.auto < w.expanded.auto;
+                }
+            }
             for (int anchor : new int[]{0, 23, screen / 2, screen - 23, screen}) {
                 for (int width : new int[]{108, 232, 310, screen - 16}) {
                     float x = PillBounds.center(anchor, width, screen, 4);
@@ -37,6 +56,6 @@ public final class LayoutTest {
         assert PrivacyDot.position(110, 180, 150, 178, 7) == 143;
         assert PrivacyDot.position(110, 180, 5, 32, 7) == 145;
         assert Float.isNaN(PrivacyDot.position(110, 180, 100, 190, 7));
-        System.out.println("Cutout, bubble, focus and sensor indicator tests passed");
+        System.out.println("Width, cutout, bubble, focus and sensor indicator tests passed");
     }
 }
