@@ -20,7 +20,7 @@
     <string name="recovery_restart">Android stopped Island’s accessibility service. Tap here, open Island, turn it off, then turn it on again.</string>
     <string name="recovery_enable">Island is on but can’t draw yet. Tap here, open Island and turn it on.</string>
     <string name="customize">Customize Astra</string>
-    <string name="edition">ASTRA   /   6.3.3</string>
+    <string name="edition">ASTRA   /   6.3.4</string>
     <string name="state_connecting">Waiting for Android to connect…</string>
     <string name="setup_detail">If you use the original Island, turn off its overlay first.</string>
     <string name="state_draw">Accessibility is needed to show the Island.</string>
@@ -42,7 +42,7 @@
     <string name="use_access">Enable Accessibility to try the preview.</string>
     <item name="settings_page" type="id"/>
     <string name="test_haptics">Test haptics</string>
-    <string name="width_auto">Auto · %1$d dp</string>
-    <string name="width_manual">%1$d dp  ↺</string>
+    <string name="width_auto">Auto · %1$d%%</string>
+    <string name="width_manual">%1$d%%  ↺</string>
     <string name="excluded_count">Excluded apps · %1$d ›</string>
 </resources>

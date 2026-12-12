@@ -123,26 +123,26 @@ public final class SettingsActivity extends Activity {
         note("Only the empty pill appears while locked. Messages, artwork and actions wait for unlock. The pill is hidden when the screen is off.");
 
         widthHeading = section("Island widths");
-        note("Adjust each width independently. Tap a value to restore its automatic fit.");
+        note("Auto fits the Island to this phone. Each slider goes from 1% (smallest) to 100% (widest). Tap a value to restore Auto.");
+        card.addView(action("Auto-fit all sizes and positions", () -> resetGeometry(false)));
         preview = action("", this::togglePreview);
         card.addView(preview);
         IslandWidths widths = Astra.widths(this, Astra.cameraCutout(this));
+        widthSlider("Idle pill", widths.idle);
         widthSlider("Music and video", widths.music);
         widthSlider("Expanded player", widths.player);
         divider();
-        widthSlider("Idle pill", widths.idle);
         widthSlider("Calls and activities", widths.compact);
         widthSlider("Charging and headphones", widths.banner);
         widthSlider("Expanded cards", widths.expanded);
         card.addView(action("Reset all widths", () -> resetGeometry(true)));
 
         section("Size and position");
-        note("Change the height and position without changing the width.");
+        note("50% uses the automatic fit. Lower values move the Island left or up. Higher values move it right or down.");
         slider("Height", "shape_h", -8, 14, 0, true);
         slider("Left / right", "shape_x", -48, 48, 0, true);
         slider("Up / down", "shape_y", -16, 32, 0, true);
         slider("Expanded corners", "shape_r", -18, 12, 0, true);
-        card.addView(action("Reset size and position", () -> resetGeometry(false)));
 
         section("Live activities");
         toggle("Calls", "show_call", true);
@@ -235,33 +235,34 @@ public final class SettingsActivity extends Activity {
         card.addView(row);
         SeekBar seek = new SeekBar(this);
         seek.setContentDescription(name + " width");
-        seek.setMax(range.max);
-        seek.setMin(range.min);
+        seek.setMax(100);
+        seek.setMin(1);
         seek.setKeyProgressIncrement(1);
+        seek.setEnabled(range.min < range.max);
         Runnable refresh = () -> {
             int width = Astra.width(prefs, range);
-            seek.setProgress(width);
-            String label = width + " dp";
-            boolean automatic = !prefs.contains(range.key) && width == range.auto;
-            value.setText(getString(automatic ? R.string.width_auto : R.string.width_manual, width));
-            value.setContentDescription("Reset " + name + " width to " + range.auto + " dp");
-            seek.setStateDescription(label);
+            int percent = IslandFit.percent(prefs.getInt(range.percentKey, range.percentOf(width)));
+            boolean automatic = !prefs.contains(range.percentKey) && !prefs.contains(range.key)
+                    && width == range.auto;
+            seek.setProgress(percent);
+            value.setText(getString(automatic ? R.string.width_auto : R.string.width_manual, percent));
+            value.setContentDescription("Reset " + name + " width to Auto, " + range.percentOf(range.auto) + "%");
+            seek.setStateDescription((automatic ? "Auto, " : "") + percent + "%");
         };
         refresh.run();
         resetWidths.add(refresh);
         value.setOnClickListener(v -> {
-            SharedPreferences.Editor edit = prefs.edit().remove(range.key);
+            SharedPreferences.Editor edit = prefs.edit().remove(range.key).remove(range.percentKey);
             if ("shape_width_idle".equals(range.key)) edit.remove("shape_w");
             edit.apply();
             refresh.run();
         });
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar bar, int dp, boolean user) {
-                if (user) {
-                    prefs.edit().putInt(range.key, dp).apply();
-                    value.setText(getString(R.string.width_manual, dp));
-                    bar.setStateDescription(dp + " dp");
-                }
+            @Override public void onProgressChanged(SeekBar bar, int percent, boolean user) {
+                if (!user) return;
+                prefs.edit().putInt(range.percentKey, percent).apply();
+                value.setText(getString(R.string.width_manual, percent));
+                bar.setStateDescription(percent + "%");
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
@@ -279,21 +280,27 @@ public final class SettingsActivity extends Activity {
         card.addView(row);
         SeekBar seek = new SeekBar(this);
         seek.setContentDescription(name);
-        seek.setMax(max - min);
+        String stored = shape ? key + "_percent" : key;
+        seek.setMax(shape ? 100 : max);
+        seek.setMin(shape ? 1 : min);
+        seek.setKeyProgressIncrement(1);
         Runnable refresh = () -> {
-            int n = seek.getProgress() + min;
-            String display = shape ? n == 0 ? "Auto" : (n > 0 ? "+" : "") + n + " dp"
+            int n = seek.getProgress();
+            String display = shape ? (n == 50 ? "Auto · 50%" : n + "%")
                     : n == 0 ? "Off" : n + " s";
             value.setText(display);
             seek.setStateDescription(display);
         };
-        seek.setProgress(prefs.getInt(key, def) - min);
+        int initial = shape ? IslandFit.position(prefs.getInt(key, def), min, max) : def;
+        seek.setProgress(prefs.getInt(stored, initial));
         refresh.run();
-        if (shape) resetShape.add(() -> seek.setProgress(def - min));
+        if (shape) resetShape.add(() -> seek.setProgress(50));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int p, boolean user) {
                 refresh.run();
-                if (user) prefs.edit().putInt(key, p + min).apply();
+                if (!user) return;
+                if (shape && p == 50) prefs.edit().remove(key).remove(stored).apply();
+                else prefs.edit().putInt(stored, p).apply();
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}

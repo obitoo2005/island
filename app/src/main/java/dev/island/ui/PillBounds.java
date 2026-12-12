@@ -22,6 +22,68 @@ final class PillBounds {
         return before >= left ? before : Float.NaN;
     }
 
+    /** Compute once per layer layout, so a narrow pill can fit both icons on one side. */
+    static final class Music {
+        final float artX, artSize, waveX, waveWidth;
+
+        Music(float left, float right, float height, float scale, float holeLeft, float holeRight) {
+            float edge = 5f * scale, gap = 3f * scale;
+            float inset = (height - 23f * scale) / 2f + 2.5f * scale;
+            float art = Float.NaN, bars = Float.NaN, size = 0, wave = 0;
+            // Try regular padding first. An off-centre lens can split otherwise usable space.
+            // Tighten the padding, then shrink both symbols together only as much as necessary.
+            for (int step = 0; step <= 9; step++) {
+                float padding = step == 0 ? inset : edge;
+                float shrink = Math.max(0, step - 1) * .05f;
+                size = 23f * scale * (1 - shrink);
+                wave = 20f * scale * (1 - shrink);
+                art = iconStart(left + padding, size, left + edge, right - edge,
+                        holeLeft, holeRight, gap, true);
+                if (Float.isNaN(art)) continue;
+                bars = iconStart(right - padding - wave, wave, art + size + gap, right - edge,
+                        holeLeft, holeRight, gap, false);
+                if (!Float.isNaN(bars)) break;
+            }
+            artX = art;
+            artSize = size;
+            waveX = bars;
+            waveWidth = wave;
+        }
+    }
+
+    /** A short island can start closer to the screen edge than a normal swipe distance. */
+    static float dismissDistance(float downY, float density) {
+        return Math.min(24f * density, Math.max(9f * density, downY * .55f));
+    }
+
+    /** Reserve space between the avatar and title for the optional privacy indicator. */
+    static final class Alert {
+        final float iconX, titleLeft, titleRight, dotX;
+        Alert(float left, float right, float s, float holeLeft, float holeRight) {
+            float start = left + 9 * s, end = right - 11 * s;
+            float before = end, after = end;
+            if (holeLeft < holeRight && holeRight > start - 4 * s && holeLeft < end + 4 * s) {
+                before = Math.max(start, holeLeft - 4 * s);
+                after = Math.min(end, holeRight + 4 * s);
+            }
+            float leading = before - start, trailing = end - after;
+            float icon = 23 * s;
+            if (leading >= icon && trailing >= leading - icon) {
+                // Center camera. Put one element on either side of the lens.
+                iconX = start;
+                dotX = after + 5 * s;
+                titleRight = end;
+            } else {
+                // Corner camera or no cutout. Keep both elements in the larger free segment.
+                boolean useLeft = leading >= trailing;
+                iconX = useLeft ? start : after;
+                dotX = iconX + icon + 7 * s;
+                titleRight = useLeft ? before : end;
+            }
+            titleLeft = dotX + 7 * s;
+        }
+    }
+
     /** No space on either side means show just the primary. Swipe still cycles activities. */
     static float bubble(float cx, float width, float diameter, float gap, float screen, float edge) {
         float dx = width / 2 + gap + diameter / 2;

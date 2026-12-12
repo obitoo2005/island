@@ -23,7 +23,8 @@ final class Durations {
     /** Text and relative times describe the original post, even when a ranking update re-reads it. */
     static long deadline(long elapsed, long wall, long posted, long duration) {
         long age = posted > 0 && posted <= wall ? wall - posted : 0;
-        return elapsed + Math.max(0L, duration - age);
+        // Keep the original deadline even after expiry. The view clamps the display at zero.
+        return Math.max(0L, elapsed + duration - age);
     }
 
     /** Milliseconds remaining, or -1 when the text holds no running duration. */

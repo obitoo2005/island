@@ -1,32 +1,30 @@
-# Island Astra 6.3.3
+# Island Astra 6.3.4
 
 An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 `dev.island.astra`, so you can keep the original Island installed. Run one overlay at a time.
 
 ## Install
 
-1. Open **Actions → Astra APK** on GitHub and select the latest successful run for `astra-6.3`.
-2. Download the **Island-Astra-6.3.3** artifact. Extract the ZIP and install **Island-Astra-6.3.3.apk**.
-3. Disable the original Island overlay and turn on **Enable Astra**. Follow the highlighted
+1. Install **Island-Astra-6.3.4.apk** from the local build below. A test build signed
+   by a different key requires removing the previous Astra first. This clears its settings.
+2. Disable the original Island overlay and turn on **Enable Astra**. Follow the highlighted
    **Enable Accessibility** button, select **Island Astra** in Android settings and return.
    Repeat for **Allow notification access**. The guide collapses when complete.
    Astra cannot read window contents. Notification access supplies messages and live activities.
    Recovery alerts are optional under **Manage permissions**.
-4. Open **Customize Astra → Adjust Island widths**. Tap **Preview music** for a two-minute
-   demo. Drag the first slider for the compact pill. Hold the pill to check the expanded player.
-   Each width has its own slider in dp. Tap its value to return to the automatic size.
-   **Reset all widths** keeps the height and position. **Reset size and position** resets both.
-   **Try sample activities** on the home screen still shows the timer and music together.
-
-The Actions build uses a temporary debug signing key. A later run may require uninstalling only
-the previous **Astra** test build, which resets its preferences. No signing key is stored in the repository.
+3. Auto-fit uses Android's screen dimensions and camera outline. It falls back to reported bounds
+   when no outline is available and moves below broad notches. It needs no camera permission.
+4. Open **Customize Astra → Adjust Island widths**. Each width goes from **1%** (smallest usable)
+   to **100%** (widest safe setting). Tap a value to restore Auto. **Preview music** starts a
+   two-minute demo. Hold the pill for the expanded player. Height, position and corner controls
+   use **50%** for the default. **Auto-fit all sizes and positions** clears every adjustment.
 
 ## Controls
 
 - Tap a live activity to open it. Hold or pull down to expand. Swipe up to close.
 - Swipe horizontally to switch activities. Drag a supported player's timeline to seek.
 - Swipe up on a message card to dismiss it from Astra only. Tap to open the original notification.
-- Choose **Off**, **Important**, **Smart** or **All** for message cards. Smart keeps regular alerts
+- Choose **Off**, **Important**, **Smart** or **All** for message cards. Smart is the fresh-install default. It keeps regular alerts
   compact and expands high-importance alerts. All still filters quiet, suspended, secret and
   DND-suppressed alerts. Android can show its own heads-up banner independently.
 - One card is shown at a time with up to three waiting. Matching conversation shortcuts or
@@ -52,14 +50,27 @@ the previous **Astra** test build, which resets its preferences. No signing key 
 
 ## Build and check
 
-GitHub Actions runs Android Lint and JVM regressions on pushes to this branch. It checks the
-package and signature before publishing the test APK. Install only the Island-Astra artifact.
-The separately signed test fixture is for automation. For local builds use a full JDK 21 and Android SDK Platform 36.
+Use a JDK 21, Android SDK Platform 36, Build Tools 36.0.0 and Linux with Bash and zip.
+Set `ANDROID_HOME` to the SDK directory. The local script runs the regression tests, compiles
+the app with AAPT2, javac and D8, aligns and signs it, and checks the package and permissions.
+It needs no network. The APK and SHA-256 checksum are in `app/build/outputs/local/`.
+Keep the generated test keystore outside the checkout. Reuse the same local test key for updates.
+This build is for testing only.
+
+```sh
+bash scripts/build-local.sh
+```
+
+For the Gradle variant, Android Lint and the separate smoke fixture, run the following with
+the Gradle dependencies available. The Gradle debug signing key is separate from the local test key.
 
 ```sh
 bash scripts/test-core.sh
 bash gradlew :app:lintPhoneTest :app:assemblePhoneTest :smoke:assembleDebug
 ```
+
+Ordinary pushes skip hosted jobs. Include `[build-apk]` in the head commit message only
+when you want Actions to build and lint. The hosted runner uses a temporary test signing key.
 
 For the device smoke test, use an unlocked phone with both grants, default settings, no demo playing
 and Do Not Disturb off. The fixture posts a timer and message, checks swipe, duplicate and tap

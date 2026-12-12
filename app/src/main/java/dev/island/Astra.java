@@ -4,7 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.app.KeyguardManager;
 import android.os.PowerManager;
+import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.hardware.display.DisplayManager;
 import android.view.Display;
 import android.view.DisplayCutout;
@@ -36,20 +38,47 @@ public final class Astra {
         Display display = displays == null ? null : displays.getDisplay(Display.DEFAULT_DISPLAY);
         DisplayCutout cutout = display == null ? null : display.getCutout();
         Rect hole = cutout == null ? null : cutout.getBoundingRectTop();
-        return hole == null || hole.isEmpty() ? null : hole;
+        if (hole == null || hole.isEmpty()) return null;
+        // Framework bounds can contain a large safety margin. Prefer the physical top contour
+        // when available. Never modify the Path owned by Android.
+        try {
+            Path path = cutout.getCutoutPath();
+            if (path != null && !path.isEmpty()) {
+                Path top = new Path();
+                top.addRect(new RectF(hole), Path.Direction.CW);
+                if (top.op(path, Path.Op.INTERSECT) && !top.isEmpty()) {
+                    RectF box = new RectF();
+                    top.computeBounds(box, true);
+                    Rect actual = new Rect();
+                    box.roundOut(actual);
+                    if (!actual.isEmpty() && actual.intersect(hole)) return actual;
+                }
+            }
+        } catch (RuntimeException ignored) { /* Some displays expose bounds alone. */ }
+        return hole;
     }
 
     public static IslandWidths widths(Context context, Rect hole) {
         float density = context.getResources().getDisplayMetrics().density;
         Rect bounds = context.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
         int portrait = (int) Math.floor(Math.min(bounds.width(), bounds.height()) / density);
-        return new IslandWidths(portrait, hole == null ? 0 : (int) Math.ceil(hole.width() / density));
+        int width = hole == null || IslandFit.needsClearance(portrait, hole.width() / density,
+                hole.height() / density) ? 0 : (int) Math.ceil(hole.width() / density);
+        return new IslandWidths(portrait, width);
     }
 
     public static int width(SharedPreferences prefs, IslandWidths.Range range) {
+        if (prefs.contains(range.percentKey)) return range.widthAt(prefs.getInt(range.percentKey, 1));
         // Previous releases stored a single relative offset for the idle shape.
         int legacy = "shape_width_idle".equals(range.key) ? prefs.getInt("shape_w", 0) : 0;
         return range.clamp(prefs.getInt(range.key, range.auto + legacy));
+    }
+
+    public static float offset(SharedPreferences prefs, String key, int min, int max) {
+        if (prefs.contains(key + "_percent")) {
+            return IslandFit.offset(prefs.getInt(key + "_percent", 50), min, max);
+        }
+        return Math.max(min, Math.min(max, prefs.getInt(key, 0)));
     }
 
     public static boolean geometry(String key) {

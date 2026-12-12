@@ -74,6 +74,13 @@ public final class IslandSmoke extends Instrumentation {
             TimerActivity.clear(getContext());
             await("notification removal to clear the island", () -> island(TimerActivity.TITLE) == null);
 
+            TimerActivity.progress(getContext(), true);
+            await("unknown progress without a guessed percentage",
+                    () -> island("Fixture download, in progress") != null);
+            TimerActivity.progress(getContext(), false);
+            await("real percentage after unknown progress", () -> island("Fixture download, 72%") != null);
+            TimerActivity.clear(getContext());
+            await("progress removal", () -> island("Fixture download") == null);
             if (virtualSensors) verifyPlayer();
             shell("input keyevent KEYCODE_HOME");
             verifyMessage();
@@ -183,8 +190,8 @@ public final class IslandSmoke extends Instrumentation {
             }
             screen.recycle();
             if (bottom < 0) throw new AssertionError("Expanded panel unavailable");
-            // The emulator models a Pixel 5. Controls scale with the compact pill height.
-            float scale = Math.min(dp, (pill.height() - 4 * dp - 2 * dp) / 37.33f);
+            // The expanded controls retain full size on a Pixel 5 even with a shorter pill.
+            float scale = dp;
             int buttons = bottom - Math.round(30 * scale);
             shell("input tap " + (center - Math.round(88 * scale)) + " " + buttons);
             SystemClock.sleep(350);

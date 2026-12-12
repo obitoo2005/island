@@ -30,6 +30,7 @@ import java.util.HashSet;
 import java.util.List;
 
 import dev.island.IslandHub;
+import dev.island.IslandFit;
 import dev.island.IslandWidths;
 import dev.island.Astra;
 
@@ -518,33 +519,24 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         Rect hole = Astra.cameraCutout(context);
         hasCutout = hole != null;
 
-        // Apple's island is 126 x 37.33 pt, 11.33 pt from the top of a 393 pt wide screen.
-        float widthScale = Math.min(screenWidth, 460f * density) / 393f;
-        float appleHeight = 37.33f * widthScale;
-        float h;
-        float top;
-        float cx;
-        if (hole != null) {
-            cx = hole.exactCenterX();
-            h = Math.max(appleHeight * 0.94f, hole.height() + 8f * density);
-            top = Math.max(2f * density, hole.exactCenterY() - h / 2f);
-        } else {
-            cx = screenWidth / 2f;
-            h = Math.max(28f * density, Math.min(appleHeight, status - 6f * density));
-            top = Math.max(3f * density, status / 2f - h / 2f);
-        }
-        h = Math.max(24f * density, Math.min(54f * density,
-                h + preferences.getInt("shape_h", 0) * density));
-        cx += preferences.getInt("shape_x", 0) * density;
-        top = Math.max(0f, top + preferences.getInt("shape_y", 0) * density);
-        // Tall camera housings should not magnify the player controls or widen the pill.
-        float s = Math.min(density, Math.min(h / 37.33f, screenWidth / 300f));
+        IslandFit fit = new IslandFit((float) Math.floor(screenWidth / density), status / density,
+                hole == null ? 0 : hole.width() / density, hole == null ? 0 : hole.top / density,
+                hole == null ? 0 : hole.height() / density,
+                Astra.offset(preferences, "shape_h", -8, 14), Astra.offset(preferences, "shape_y", -16, 32));
+        if (fit.below) hole = null;
+        float h = fit.height * density;
+        float top = fit.top * density;
+        float cx = (hole == null ? screenWidth / 2f : hole.exactCenterX())
+                + Astra.offset(preferences, "shape_x", -48, 48) * density;
+        // A smaller idle pill must not shrink text and touch targets in the expanded player.
+        float s = Math.min(density, screenWidth / 320f);
         IslandView.Metrics next = new IslandView.Metrics();
         next.screenWidth = screenWidth;
         next.edge = 4f * density;
         next.headerInset = hole == null ? 0f : Math.max(0f,
                 Math.min(28f * density, hole.bottom + 4f * density - top - 18f * s));
         next.s = s;
+        next.compactScale = Math.min(s, h / 33f);
         next.cx = cx;
         next.top = top;
         next.h = h;
@@ -557,7 +549,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.wideW = density * Astra.width(preferences, widths.banner);
         next.playerW = density * Astra.width(preferences, widths.player);
         next.expandedW = density * Astra.width(preferences, widths.expanded);
-        next.expandedRadius = Math.max(16f * density, 44f * s + preferences.getInt("shape_r", 0) * density);
+        next.expandedRadius = Math.max(16f * density, 44f * s + Astra.offset(preferences, "shape_r", -18, 12) * density);
         next.gap = 7f * s;
         boolean first = metrics == null;
         metrics = next;
@@ -743,7 +735,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if (item == null) {
             return;
         }
-        if (IslandItem.ALERT.equals(item.kind) && dy < -threshold && -dy > Math.abs(dx)) {
+        if (IslandItem.ALERT.equals(item.kind) && dy < -PillBounds.dismissDistance(downY, density)
+                && -dy > Math.abs(dx)) {
             if (item.dismiss != null) {
                 haptics.tick(canvas);
                 item.dismiss.run();
@@ -872,6 +865,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 StringBuilder builder = new StringBuilder(primary.title);
                 if (!primary.subtitle.isEmpty()) {
                     builder.append(", ").append(primary.subtitle);
+                }
+                if (primary.indeterminate) builder.append(", in progress");
+                else if (primary.progress >= 0 && builder.indexOf(primary.progress + "%") < 0) {
+                    builder.append(", ").append(primary.progress).append('%');
                 }
                 if (state == IslandView.EXPANDED) {
                     builder.append(", expanded");

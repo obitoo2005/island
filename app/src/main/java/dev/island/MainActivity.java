@@ -16,7 +16,6 @@ import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.DisplayCutout;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
@@ -65,6 +64,10 @@ public final class MainActivity extends Activity {
 
         listener = new ComponentName(this, IslandListener.class);
         preferences = getSharedPreferences("island", MODE_PRIVATE);
+        // Keep the previous default for existing users who never touched notification settings.
+        if (!preferences.contains("mode") && !preferences.getBoolean("welcomed", false)) {
+            preferences.edit().putInt("mode", 2).apply();
+        }
         enabled = findViewById(R.id.enabled);
         idle = findViewById(R.id.idle);
         islandAccess = findViewById(R.id.island_access);
@@ -95,7 +98,7 @@ public final class MainActivity extends Activity {
             if (!checked) Samples.stop();
             refresh();
         });
-        idle.setChecked(preferences.getBoolean("idle", hasCameraCutout()));
+        idle.setChecked(preferences.getBoolean("idle", Astra.cameraCutout(this) != null));
         idle.setOnCheckedChangeListener((button, checked) -> {
             preferences.edit().putBoolean("idle", checked).apply();
             IslandHub.refresh();
@@ -138,12 +141,6 @@ public final class MainActivity extends Activity {
                 Samples.stop();
             }
         }
-    }
-
-    private boolean hasCameraCutout() {
-        WindowInsets insets = getWindowManager().getCurrentWindowMetrics().getWindowInsets();
-        DisplayCutout cutout = insets.getDisplayCutout();
-        return cutout != null && !cutout.getBoundingRectTop().isEmpty();
     }
 
     private void openSettings(Intent detail, Intent list) {

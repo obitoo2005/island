@@ -367,26 +367,14 @@ public final class IslandListener extends NotificationListenerService {
         return true;
     }
 
-    @SuppressWarnings("deprecation") // Android 12 uses the original Bundle overload.
     private Bitmap alertArtwork(Notification notification) {
-        Bitmap artwork = avatar(notification.getLargeIcon());
-        if (artwork != null) return artwork;
-
-        try {
-            Parcelable[] entries = notification.extras.getParcelableArray(Notification.EXTRA_MESSAGES);
-            if (entries == null) return null;
-            List<Notification.MessagingStyle.Message> messages =
-                    Notification.MessagingStyle.Message.getMessagesFromBundleArray(entries);
-            for (int i = messages.size() - 1; i >= 0; i--) {
-                Person sender = messages.get(i).getSenderPerson();
-                if (sender != null && sender.getName() != null && sender.getName().length() > 0) {
-                    return avatar(sender.getIcon());
-                }
-            }
-        } catch (RuntimeException unavailable) {
-            return null;
+        // A group icon or attachment should not replace the author of the latest message.
+        Notification.MessagingStyle.Message message = latest(notification.extras);
+        if (message != null) {
+            Bitmap sender = avatar(message.getSenderPerson().getIcon());
+            if (sender != null) return sender;
         }
-        return null;
+        return avatar(notification.getLargeIcon());
     }
 
     /** A sender's picture or other large icon, scaled down once. */
@@ -494,9 +482,9 @@ public final class IslandListener extends NotificationListenerService {
         int max = e.getInt(Notification.EXTRA_PROGRESS_MAX);
         boolean indeterminate = e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE);
         if (max > 0 || indeterminate) {
-            int percent = max > 0 ? (int) Math.max(0L, Math.min(100L,
+            int percent = !indeterminate && max > 0 ? (int) Math.max(0L, Math.min(100L,
                     100L * e.getInt(Notification.EXTRA_PROGRESS) / max)) : -1;
-            item.progress(percent, indeterminate && max <= 0);
+            item.progress(percent, indeterminate);
         }
         if (Build.VERSION.SDK_INT >= 36
                 && "android.app.Notification$ProgressStyle".equals(e.getString(Notification.EXTRA_TEMPLATE))) {
@@ -551,8 +539,11 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     private static String text(CharSequence value, String fallback) {
-        return value == null || value.length() == 0 ? fallback
-                : value.subSequence(0, Math.min(180, value.length())).toString();
+        if (value == null || value.length() == 0) return fallback;
+        int limit = Math.min(180, value.length());
+        if (Character.isHighSurrogate(value.charAt(limit - 1))) limit--;
+        String trimmed = value.subSequence(0, limit).toString().trim();
+        return trimmed.isEmpty() ? fallback : trimmed;
     }
 
     private String appLabel(String pkg) {

@@ -1,6 +1,7 @@
 package dev.island.ui;
 
 import dev.island.IslandWidths;
+import dev.island.IslandFit;
 
 public final class LayoutTest {
     public static void main(String[] args) {
@@ -13,6 +14,13 @@ public final class LayoutTest {
                     assert keys.add(range.key);
                     assert range.min <= range.auto && range.auto <= range.max;
                     assert range.clamp(-1) == range.min && range.clamp(10000) == screen - 16;
+                    assert range.widthAt(1) == range.min && range.widthAt(100) == range.max;
+                    for (int percent = 1; percent <= 100; percent++) {
+                        int size = range.widthAt(percent);
+                        assert size >= range.min && size <= range.max;
+                        assert size >= range.widthAt(percent - 1);
+                        if (range.max - range.min >= 99) assert range.percentOf(size) == percent;
+                    }
                     for (int size = range.min; size <= range.max; size++) assert range.clamp(size) == size;
                 }
                 if (cutout <= 42) {
@@ -34,6 +42,10 @@ public final class LayoutTest {
                 }
             }
         }
+        checkAutoFit();
+        checkAlerts();
+        checkMusicLayout(false);
+        checkMusicLayout(true);
         assert PillBounds.iconStart(18, 23, 5, 161, 0, 63, 3, true) == 66;
         assert PillBounds.iconStart(128, 20, 5, 161, 103, 166, 3, false) == 80;
         assert PillBounds.iconStart(12, 22, 5, 83, 30, 58, 3, true) == 5;
@@ -82,5 +94,84 @@ public final class LayoutTest {
             }
         }
         System.out.println("Widths, cutouts, bubbles, focus, indicators, playback and spring tests passed");
+    }
+
+    private static void checkAutoFit() {
+        for (int[] limits : new int[][]{{-8, 14}, {-48, 48}, {-16, 32}, {-18, 12}}) {
+            int min = limits[0], max = limits[1];
+            assert IslandFit.offset(1, min, max) == min;
+            assert IslandFit.offset(50, min, max) == 0;
+            assert IslandFit.offset(100, min, max) == max;
+            for (int i = min; i <= max; i++) {
+                int position = IslandFit.position(i, min, max);
+                assert Math.round(IslandFit.offset(position, min, max)) == i;
+            }
+        }
+        for (int screen : new int[]{280, 320, 360, 393, 432, 600, 800}) {
+            for (int hole : new int[]{0, 18, 25, 44, 72, 125, 240}) {
+                for (int h : new int[]{14, 20, 28, 35, 42, 57}) {
+                    IslandFit fit = new IslandFit(screen, 36, hole, 4, h, 0, 0);
+                    assert fit.height >= 26 && fit.height <= 36 && fit.top >= 0;
+                    if (hole == 0) assert !fit.below;
+                    else if (fit.below) assert fit.top >= h + 4;
+                    else assert fit.top <= 4 && fit.top + fit.height >= 4 + h;
+                    int width = new IslandWidths(screen, fit.below ? 0 : hole).idle.auto;
+                    assert width <= Math.min(102, screen * .32f);
+                    if (hole <= 25) assert width <= 90;
+                }
+            }
+        }
+        System.out.println("Auto-fit, manual offsets, legacy positions and percentage limits passed");
+    }
+
+    private static void checkAlerts() {
+        java.util.Random random = new java.util.Random(60304);
+        for (int i = 0; i < 50_000; i++) {
+            int screen = 280 + random.nextInt(470), hole = random.nextInt(73);
+            float anchor = hole / 2f + random.nextFloat() * (screen - hole);
+            float s = Math.min(1, (24 + random.nextInt(31)) / 33f);
+            IslandWidths.Range range = new IslandWidths(screen, hole).compact;
+            float width = i % 2 == 0 ? range.min : range.widthAt(1 + random.nextInt(100));
+            float center = PillBounds.center(anchor + random.nextInt(97) - 48, width, screen, 4);
+            float left = center - width / 2, right = center + width / 2;
+            float hl = anchor - hole / 2f, hr = hl + hole;
+            PillBounds.Alert a = new PillBounds.Alert(left, right, s, hl, hr);
+            assert a.iconX >= left && a.iconX + 23 * s < a.dotX - 4 * s;
+            assert a.dotX + 4 * s < a.titleLeft && a.titleLeft + 12 * s <= a.titleRight;
+            assert a.titleRight <= right;
+            assert hole == 0 || (a.iconX + 23 * s <= hl || a.iconX >= hr);
+            assert hole == 0 || (a.titleRight <= hl || a.titleLeft >= hr);
+            assert hole == 0 || (a.dotX + 4 * s <= hl || a.dotX - 4 * s >= hr);
+        }
+        for (float scale : new float[]{1, 1.5f, 2.75f, 3.5f, 4}) {
+            for (int y = 12; y <= 90; y++) {
+                float threshold = PillBounds.dismissDistance(y * scale, scale);
+                assert threshold < y * scale && threshold >= 9 * scale && threshold <= 24 * scale;
+            }
+        }
+        System.out.println("50,000 compact alert layouts and swipe thresholds passed");
+    }
+
+    private static void checkMusicLayout(boolean shifted) {
+        java.util.Random random = new java.util.Random(60303);
+        for (int i = 0; i < 50000; i++) {
+            int screen = 300 + random.nextInt(400), hole = random.nextInt(90);
+            float anchor = i % 3 == 0 ? screen / 2f : i % 3 == 1 ? hole / 2f : screen - hole / 2f;
+            if (shifted) anchor = hole / 2f + random.nextFloat() * (screen - hole);
+            float h = 24 + random.nextInt(31), scale = Math.min(1, h / 33f);
+            IslandWidths.Range range = new IslandWidths(screen, hole).music;
+            float width = i % 2 == 0 ? range.min : range.auto;
+            float offset = shifted ? random.nextInt(97) - 48 : 0;
+            float center = PillBounds.center(anchor + offset, width, screen, 4);
+            float left = center - width / 2, right = center + width / 2;
+            float hl = anchor - hole / 2f, hr = hl + hole;
+            PillBounds.Music m = new PillBounds.Music(left, right, h, scale, hl, hr);
+            assert m.artSize >= 13 * scale && m.waveWidth >= 11 * scale;
+            assert m.artX >= left && m.waveX + m.waveWidth <= right;
+            assert m.artX + m.artSize < m.waveX;
+            assert hole == 0 || (m.artX + m.artSize <= hl || m.artX >= hr);
+            assert hole == 0 || (m.waveX + m.waveWidth <= hl || m.waveX >= hr);
+        }
+        System.out.println("50,000 compact music layouts passed, shifted = " + shifted);
     }
 }

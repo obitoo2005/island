@@ -17,7 +17,7 @@ public final class DurationsTest {
         long initial = Durations.deadline(2000, 150000, 150000, 60000);
         assert Durations.deadline(17000, 165000, 150000, 60000) == initial;
         assert Durations.deadline(52000, 200000, 200000, 10000) == initial;
-        assert Durations.deadline(80000, 228000, 150000, 60000) == 80000;
+        assert Durations.deadline(80000, 228000, 150000, 60000) == initial;
         assert Durations.deadline(2000, 150000, 151000, 60000) == initial;
         System.out.println("Timer formats, malformed times, paused timers and ranking refresh passed");
     }

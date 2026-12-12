@@ -51,6 +51,17 @@ public final class TimerActivity extends Activity {
                 .build());
     }
 
+    static void progress(Context context, boolean pending) {
+        // A number can be present even though the posting app explicitly marks it unknown.
+        context.getSystemService(NotificationManager.class).notify(ID,
+                new Notification.Builder(context, "timer")
+                        .setSmallIcon(android.R.drawable.stat_sys_download)
+                        .setContentTitle("Fixture download")
+                        .setCategory(Notification.CATEGORY_PROGRESS)
+                        .setProgress(100, pending ? 30 : 72, pending)
+                        .setOngoing(true).build());
+    }
+
     static void clear(Context context) {
         context.getSystemService(NotificationManager.class).cancel(ID);
     }

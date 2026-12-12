@@ -9,18 +9,29 @@ export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 api="${DEVICE_API:-34}"
 case "$api" in
-  34) variant=default ;;
-  31|36) variant=google_apis ;;
+  31|34) variants=(default google_apis) ;;
+  36) variants=(google_apis default) ;;
   *) echo "Unsupported emulator API $api"; exit 1 ;;
 esac
-image="system-images;android-$api;$variant;x86_64"
-if [[ ! -d "$ANDROID_HOME/system-images/android-$api/$variant/x86_64" ]]; then
-  sdkmanager emulator platform-tools "$image" >/dev/null
-fi
+image=""
+for variant in "${variants[@]}"; do
+  candidate="system-images;android-$api;$variant;x86_64"
+  for attempt in 1 2; do
+    echo "Provisioning $candidate, attempt $attempt"
+    if [[ -s "$ANDROID_HOME/system-images/android-$api/$variant/x86_64/system.img" ]] ||
+        sdkmanager emulator platform-tools "$candidate" >sdk.log 2>&1; then
+      image="$candidate"
+      break 2
+    fi
+    tr '\r' '\n' < sdk.log | tail -15
+    sleep 3
+  done
+done
+test -n "$image"
 echo no | avdmanager create avd -n astra_check -k "$image" -d pixel_5 --force -p "$ANDROID_AVD_HOME/astra_check.avd"
 if [[ ! -f "$ANDROID_AVD_HOME/astra_check.ini" ]]; then
   test -s "$ANDROID_AVD_HOME/astra_check.avd/config.ini"
-  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/astra_check.avd" >"$ANDROID_AVD_HOME/astra_check.ini"
+  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$ANDROID_AVD_HOME/astra_check.avd" "$api" >"$ANDROID_AVD_HOME/astra_check.ini"
 fi
 emulator -list-avds
 sudo chgrp "$(id -gn)" /dev/kvm
@@ -35,12 +46,16 @@ for pass in {1..120}; do
   sleep 2
 done
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$api"
+echo "Booted Android API $api"
+# Allow System UI to settle before driving Settings on a fresh image.
+adb shell am wait-for-broadcast-idle >/dev/null
 adb shell input keyevent 82
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell wm dismiss-keyguard
 adb shell svc power stayon true
-adb install Island-Astra-6.3.3.apk
+adb install Island-Astra-6.3.4.apk
 fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
 # Android 14 exercises the full onboarding flow. Other images run the same signed APK
@@ -92,7 +107,9 @@ PY
 }
 wait_for_screen "Customize Astra" setup
 tap customize
-wait_for_screen "Smart" customize
+wait_for_screen "Regular alerts stay compact" customize
+tap All
+wait_for_screen "Show a card for every eligible alert"
 tap Smart
 wait_for_screen "Regular alerts stay compact"
 adb shell input keyevent KEYCODE_BACK
@@ -136,6 +153,7 @@ fixture_component=$(adb shell pm list instrumentation | sed -n 's/^instrumentati
 test -n "$fixture_component"
 adb shell am instrument -w -e virtualSensors true "$fixture_component" | tee smoke.txt
 grep -q 'PASS.*Virtual mic and camera passed' smoke.txt || {
+  adb exec-out screencap -p > previews/instrumentation-failure.png
   adb logcat -d -b crash | tail -60
   adb logcat -d -s Island AndroidRuntime | tail -70
   adb shell dumpsys accessibility | grep -i island | head -20 || true
@@ -148,6 +166,12 @@ wait_for_screen "Customize Astra"
 tap customize
 wait_for_screen "Adjust Island widths"
 tap "Adjust Island widths  ↓"
+wait_for_screen "Idle pill width"
+grep -Fq "Reset Idle pill width to Auto" view.xml
+grep -Eq 'Auto · [0-9]+%' view.xml
+tap "Idle pill width" 0.70
+wait_for_screen "Idle pill width" idle-adjusted
+tap "Reset Idle pill width to Auto"
 wait_for_screen "Preview music"
 tap "Preview music"
 wait_for_screen "Stop preview" music

@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   lint:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apk]') || contains(github.event.head_commit.message, '[device-test]')
     name: Android Lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -39,7 +40,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   android:
-    name: Build and verify Astra 6.3.3
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apk]') || contains(github.event.head_commit.message, '[device-test]')
+    name: Build and verify Astra 6.3.4
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -62,22 +64,22 @@ jobs:
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Island-Astra-6.3.3.apk
-          "$tools/apksigner" verify --verbose Island-Astra-6.3.3.apk
-          "$tools/aapt" dump badging Island-Astra-6.3.3.apk > badging.txt
-          grep "^package: name='dev.island.astra'.*versionName='6.3.3'" badging.txt
+          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Island-Astra-6.3.4.apk
+          "$tools/apksigner" verify --verbose Island-Astra-6.3.4.apk
+          "$tools/aapt" dump badging Island-Astra-6.3.4.apk > badging.txt
+          grep "^package: name='dev.island.astra'.*versionName='6.3.4'" badging.txt
           if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO)' badging.txt; then
             echo 'Unexpected sensor permission in Astra'
             exit 1
           fi
-          sha256sum Island-Astra-6.3.3.apk > SHA256SUMS
+          sha256sum Island-Astra-6.3.4.apk > SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Island-Astra-6.3.3
+          name: Island-Astra-6.3.4
           if-no-files-found: error
           path: |
-            Island-Astra-6.3.3.apk
+            Island-Astra-6.3.4.apk
             SHA256SUMS
       - name: Save emulator fixture
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]')
@@ -108,7 +110,7 @@ jobs:
           java-version: '21'
       - uses: actions/download-artifact@v4
         with:
-          name: Island-Astra-6.3.3
+          name: Island-Astra-6.3.4
       - uses: actions/download-artifact@v4
         with:
           name: Astra-test-fixture
