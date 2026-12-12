@@ -3,13 +3,24 @@ set -euo pipefail
 # Use only the disposable, wiped AVD created for this job.
 test "${GITHUB_ACTIONS:-}" = true
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 image="system-images;android-34;default;x86_64"
-sdkmanager emulator platform-tools "$image" >/dev/null
-echo no | avdmanager create avd -n astra_check -k "$image" -d pixel_5 --force
+if [[ ! -d "$ANDROID_HOME/system-images/android-34/default/x86_64" ]]; then
+  sdkmanager emulator platform-tools "$image" >/dev/null
+fi
+echo no | avdmanager create avd -n astra_check -k "$image" -d pixel_5 --force -p "$ANDROID_AVD_HOME/astra_check.avd"
+if [[ ! -f "$ANDROID_AVD_HOME/astra_check.ini" ]]; then
+  test -s "$ANDROID_AVD_HOME/astra_check.avd/config.ini"
+  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/astra_check.avd" >"$ANDROID_AVD_HOME/astra_check.ini"
+fi
+emulator -list-avds
 sudo chgrp "$(id -gn)" /dev/kvm
 sudo chmod g+rw /dev/kvm
 export ANDROID_SERIAL=emulator-5554
-emulator -avd astra_check -port 5554 -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -wipe-data -accel on > avd.log 2>&1 &
+emulator -avd astra_check -port 5554 -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader -wipe-data -accel on > avd.log 2>&1 &
 pid=$!
 trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
 for pass in {1..120}; do
@@ -19,9 +30,13 @@ for pass in {1..120}; do
 done
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 adb shell input keyevent 82
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell wm dismiss-keyguard
 adb shell svc power stayon true
 adb install -g Island-Astra-6.3.apk
-adb install -g smoke/build/outputs/apk/debug/smoke-debug.apk
+fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
+adb install -g "$fixture"
 adb shell am start -W -n dev.island.astra/dev.island.MainActivity
 mkdir -p previews
 capture() {
@@ -58,5 +73,12 @@ adb shell settings put secure enabled_accessibility_services dev.island.astra/de
 adb shell settings put secure accessibility_enabled 1
 sleep 5
 adb shell pm list instrumentation
-adb shell am instrument -w dev.island.fixture/dev.island.fixture.IslandSmoke | tee smoke.txt
-grep -q 'PASS' smoke.txt || { adb logcat -d -b crash | tail -60; exit 1; }
+fixture_component=$(adb shell pm list instrumentation | sed -n 's/^instrumentation:\([^ ]*IslandSmoke\) .*/\1/p' | head -1)
+test -n "$fixture_component"
+adb shell am instrument -w "$fixture_component" | tee smoke.txt
+grep -q 'PASS' smoke.txt || {
+  adb logcat -d -b crash | tail -60
+  adb logcat -d -s Island AndroidRuntime | tail -70
+  adb shell dumpsys accessibility | grep -i island | head -20 || true
+  exit 1
+}
