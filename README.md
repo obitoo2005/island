@@ -1,4 +1,4 @@
-# Island Astra 6.3.2
+# Island Astra 6.3.3
 
 An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 `dev.island.astra`, so you can keep the original Island installed. Run one overlay at a time.
@@ -6,7 +6,7 @@ An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 ## Install
 
 1. Open **Actions → Astra APK** on GitHub and select the latest successful run for `astra-6.3`.
-2. Download the **Island-Astra-6.3.2** artifact. Extract the ZIP and install **Island-Astra-6.3.2.apk**.
+2. Download the **Island-Astra-6.3.3** artifact. Extract the ZIP and install **Island-Astra-6.3.3.apk**.
 3. Disable the original Island overlay and turn on **Enable Astra**. Follow the highlighted
    **Enable Accessibility** button, select **Island Astra** in Android settings and return.
    Repeat for **Allow notification access**. The guide collapses when complete.
@@ -52,12 +52,13 @@ the previous **Astra** test build, which resets its preferences. No signing key 
 
 ## Build and check
 
-The GitHub Actions workflow runs on pushes to this branch and checks the package and signature
-before publishing the test APK. For local builds use a full JDK 21 and Android SDK Platform 36.
+GitHub Actions runs Android Lint and JVM regressions on pushes to this branch. It checks the
+package and signature before publishing the test APK. Install only the Island-Astra artifact.
+The separately signed test fixture is for automation. For local builds use a full JDK 21 and Android SDK Platform 36.
 
 ```sh
 bash scripts/test-core.sh
-bash gradlew :app:assemblePhoneTest :smoke:assembleDebug
+bash gradlew :app:lintPhoneTest :app:assemblePhoneTest :smoke:assembleDebug
 ```
 
 For the device smoke test, use an unlocked phone with both grants, default settings, no demo playing
@@ -77,4 +78,7 @@ Include `[device-test]` in a push commit message to run the smoke test on a fres
 emulator in Actions after building. The test job also checks that the home and customization
 screens open, checks setup progression and saves screenshots separately. Only the test fixture
 has capture permissions. In CI it uses virtual devices to check indicator priority and clearing
-without reading or saving media. The script is for disposable CI emulators only.
+without reading or saving sensor data. The test also checks an Android media session,
+accessibility activation, sleep and wake, width adjustments, screenshots and screen recording.
+Add `[full-audit]` alongside `[device-test]` to exercise the same APK on Android 12 and 16 as well.
+The guided permission steps and video capture are tested on Android 14. The script is for disposable CI emulators only.

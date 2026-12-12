@@ -39,6 +39,22 @@ public final class AlertQueueTest {
         q.offer("old", "old", "new", true, "old", 30001);
         assert q.current(30001, 5000) == null;
         q.clear();
+        q.offer("k", "A", "original", false, "original", 0);
+        assert q.current(0, 5000).equals("original");
+        q.clearCards();
+        q.offer("k", "A", "original", false, "settings replay", 1);
+        assert q.current(1, 5000) == null;
+        q.offer("k", "A", "new", false, "changed", 2);
+        assert q.current(2, 5000).equals("changed");
+        q.offer("k", "B", "new", false, "retargeted", 3);
+        assert q.current(3, 5000) == null;
+        q.offer("k", "B", "other", false, "visible", 4);
+        assert q.silence("k");
+        q.offer("k", "B", "other", false, "repeated", 5);
+        assert q.current(5, 5000) == null;
+        q.remove("k");
+        q.offer("k", "B", "other", false, "legitimate", 6);
+        assert q.current(6, 5000).equals("legitimate");
         System.out.println("Alert policy, grouping, expiry and repost tests passed");
     }
 }

@@ -56,7 +56,7 @@ public final class SettingsActivity extends Activity {
         prefs = Astra.prefs(this);
         getWindow().setDecorFitsSystemWindows(false);
         ScrollView scroll = new ScrollView(this);
-        scroll.setId(0x10001);
+        scroll.setId(R.id.settings_page);
         scroll.setClipToPadding(false);
         page = column();
         scroll.addView(page);
@@ -160,7 +160,7 @@ public final class SettingsActivity extends Activity {
         Switch events = toggle("Vibrate for charging and ringer changes", "event_haptics", true);
         events.setEnabled(feedback.isChecked());
         Button test = new Button(this, null, 0, R.style.AccessButton);
-        test.setText("Test haptics");
+        test.setText(R.string.test_haptics);
         test.setOnClickListener(view -> {
             if (!dev.island.ui.Haptics.preview(view)) {
                 Toast.makeText(this, "Check touch vibration in Android settings", Toast.LENGTH_SHORT).show();
@@ -243,7 +243,7 @@ public final class SettingsActivity extends Activity {
             seek.setProgress(width);
             String label = width + " dp";
             boolean automatic = !prefs.contains(range.key) && width == range.auto;
-            value.setText(automatic ? "Auto · " + label : label + "  ↺");
+            value.setText(getString(automatic ? R.string.width_auto : R.string.width_manual, width));
             value.setContentDescription("Reset " + name + " width to " + range.auto + " dp");
             seek.setStateDescription(label);
         };
@@ -259,7 +259,7 @@ public final class SettingsActivity extends Activity {
             @Override public void onProgressChanged(SeekBar bar, int dp, boolean user) {
                 if (user) {
                     prefs.edit().putInt(range.key, dp).apply();
-                    value.setText(dp + " dp  ↺");
+                    value.setText(getString(R.string.width_manual, dp));
                     bar.setStateDescription(dp + " dp");
                 }
             }
@@ -306,7 +306,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private void updateExcluded() {
-        excluded.setText("Excluded apps   ·   " + blocked().size() + "   ›");
+        excluded.setText(getString(R.string.excluded_count, blocked().size()));
     }
 
     private void chooseApps() {

@@ -34,7 +34,6 @@ final class Samples {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Runnable END = Samples::stop;
 
-    private static Context app;
     private static PendingIntent openApp;
     private static final Bitmap[] ARTWORK = new Bitmap[TRACKS.length];
     private static int track;
@@ -57,7 +56,7 @@ final class Samples {
     }
 
     private static void start(Context context, boolean includeTimer) {
-        app = context.getApplicationContext();
+        Context app = context.getApplicationContext();
         openApp = PendingIntent.getActivity(app, 7, new Intent(app, MainActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);

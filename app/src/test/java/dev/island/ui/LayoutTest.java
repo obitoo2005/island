@@ -60,6 +60,27 @@ public final class LayoutTest {
         assert PrivacyDot.position(110, 180, 150, 178, 7) == 143;
         assert PrivacyDot.position(110, 180, 5, 32, 7) == 145;
         assert Float.isNaN(PrivacyDot.position(110, 180, 100, 190, 7));
-        System.out.println("Width, cutout, bubble, focus and sensor indicator tests passed");
+        assert PlaybackTimeline.position(2000, 100, 1100, 0, 5000) == 2000;
+        assert PlaybackTimeline.position(2000, 100, 1100, 1.5f, 5000) == 3500;
+        assert PlaybackTimeline.position(2000, 100, 1100, -1, 5000) == 1000;
+        assert PlaybackTimeline.position(2000, 100, 4100, -1, 5000) == 0;
+        assert PlaybackTimeline.position(2000, 100, 4100, 1, 5000) == 5000;
+        assert PlaybackTimeline.position(-1, 100, 4100, 1, 5000) == 0;
+        assert PlaybackTimeline.position(2000, 100, 4100, Float.NaN, 5000) == 2000;
+        assert PlaybackTimeline.position(2000, 5000, 4100, 1, 5000) == 2000;
+        for (int hz : new int[] {60, 90, 120, 144, 165}) {
+            for (float damping : new float[] {0.68f, 0.9f, 1f, 1.15f}) {
+                Spring spring = new Spring(100f, .01f);
+                spring.configure(.45f, damping);
+                spring.target = 350;
+                for (int i = 0; i < 3 * hz; i++) {
+                    if (i == hz / 5) spring.target = 160;
+                    spring.step(1.0 / hz);
+                    assert Float.isFinite(spring.value);
+                }
+                assert !spring.moving() && spring.value == 160;
+            }
+        }
+        System.out.println("Widths, cutouts, bubbles, focus, indicators, playback and spring tests passed");
     }
 }

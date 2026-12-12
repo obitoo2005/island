@@ -74,7 +74,8 @@ public final class IslandListener extends NotificationListenerService {
             (prefs, key) -> {
                 if (Astra.geometry(key)) return;
                 if ("excluded".equals(key) || "mode".equals(key) || "previews".equals(key)) {
-                    alerts.clear();
+                    // Dismiss visible cards without forgetting which posts were already seen.
+                    alerts.clearCards();
                     main.removeCallbacks(alertExpiry);
                 }
                 if (this.active && canPresent() && "excluded".equals(key)) {
@@ -265,7 +266,7 @@ public final class IslandListener extends NotificationListenerService {
             } else if (initial) {
                 alerts.remember(key, signature(n));
             } else if (posted) {
-                if (!showAlert(sbn, map)) alerts.remove(key);
+                if (!showAlert(sbn, map)) alerts.silence(key);
                 changed = true;
             }
             if (changed) scheduleRender();
@@ -476,15 +477,13 @@ public final class IslandListener extends NotificationListenerService {
         if (chronometer && n.when > 0) {
             item.clock(SystemClock.elapsedRealtime() + (n.when - now),
                     e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN));
-        } else if (IslandItem.TIMER.equals(kind) && n.when > now + 1_500L) {
-            // Clock apps that redraw their own text often put the end time in "when".
-            item.clock(SystemClock.elapsedRealtime() + (n.when - now), true);
-        } else if (IslandItem.TIMER.equals(kind)) {
-            // Others only rewrite "3 minutes 16 seconds" once a second. Read it, and keep the
-            // previous end time when it agrees so the countdown never jitters between reposts.
-            long remaining = Durations.parse(title + " " + detail);
+        } else if (IslandItem.TIMER.equals(kind) && !Durations.paused(title + " " + detail)) {
+            long posted = sbn.getPostTime();
+            long reference = posted > 0 && posted <= now ? posted : now;
+            long remaining = n.when > reference + 1_500L ? n.when - reference
+                    : Durations.parse(title + " " + detail);
             if (remaining >= 0) {
-                long base = SystemClock.elapsedRealtime() + remaining;
+                long base = Durations.deadline(SystemClock.elapsedRealtime(), now, reference, remaining);
                 if (previous != null && previous.hasClock() && previous.countDown
                         && Math.abs(previous.clockBase - base) < 1_500L) {
                     base = previous.clockBase;
@@ -714,7 +713,10 @@ public final class IslandListener extends NotificationListenerService {
             long duration = metadata == null ? 0L : Math.max(0L, metadata.getLong(MediaMetadata.METADATA_KEY_DURATION));
             long actions = state.getActions();
             MediaController.TransportControls controls = controller.getTransportControls();
-            IslandItem.Action toggle = new IslandItem.Action(isPlaying ? "Pause" : "Play",
+            long toggleMask = PlaybackState.ACTION_PLAY_PAUSE
+                    | (isPlaying ? PlaybackState.ACTION_PAUSE : PlaybackState.ACTION_PLAY);
+            IslandItem.Action toggle = (actions & toggleMask) == 0 ? null
+                    : new IslandItem.Action(isPlaying ? "Pause" : "Play",
                     isPlaying ? IslandItem.Action.PAUSE : IslandItem.Action.RESUME, null, () -> {
                         if (isPlaying) controls.pause();
                         else controls.play();
@@ -723,6 +725,11 @@ public final class IslandListener extends NotificationListenerService {
                     : new IslandItem.Action("Previous", IslandItem.Action.DEFAULT, null, controls::skipToPrevious);
             IslandItem.Action forward = (actions & PlaybackState.ACTION_SKIP_TO_NEXT) == 0 ? null
                     : new IslandItem.Action("Next", IslandItem.Action.DEFAULT, null, controls::skipToNext);
+            float rate = switch (state.getState()) {
+                case PlaybackState.STATE_PLAYING, PlaybackState.STATE_FAST_FORWARDING,
+                        PlaybackState.STATE_REWINDING -> state.getPlaybackSpeed();
+                default -> 0f;
+            };
             PendingIntent open = controller.getSessionActivity();
             return new IslandItem.Builder("media:" + pkg + ":" + controller.getSessionToken().hashCode(),
                     IslandItem.MEDIA)
@@ -734,8 +741,7 @@ public final class IslandListener extends NotificationListenerService {
                     .accent(tint)
                     .open(open)
                     .seek((actions & PlaybackState.ACTION_SEEK_TO) != 0 && duration > 0 ? controls::seekTo : null)
-                    .media(isPlaying, duration, state.getPosition(), state.getLastPositionUpdateTime(),
-                            state.getPlaybackSpeed() == 0f ? 1f : state.getPlaybackSpeed())
+                    .media(isPlaying, duration, state.getPosition(), state.getLastPositionUpdateTime(), rate)
                     .controls(back, toggle, forward)
                     .build();
         }

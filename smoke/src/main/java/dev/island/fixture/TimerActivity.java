@@ -117,6 +117,8 @@ public final class TimerActivity extends Activity {
             return;
         }
         TextView text = new TextView(this);
+        text.setBackgroundColor(android.graphics.Color.WHITE);
+        text.setTextColor(android.graphics.Color.BLACK);
         text.setText("Opened from Island");
         setContentView(text);
     }

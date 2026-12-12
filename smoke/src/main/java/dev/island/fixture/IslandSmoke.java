@@ -5,6 +5,14 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
 import android.graphics.Rect;
+import android.graphics.Bitmap;
+import android.media.MediaMetadata;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.os.Handler;
+import android.os.Looper;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioFormat;
@@ -63,11 +71,13 @@ public final class IslandSmoke extends Instrumentation {
             shell("input tap " + x + " " + y);
             await("the tap to open the posting app", () -> find("Opened from Island") != null);
             if (virtualSensors) checkIndicators();
-            shell("input keyevent KEYCODE_HOME");
             TimerActivity.clear(getContext());
             await("notification removal to clear the island", () -> island(TimerActivity.TITLE) == null);
 
+            if (virtualSensors) verifyPlayer();
+            shell("input keyevent KEYCODE_HOME");
             verifyMessage();
+            if (virtualSensors) verifyAccessibilityAndSleep();
 
             // Switch between ring and vibrate, then put the user's mode back.
             audio = getContext().getSystemService(AudioManager.class);
@@ -80,7 +90,7 @@ public final class IslandSmoke extends Instrumentation {
                     : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
             await("the restored ringer mode to reach the island", () -> island(restored) != null);
             result.putString("stream", "\nPASS · timer controls, message swipe and tap, and ringer changes."
-                    + (virtualSensors ? " Virtual mic and camera passed." : "") + "\n");
+                    + (virtualSensors ? " Virtual mic and camera passed. Media, accessibility action and sleep/wake passed." : "") + "\n");
             code = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL · " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -121,6 +131,99 @@ public final class IslandSmoke extends Instrumentation {
         }
         await("the timer without sensor status", () -> island(TimerActivity.TITLE) != null
                 && island("Microphone active") == null && island("Camera busy") == null);
+    }
+
+    /** A foreground test session supplies a controllable timeline without playing any audio. */
+    private void verifyPlayer() throws Exception {
+        MediaSession session = new MediaSession(getContext(), "Astra check");
+        AtomicBoolean paused = new AtomicBoolean();
+        AtomicLong seek = new AtomicLong(-1);
+        try {
+            session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Test song")
+                    .putLong(MediaMetadata.METADATA_KEY_DURATION, 180000).build());
+            session.setCallback(new MediaSession.Callback() {
+                @Override public void onPause() { paused.set(true); }
+                @Override public void onSeekTo(long pos) { seek.set(pos); }
+            }, new Handler(Looper.getMainLooper()));
+            session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 30000, 1f)
+                    .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_SEEK_TO).build());
+            session.setActive(true);
+            await("a media session", () -> island("Test song") != null);
+            Rect pill = new Rect();
+            island("Test song").getBoundsInScreen(pill);
+            int x = pill.centerX(), y = pill.centerY();
+            shell("input swipe " + x + " " + y + " " + x + " " + y + " 650");
+            await("the player to expand", () -> island("Test song, expanded") != null);
+            SystemClock.sleep(900);
+
+            // Locate the panel on the fixture's light background, independent of camera position.
+            Bitmap screen = ui.takeScreenshot();
+            if (screen == null) throw new AssertionError("No player screenshot");
+            if (screen.getConfig() == Bitmap.Config.HARDWARE) {
+                Bitmap readable = screen.copy(Bitmap.Config.ARGB_8888, false);
+                screen.recycle();
+                screen = readable;
+            }
+            float dp = getContext().getResources().getDisplayMetrics().density;
+            int bottom = -1, center = -1;
+            for (int line = screen.getHeight() / 2; line > 0; line--) {
+                int first = screen.getWidth(), last = -1, count = 0;
+                for (int col = 0; col < screen.getWidth(); col += 4) {
+                    if ((screen.getPixel(col, line) & 0xf8f8f8) == 0) {
+                        first = Math.min(first, col);
+                        last = col;
+                        count++;
+                    }
+                }
+                if (count * 4 >= screen.getWidth() * 0.35f) {
+                    bottom = line;
+                    center = (first + last) / 2;
+                    break;
+                }
+            }
+            screen.recycle();
+            if (bottom < 0) throw new AssertionError("Expanded panel unavailable");
+            // The emulator models a Pixel 5. Controls scale with the compact pill height.
+            float scale = Math.min(dp, (pill.height() - 4 * dp - 2 * dp) / 37.33f);
+            int buttons = bottom - Math.round(30 * scale);
+            shell("input tap " + (center - Math.round(88 * scale)) + " " + buttons);
+            SystemClock.sleep(350);
+            if (island("Test song, expanded") == null) throw new AssertionError("Disabled previous closed the panel");
+            shell("input tap " + center + " " + buttons);
+            await("the pause callback", paused::get);
+            shell("input tap " + center + " " + (bottom - Math.round(72 * scale)));
+            await("seek to the middle", () -> Math.abs(seek.get() - 90000) < 6000);
+        } finally {
+            session.release();
+        }
+        await("session release", () -> island("Test song") == null);
+    }
+
+    private void verifyAccessibilityAndSleep() throws Exception {
+        TimerActivity.message(getContext(), "Accessible message", false);
+        await("an accessible message card", () -> island("Accessible message") != null);
+        if (!island("Accessible message").performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            throw new AssertionError("Accessibility click failed");
+        }
+        await("accessibility click to open the message", () -> find("Opened from Island") != null);
+        await("opened message removal", () -> !TimerActivity.hasMessage(getContext()));
+        TimerActivity.post(getContext());
+        await("timer before sleep", () -> island(TimerActivity.TITLE) != null);
+        TimerActivity.message(getContext(), "Before sleep", false);
+        await("a message before sleep", () -> island("Before sleep") != null);
+        try {
+            shell("input keyevent KEYCODE_SLEEP");
+            SystemClock.sleep(900);
+            await("overlay removal during sleep", () -> island("Before sleep") == null && island(TimerActivity.TITLE) == null);
+        } finally {
+            shell("input keyevent KEYCODE_WAKEUP");
+            shell("wm dismiss-keyguard");
+        }
+        await("timer restored on wake", () -> island(TimerActivity.TITLE) != null);
+        if (island("Before sleep") != null) throw new AssertionError("Old message replayed on wake");
+        TimerActivity.clearMessage(getContext());
+        TimerActivity.clear(getContext());
+        shell("input keyevent KEYCODE_HOME");
     }
 
     private void verifyMessage() throws Exception {

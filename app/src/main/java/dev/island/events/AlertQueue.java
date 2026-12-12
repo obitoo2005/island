@@ -36,8 +36,9 @@ final class AlertQueue<T> {
         Entry<T> old = cards.get(conversation);
         boolean quiet = seen.containsKey(key) && (once || signature.equals(seen.get(key)));
         remember(key, signature);
-        if (quiet && (old == null || !old.key.equals(key))) return;
+        // A reused Android key must never leave a tap target in the previous conversation.
         cards.entrySet().removeIf(e -> !e.getKey().equals(conversation) && e.getValue().key.equals(key));
+        if (quiet && (old == null || !old.key.equals(key))) return;
         if (old == null) {
             if (cards.size() >= LIMIT) {
                 Iterator<String> it = cards.keySet().iterator();
@@ -81,6 +82,10 @@ final class AlertQueue<T> {
 
     boolean remove(String key) {
         seen.remove(key);
+        return silence(key);
+    }
+
+    boolean silence(String key) {
         return cards.values().removeIf(e -> e.key.equals(key));
     }
 
@@ -88,8 +93,12 @@ final class AlertQueue<T> {
         return cards.values().removeIf(e -> !allowed.test(e.key));
     }
 
-    void clear() {
+    void clearCards() {
         cards.clear();
+    }
+
+    void clear() {
+        clearCards();
         seen.clear();
     }
 }

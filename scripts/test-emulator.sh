@@ -7,8 +7,14 @@ export ANDROID_USER_HOME="$HOME/.android"
 export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
-image="system-images;android-34;default;x86_64"
-if [[ ! -d "$ANDROID_HOME/system-images/android-34/default/x86_64" ]]; then
+api="${DEVICE_API:-34}"
+case "$api" in
+  34) variant=default ;;
+  31|36) variant=google_apis ;;
+  *) echo "Unsupported emulator API $api"; exit 1 ;;
+esac
+image="system-images;android-$api;$variant;x86_64"
+if [[ ! -d "$ANDROID_HOME/system-images/android-$api/$variant/x86_64" ]]; then
   sdkmanager emulator platform-tools "$image" >/dev/null
 fi
 echo no | avdmanager create avd -n astra_check -k "$image" -d pixel_5 --force -p "$ANDROID_AVD_HOME/astra_check.avd"
@@ -34,9 +40,16 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell wm dismiss-keyguard
 adb shell svc power stayon true
-adb install Island-Astra-6.3.2.apk
+adb install Island-Astra-6.3.3.apk
 fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
+# Android 14 exercises the full onboarding flow. Other images run the same signed APK
+# with the two special grants preconfigured on this fresh emulator.
+if [[ "$api" != 34 ]]; then
+  adb shell settings put secure enabled_accessibility_services dev.island.astra/dev.island.IslandService
+  adb shell settings put secure accessibility_enabled 1
+  adb shell cmd notification allow_listener dev.island.astra/dev.island.events.IslandListener
+fi
 adb shell am start -W -n dev.island.astra/dev.island.MainActivity
 mkdir -p previews
 wait_for_screen() {
@@ -99,21 +112,23 @@ return_to_astra() {
   fi
 }
 tap enabled
-wait_for_screen "Enable Accessibility" accessibility
-grep -Fq "STEP 2 OF 3" view.xml
-tap next_access
-sleep 2
-adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep 'com.android.settings'
-adb shell settings put secure enabled_accessibility_services dev.island.astra/dev.island.IslandService
-adb shell settings put secure accessibility_enabled 1
-return_to_astra
-wait_for_screen "Allow notification access" notifications
-grep -Fq "STEP 3 OF 3" view.xml
-tap next_access
-sleep 2
-adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep 'com.android.settings'
-adb shell cmd notification allow_listener dev.island.astra/dev.island.events.IslandListener
-return_to_astra
+if [[ "$api" == 34 ]]; then
+  wait_for_screen "Enable Accessibility" accessibility
+  grep -Fq "STEP 2 OF 3" view.xml
+  tap next_access
+  sleep 2
+  adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep 'com.android.settings'
+  adb shell settings put secure enabled_accessibility_services dev.island.astra/dev.island.IslandService
+  adb shell settings put secure accessibility_enabled 1
+  return_to_astra
+  wait_for_screen "Allow notification access" notifications
+  grep -Fq "STEP 3 OF 3" view.xml
+  tap next_access
+  sleep 2
+  adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep 'com.android.settings'
+  adb shell cmd notification allow_listener dev.island.astra/dev.island.events.IslandListener
+  return_to_astra
+fi
 wait_for_screen "Try sample activities" ready
 if grep -Fq "STEP " view.xml; then echo "Setup guide failed to collapse"; exit 1; fi
 adb shell pm list instrumentation
@@ -145,9 +160,11 @@ adb exec-out screencap -p > previews/wide.png
 tap "Reset Music and video width to"
 sleep 1
 adb exec-out screencap -p > previews/reset.png
-adb shell screenrecord --time-limit 4 --size 480x1040 --bit-rate 2000000 /sdcard/music.mp4
-adb pull /sdcard/music.mp4 previews/music.mp4
-test -s previews/music.mp4
+if [[ "$api" == 34 ]]; then
+  adb shell screenrecord --time-limit 4 --size 480x1040 --bit-rate 2000000 /sdcard/music.mp4
+  adb pull /sdcard/music.mp4 previews/music.mp4
+  test -s previews/music.mp4
+fi
 java scripts/CheckCapture.java
 tap "Expanded player width" 0.05
 read -r x y < player-target.txt

@@ -511,10 +511,6 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         shield.set(Math.max(reserve, edges.left), 0, screenWidth - Math.max(reserve, edges.right),
                 bounds.height() - Math.max(reserve, edges.bottom));
 
-        int id = resources.getIdentifier("status_bar_height", "dimen", "android");
-        if (id != 0) {
-            status = Math.max(status, resources.getDimensionPixelSize(id));
-        }
         if (status <= 0) {
             status = Math.round(24f * density);
         }
@@ -716,10 +712,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void clickPrimary() {
-        if (mode == IslandView.EXPANDED) {
-            collapse();
-            return;
-        }
+        // TalkBack activation should open the same content as a tap on the card body.
+        if (closed || !present || privateMode || mode == IslandView.HIDDEN) return;
         IslandItem item = primary();
         if (item != null) {
             open(item);
@@ -727,6 +721,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void togglePrimary() {
+        if (closed || !present || privateMode || mode == IslandView.HIDDEN || !Astra.unlocked(context)) return;
         IslandItem item = primary();
         if (mode == IslandView.EXPANDED) {
             collapse();
@@ -899,10 +894,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         public boolean onTouchEvent(MotionEvent event) {
             MotionEvent copy = MotionEvent.obtain(event);
             main.post(() -> {
-                if (!closed) {
-                    onTouch(copy);
+                try {
+                    if (!closed) onTouch(copy);
+                } finally {
+                    copy.recycle();
                 }
-                copy.recycle();
             });
             return true;
         }

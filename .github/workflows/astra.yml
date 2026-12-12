@@ -39,7 +39,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   android:
-    name: Build and verify Astra 6.3.2
+    name: Build and verify Astra 6.3.3
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -62,31 +62,67 @@ jobs:
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Island-Astra-6.3.2.apk
-          "$tools/apksigner" verify --verbose Island-Astra-6.3.2.apk
-          "$tools/aapt" dump badging Island-Astra-6.3.2.apk > badging.txt
-          grep "^package: name='dev.island.astra'.*versionName='6.3.2'" badging.txt
+          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Island-Astra-6.3.3.apk
+          "$tools/apksigner" verify --verbose Island-Astra-6.3.3.apk
+          "$tools/aapt" dump badging Island-Astra-6.3.3.apk > badging.txt
+          grep "^package: name='dev.island.astra'.*versionName='6.3.3'" badging.txt
           if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO)' badging.txt; then
             echo 'Unexpected sensor permission in Astra'
             exit 1
           fi
-          sha256sum Island-Astra-6.3.2.apk > SHA256SUMS
+          sha256sum Island-Astra-6.3.3.apk > SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Island-Astra-6.3.2
+          name: Island-Astra-6.3.3
           if-no-files-found: error
           path: |
-            Island-Astra-6.3.2.apk
+            Island-Astra-6.3.3.apk
             SHA256SUMS
-      - name: Check setup, settings and notification gestures on Android 14
+      - name: Save emulator fixture
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]')
-        timeout-minutes: 9
-        run: bash scripts/test-emulator.sh
+        uses: actions/upload-artifact@v4
+        with:
+          name: Astra-test-fixture
+          path: smoke/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  device:
+    needs: android
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]')
+    name: Android API ${{ matrix.api }} checks
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ${{ fromJSON(contains(github.event.head_commit.message, '[full-audit]') && '[31,34,36]' || '[34]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Island-Astra-6.3.3
+      - uses: actions/download-artifact@v4
+        with:
+          name: Astra-test-fixture
+          path: smoke/build/outputs/apk/debug
+      - name: Verify the published APK and exercise it
+        env:
+          DEVICE_API: ${{ matrix.api }}
+        run: |
+          sha256sum -c SHA256SUMS
+          bash scripts/test-emulator.sh
       - name: Save setup, widths and capture checks
         if: always() && hashFiles('previews/*.png') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: Astra-Android-14
+          name: Astra-API-${{ matrix.api }}
           path: previews/
           retention-days: 7

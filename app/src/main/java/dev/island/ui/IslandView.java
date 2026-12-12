@@ -556,7 +556,8 @@ final class IslandView extends View {
             return null;
         }
         for (Hit hit : layer.hits) {
-            if (hit.action != null && hit.rect.contains(x, y)) {
+            // A disabled control still owns its space. Never fall through to opening the app.
+            if (hit.rect.contains(x, y)) {
                 return hit;
             }
         }
@@ -1683,14 +1684,8 @@ final class IslandView extends View {
     }
 
     private static long position(IslandItem item) {
-        long position = item.position;
-        if (item.playing && item.positionTime > 0) {
-            position += (long) ((SystemClock.elapsedRealtime() - item.positionTime) * item.speed);
-        }
-        if (item.duration > 0) {
-            position = Math.min(item.duration, position);
-        }
-        return Math.max(0L, position);
+        return PlaybackTimeline.position(item.position, item.positionTime, SystemClock.elapsedRealtime(),
+                item.playing ? item.speed : 0f, item.duration);
     }
 
     private static int accent(IslandItem item) {
