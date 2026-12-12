@@ -145,7 +145,13 @@ adb exec-out screencap -p > previews/wide.png
 tap "Reset Music and video width to"
 sleep 1
 adb exec-out screencap -p > previews/reset.png
-java scripts/CheckCapture.java
 adb shell screenrecord --time-limit 4 --size 480x1040 --bit-rate 2000000 /sdcard/music.mp4
 adb pull /sdcard/music.mp4 previews/music.mp4
 test -s previews/music.mp4
+java scripts/CheckCapture.java
+tap "Expanded player width" 0.05
+read -r x y < player-target.txt
+adb shell input swipe "$x" "$y" "$x" "$y" 660
+sleep 2
+adb exec-out screencap -p > previews/player.png
+test -s previews/player.png

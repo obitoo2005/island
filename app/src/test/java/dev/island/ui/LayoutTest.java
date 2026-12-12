@@ -17,7 +17,7 @@ public final class LayoutTest {
                 }
                 if (cutout <= 42) {
                     assert w.music.auto < 174 && w.music.auto <= screen * .45f;
-                    assert w.music.min >= cutout + 92;
+                    assert w.music.min >= cutout + 60;
                     assert w.music.max > w.music.auto && w.music.min < w.music.auto;
                     assert w.player.auto < w.expanded.auto;
                 }
@@ -34,6 +34,10 @@ public final class LayoutTest {
                 }
             }
         }
+        assert PillBounds.iconStart(18, 23, 5, 161, 0, 63, 3, true) == 66;
+        assert PillBounds.iconStart(128, 20, 5, 161, 103, 166, 3, false) == 80;
+        assert PillBounds.iconStart(12, 22, 5, 83, 30, 58, 3, true) == 5;
+        assert PillBounds.iconStart(52, 20, 5, 83, 30, 58, 3, false) == 61;
         assert Float.isNaN(PillBounds.bubble(180, 318, 36, 7, 360, 4));
         assert PillBounds.bubble(275, 116, 36, 7, 360, 4) < 275;
         FocusHistory h = new FocusHistory();

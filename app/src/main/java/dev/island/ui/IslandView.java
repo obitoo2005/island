@@ -966,9 +966,23 @@ final class IslandView extends View {
         float y = cy - size / 2f;
         int accent = accent(item);
         switch (item.kind) {
-            case IslandItem.MEDIA:
-                artwork(canvas, layer, x, y, size, 6.5f * s, a);
-                break;
+            case IslandItem.MEDIA: {
+                float edge = 5f * s;
+                float artSize = Math.min(size, Math.max(18f * s,
+                        (f.width() - (m.cutoutRight - m.cutoutLeft)) / 2f - edge - 3f * s));
+                float artX = PillBounds.iconStart(x, artSize, f.left + edge, f.right - edge,
+                        m.cutoutLeft, m.cutoutRight, 3f * s, true);
+                float start = Float.isNaN(artX) ? f.left + edge : artX + artSize + 3f * s;
+                float waveX = PillBounds.iconStart(f.right - inset - 20f * s, 20f * s,
+                        start, f.right - edge, m.cutoutLeft, m.cutoutRight, 3f * s, false);
+                if (!Float.isNaN(artX)) {
+                    artwork(canvas, layer, artX, cy - artSize / 2f, artSize, 6.5f * s, a);
+                }
+                if (!Float.isNaN(waveX)) {
+                    wave(canvas, layer, waveX + 10f * s, cy, 20f * s, 15f * s, 5, accent, a, now);
+                }
+                return;
+            }
             case IslandItem.TIMER:
                 glyphs.draw(canvas, Glyphs.TIMER, x, y, size, accent, a);
                 break;
@@ -987,9 +1001,7 @@ final class IslandView extends View {
         boolean activity = isActivity(item);
         label.setTextSize(15f * s);
         float base = cy - (label.ascent() + label.descent()) / 2f;
-        if (IslandItem.MEDIA.equals(item.kind)) {
-            wave(canvas, layer, right - 10f * s, cy, 20f * s, 15f * s, 5, accent, a, now);
-        } else if (item.hasClock()) {
+        if (item.hasClock()) {
             digits.setTextSize(15f * s);
             paint(digits, accent, a);
             digits.setTextAlign(Paint.Align.RIGHT);

@@ -24,7 +24,7 @@ public final class IslandWidths {
         int max = Math.max(1, screen - 16);
         // Limit automatic sizes on tablets. Manual widths can use the full safe area.
         idle = new Range("idle", Math.max(56, hole + 20), max, Math.min(104, Math.round(screen * .27f)));
-        music = new Range("music", Math.max(96, hole + 92), max, Math.min(166, Math.round(screen * .435f)));
+        music = new Range("music", Math.max(88, hole + 60), max, Math.min(166, Math.round(screen * .435f)));
         compact = new Range("compact", Math.max(136, hole + 112), max, Math.min(188, screen / 2));
         banner = new Range("banner", Math.max(176, hole + 144), max, Math.min(264, Math.round(screen * .70f)));
         player = new Range("player", 216, max, Math.min(360, Math.round(screen * .87f)));
