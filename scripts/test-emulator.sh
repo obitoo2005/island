@@ -55,7 +55,7 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell wm dismiss-keyguard
 adb shell svc power stayon true
-adb install Andronymic-6.5.1.apk
+adb install Andronymic-6.5.2.apk
 fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
 # Android 14 exercises the full onboarding flow. Other images run the same signed APK
@@ -106,25 +106,36 @@ PY
   adb shell input tap "$x" "$y"
 }
 wait_for_screen "Customize Andronymic" setup
-if grep -Fq 'text="6.5.1"' view.xml; then echo "Unexpected version on home screen"; exit 1; fi
+if grep -Fq 'text="6.5.2"' view.xml; then echo "Unexpected version on home screen"; exit 1; fi
 tap about
 wait_for_screen "About Andronymic" about
-grep -Fq 'text="6.5.1"' view.xml
-grep -Fq 'text="60501"' view.xml
+grep -Fq 'text="6.5.2"' view.xml
+grep -Fq 'text="60502"' view.xml
 tap about_back
 wait_for_screen "Customize Andronymic"
 tap customize
-wait_for_screen "Regular alerts stay compact" customize
+wait_for_screen "Size and position" customize
+if grep -Fq 'android.widget.SeekBar' view.xml; then echo "Unexpected slider in menu"; exit 1; fi
+tap "Notifications"
+wait_for_screen "Regular alerts stay compact"
+tap "Notification mode · Smart  ›"
+wait_for_screen 'text="All"'
 tap All
 wait_for_screen "Show a card for every eligible alert"
+tap "Notification mode · All  ›"
+wait_for_screen 'text="Smart"'
 tap Smart
 wait_for_screen "Regular alerts stay compact"
 adb shell input keyevent KEYCODE_BACK
-wait_for_screen "Customize Andronymic"
-tap customize
+wait_for_screen "Size and position"
+tap "Notifications"
 wait_for_screen "Regular alerts stay compact" smart
+tap "Notification mode · Smart  ›"
+wait_for_screen 'text="All"'
 tap All
 wait_for_screen "Show a card for every eligible alert"
+adb shell input keyevent KEYCODE_BACK
+wait_for_screen "Size and position"
 adb shell input keyevent KEYCODE_BACK
 wait_for_screen "Customize Andronymic"
 return_to_andronymic() {
@@ -171,14 +182,27 @@ grep -q 'PASS.*Virtual mic and camera passed' smoke.txt || {
 adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
 wait_for_screen "Customize Andronymic"
 tap customize
-wait_for_screen "Adjust Island widths"
-tap "Adjust Island widths  ↓"
+wait_for_screen "Size and position"
+tap "Size and position"
+wait_for_screen "Activity cards"
+tap "Activity cards"
+wait_for_screen "Custom card sizes"
+if grep -Fq 'android.widget.SeekBar' view.xml; then echo "Card sliders should start hidden"; exit 1; fi
+tap "Custom card sizes"
+wait_for_screen "Expanded cards width"
+tap "Custom card sizes"
+adb shell input keyevent KEYCODE_BACK
+wait_for_screen "Pill and position"
+tap "Pill and position"
 wait_for_screen "Idle pill width"
 grep -Fq "Reset Idle pill width to Auto" view.xml
 grep -Eq 'Auto · [0-9]+%' view.xml
 tap "Idle pill width" 0.70
 wait_for_screen "Idle pill width" idle-adjusted
 tap "Reset Idle pill width to Auto"
+adb shell input keyevent KEYCODE_BACK
+wait_for_screen "Music player"
+tap "Music player"
 wait_for_screen "Preview music"
 tap "Preview music"
 wait_for_screen "Stop preview" music

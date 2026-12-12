@@ -59,9 +59,19 @@ final class PillBounds {
     // Expanded messages keep the original avatar and type sizes, with an optional inline reply.
     static final float REPLY_INSET = 36f, REPLY_HALF = 24f;
 
-    static float messageWidth(float width, float s, boolean canReply) {
-        float trailing = canReply ? REPLY_INSET + REPLY_HALF + 4f : 18f;
-        return Math.max(1f, width - (72f + trailing) * s);
+    /** Expanded non-media cards use the same unit for drawing and text measurement. */
+    static float cardScale(float unit) {
+        return .92f * unit;
+    }
+
+    static float messageWidth(float width, float unit, boolean canReply) {
+        float s = cardScale(unit);
+        float trailing = canReply ? (REPLY_INSET + REPLY_HALF) * unit + 4f * s : 18f * s;
+        return Math.max(1f, width - 72f * s - trailing);
+    }
+
+    static float hitHalf(float size, float unit, boolean timer) {
+        return Math.max(size * .5f, (timer ? 25f : 24f) * unit);
     }
 
     static float messageHeight(float s, float bodyHeight) {

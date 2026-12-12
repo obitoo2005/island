@@ -560,6 +560,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.headerInset = hole == null ? 0f : Math.max(0f,
                 Math.min(28f * density, hole.bottom + 4f * density - top - 18f * s));
         next.s = s;
+        next.cardScale = PillBounds.cardScale(s);
         next.compactScale = Math.min(s, h / 33f);
         next.cx = cx;
         next.top = top;

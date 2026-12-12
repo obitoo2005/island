@@ -55,6 +55,7 @@ final class IslandView extends View {
     static final class Metrics {
         float s;
         float compactScale;
+        float cardScale;
         float cx;
         float top;
         float h;
@@ -357,7 +358,7 @@ final class IslandView extends View {
         width.target = widthFor(nextMode, nextPrimary);
         StaticLayout message = nextMode == EXPANDED && nextPrimary != null
                 && IslandItem.ALERT.equals(nextPrimary.kind) && !nextPrimary.subtitle.isEmpty()
-                ? alertText(nextPrimary.subtitle, messageWidth(), 15f * m.s, 2) : null;
+                ? alertText(nextPrimary.subtitle, messageWidth(), 15f * m.cardScale, 2) : null;
         float header = 0;
         if (nextMode == EXPANDED) {
             header = nextPrimary != null && IslandItem.MEDIA.equals(nextPrimary.kind)
@@ -483,7 +484,7 @@ final class IslandView extends View {
         if (target != EXPANDED || item == null) {
             return m.h;
         }
-        float s = m.s;
+        float s = m.cardScale;
         if (IslandItem.MEDIA.equals(item.kind)) {
             return m.player.height;
         }
@@ -587,8 +588,15 @@ final class IslandView extends View {
         }
         for (Hit hit : layer.hits) {
             // A disabled control still owns its space. Never fall through to opening the app.
-            if (hit.rect.contains(x, y)) {
-                return hit;
+            if (hit.rect.contains(x, y)) return hit;
+            // Preserve the thumb targets when a timer or activity button is drawn smaller.
+            if (hit.style != Hit.PLAIN) {
+                boolean timer = IslandItem.TIMER.equals(layer.item.kind);
+                RectF r = hit.rect;
+                if (Math.abs(x - r.centerX()) < PillBounds.hitHalf(r.width(), m.s, timer)
+                        && Math.abs(y - r.centerY()) < PillBounds.hitHalf(r.height(), m.s, timer)) {
+                    return hit;
+                }
             }
         }
         return null;
@@ -773,8 +781,8 @@ final class IslandView extends View {
         float bottom = m.top + Math.max(1f, height.value + stretchY.value);
         shape.set(left, m.top, right, bottom);
         float corner = m.expandedRadius;
-        if (mode == EXPANDED && primary != null && IslandItem.MEDIA.equals(primary.kind)) {
-            corner *= m.player.scale / m.s;
+        if (mode == EXPANDED && primary != null) {
+            corner *= (IslandItem.MEDIA.equals(primary.kind) ? m.player.scale : m.cardScale) / m.s;
         }
         float radius = Math.min(shape.height() / 2f, corner);
 
@@ -1202,7 +1210,7 @@ final class IslandView extends View {
     private void drawExpandedTimer(Canvas canvas, Layer layer, float a) {
         IslandItem item = layer.item;
         RectF f = layer.frame;
-        float s = m.s;
+        float s = m.cardScale;
         float p = 20f * s;
         int accent = accent(item);
         if (layer.hits.isEmpty()) {
@@ -1236,7 +1244,7 @@ final class IslandView extends View {
     private void drawExpandedActivity(Canvas canvas, Layer layer, float a) {
         IslandItem item = layer.item;
         RectF f = layer.frame;
-        float s = m.s;
+        float s = m.cardScale;
         float p = 18f * s;
         float size = 46f * s;
         float ix = f.left + p;
@@ -1295,7 +1303,7 @@ final class IslandView extends View {
     private void drawExpandedAlert(Canvas canvas, Layer layer, float a) {
         IslandItem item = layer.item;
         RectF f = layer.frame;
-        float s = m.s;
+        float s = m.cardScale;
         float p = 18f * s;
         float size = 42f * s;
         float ix = f.left + p;
@@ -1379,7 +1387,7 @@ final class IslandView extends View {
             case Hit.CIRCLE: {
                 paint(fill, hit.background, alpha);
                 if (hit.glyph == Glyphs.REPLY) {
-                    canvas.drawCircle(r.centerX(), r.centerY(), 18f * m.s, fill);
+                    canvas.drawCircle(r.centerX(), r.centerY(), 18f * m.cardScale, fill);
                 } else {
                     canvas.drawOval(r, fill);
                 }
@@ -1391,7 +1399,7 @@ final class IslandView extends View {
             case Hit.PILL: {
                 paint(fill, hit.background, alpha);
                 canvas.drawRoundRect(r, r.height() / 2f, r.height() / 2f, fill);
-                label.setTextSize(15f * m.s);
+                label.setTextSize(15f * m.cardScale);
                 paint(label, hit.foreground, alpha);
                 label.setTextAlign(Paint.Align.CENTER);
                 canvas.drawText(hit.label, r.centerX(),
@@ -1494,7 +1502,7 @@ final class IslandView extends View {
     private void prepareTimer(Layer layer) {
         IslandItem item = layer.item;
         RectF f = layer.frame;
-        float s = m.s;
+        float s = m.cardScale;
         float p = 20f * s;
         float d = 50f * s;
         float x = f.left + p;
@@ -1528,7 +1536,7 @@ final class IslandView extends View {
     }
 
     private void prepareAlert(Layer layer) {
-        layer.headline = alertText(layer.item.title, messageWidth(), 16f * m.s, 1);
+        layer.headline = alertText(layer.item.title, messageWidth(), 16f * m.cardScale, 1);
         if (replyAction == null) return;
         RectF f = layer.frame;
         float cx = f.right - PillBounds.REPLY_INSET * m.s, cy = f.centerY();
@@ -1574,7 +1582,7 @@ final class IslandView extends View {
     private void prepareActivity(Layer layer) {
         IslandItem item = layer.item;
         RectF f = layer.frame;
-        float s = m.s;
+        float s = m.cardScale;
         float p = 18f * s;
         float size = 46f * s;
         float tx = f.left + p + size + 12f * s;
@@ -1618,8 +1626,8 @@ final class IslandView extends View {
     }
 
     private String[] activityLines(IslandItem item, float width) {
-        body.setTextSize(14f * m.s);
-        float textWidth = width - (18f + 46f + 12f + 18f) * m.s;
+        body.setTextSize(14f * m.cardScale);
+        float textWidth = width - (18f + 46f + 12f + 18f) * m.cardScale;
         int separator = item.subtitle.indexOf(" · ");
         if (separator > 0 && body.measureText(item.subtitle) > textWidth) {
             String first = item.subtitle.substring(0, separator);

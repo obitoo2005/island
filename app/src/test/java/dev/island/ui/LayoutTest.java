@@ -27,7 +27,7 @@ public final class LayoutTest {
                     assert w.music.auto < 174 && w.music.auto <= screen * .45f;
                     assert w.music.min >= cutout + 60;
                     assert w.music.max > w.music.auto && w.music.min < w.music.auto;
-                    assert w.player.auto < w.expanded.auto;
+                    assert w.expanded.auto < w.player.auto;
                 }
             }
             for (int anchor : new int[]{0, 23, screen / 2, screen - 23, screen}) {
@@ -173,28 +173,37 @@ public final class LayoutTest {
     private static void checkMessageCards() {
         int checks = 0;
         for (int screen : new int[]{280, 320, 360, 393, 432, 600, 800}) {
-            IslandWidths.Range widths = new IslandWidths(screen, 0).expanded;
-            assert widths.auto == Math.min(382, Math.round(screen * .91f));
+            IslandWidths widths = new IslandWidths(screen, 0);
+            assert widths.expanded.auto == Math.min(352, Math.round(screen * .84f));
+            assert widths.expanded.auto < Math.min(382, Math.round(screen * .91f));
+            assert widths.player.auto == Math.min(360, Math.round(screen * .87f));
             for (float density : new float[]{1, 1.5f, 2, 2.75f, 3.5f, 4}) {
-                float s = Math.min(density, screen * density / 320f);
+                float unit = Math.min(density, screen * density / 320f);
+                float s = PillBounds.cardScale(unit);
+                assert s == .92f * unit;
                 for (int pct = 0; pct <= 100; pct++) {
-                    float width = (pct == 0 ? widths.auto : widths.widthAt(pct)) * density;
-                    float text = PillBounds.messageWidth(width, s, true);
-                    float left = width - (PillBounds.REPLY_INSET + PillBounds.REPLY_HALF) * s;
+                    float width = (pct == 0 ? widths.expanded.auto : widths.expanded.widthAt(pct)) * density;
+                    float text = PillBounds.messageWidth(width, unit, true);
+                    float left = width - (PillBounds.REPLY_INSET + PillBounds.REPLY_HALF) * unit;
                     assert text >= 96 * s && 72 * s + text < left;
-                    assert left + 2 * PillBounds.REPLY_HALF * s <= width;
-                    assert PillBounds.messageWidth(width, s, false) == width - 90 * s;
+                    assert left + 2 * PillBounds.REPLY_HALF * unit <= width;
+                    assert Math.abs(PillBounds.messageWidth(width, unit, false) - (width - 90 * s)) < .001f;
+                    float timer = PillBounds.hitHalf(50 * s, unit, true);
+                    assert timer >= 25 * unit && 2 * timer < 62 * s;
+                    float buttonWidth = (width - 56 * s) / 3;
+                    assert PillBounds.hitHalf(42 * s, unit, false) >= 24 * unit;
+                    assert 2 * PillBounds.hitHalf(buttonWidth, unit, false) < buttonWidth + 10 * s;
                     for (int body : new int[]{0, 17, 19, 24, 35, 42, 50}) {
                         float height = PillBounds.messageHeight(s, body * s);
-                        // Original 6.3.4 height with or without an inline reply action.
                         assert Math.abs(height - (34 + Math.max(42, 23 + body)) * s) < .001f;
-                        assert height > 2 * PillBounds.REPLY_HALF * s;
+                        assert height < PillBounds.messageHeight(unit, body * unit);
+                        assert height > 2 * PillBounds.REPLY_HALF * unit;
                         checks++;
                     }
                 }
             }
         }
-        System.out.println(checks + " classic card heights and inline reply bounds passed");
+        System.out.println(checks + " smaller card layouts, button spacing and reply bounds passed");
     }
 
     private static void checkAlerts() {

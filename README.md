@@ -1,40 +1,39 @@
-# Andronymic 6.5.1
+# Andronymic 6.5.2
 
 An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 `dev.island.astra`, so you can keep the original Island installed. Run one overlay at a time.
 
 ## Install
 
-1. Install **Andronymic-6.5.1.apk** over the previous local build. The package and signing key
-   stay the same to preserve preferences and permissions. Builds signed with different keys
-   cannot update each other.
-2. Disable the original Island overlay and turn on **Enable Andronymic**. Follow the highlighted
-   **Enable Accessibility** button, select **Andronymic** in Android settings and return.
+1. **Andronymic-Preview-6.5.2.apk** installs alongside the original app. Turn off the original
+   overlay before enabling Preview. Select **Andronymic Preview** for both Android permissions.
+   The two installations have independent settings. Keep the old installation to retain its data.
+   A standard build can update an existing installation only when their signing keys match.
+2. Enable the app. Follow the highlighted **Enable Accessibility** button, select the
+   matching installation in Android settings and return.
    Repeat for **Allow notification access**. The guide collapses when complete.
    Andronymic cannot read window contents. Notification access supplies messages and live activities.
    Recovery alerts are optional under **Manage permissions**.
 3. Auto-fit uses Android's screen dimensions and camera outline. It falls back to reported bounds
    when no outline is available and moves below broad notches. It needs no camera permission.
-4. Open **Customize Andronymic → Adjust Island widths**. Each width goes from **1%** (smallest usable)
-   to **100%** (widest safe setting). Tap a value to restore Auto. **Preview music** starts a
-   two-minute demo. Hold the pill for the expanded player. Height, position and corner controls
-   use **50%** for the default. **Auto-fit all sizes and positions** clears every adjustment.
+4. Open **Customize**. Select **Notifications**, **Size and position**, **Live activities**,
+   **Privacy** or **Controls and haptics**. Each button opens its own page. Changes save immediately.
 
-## Andronymic 6.5.1
+## Andronymic 6.5.2
 
-The same adaptive icon appears in the launcher, on the home screen and in About.
-Themed launchers on Android 13+ can use the monochrome version.
+Expanded notifications and activities use about 84% of the phone width by default, up to
+352 dp. The contents are 8% smaller and controls keep their tap areas. Compact alerts and
+the music player retain their previous sizes. Long messages can still wrap to two lines.
 
-Tap **About** on the home screen to see the installed version, build number, Android
-version and a summary of how Andronymic uses permissions.
+Tap **About** for the installed version, build number, Android version and a summary of
+how Andronymic uses permissions.
 
 ## Island controls
 
-- Notifications, calls and other activities default to the classic 6.3.4 sizes, including
-  after an update. In **Adjust Island widths**, turn on **Custom card sizes** to use saved
-  widths, height and corners again. Music and the idle pill keep their own settings.
-  Position controls still move the entire island.
-
+- **Size and position** groups controls under **Pill and position**, **Music player**
+  and **Activity cards**. Under **Activity cards**, turn on **Custom card sizes** to
+  use manual widths and apply the pill height and corner settings to cards. The default
+  works without adjustment. Position controls still move the entire island.
 - **Notification styles by app** is in **Customize Andronymic → Notifications**. Search by app or package,
   then choose the global style, compact, expanded, app name only, or mute. Muting a card keeps
   that app's live activities. Excluding the app hides both. Global filters and hidden previews
@@ -53,7 +52,7 @@ version and a summary of how Andronymic uses permissions.
   common delivery and ride phrases. Numeric progress and milestones come from the source app.
   No GPS or network connection is used. Ordinary status posts expire after two hours at most.
   Ongoing items follow the source notification. Availability depends on the source app.
-- **Player content size** sits below **Expanded player** in **Adjust Island widths**.
+- **Player content size** sits below **Expanded player** in **Size and position → Music player**.
   Leave it at **Auto · 50%** for the earlier screen-based proportions. Slide left for a
   smaller player or right for a larger one. This scales the artwork, text, timeline and
   controls together while keeping the chosen width and full button tap areas.
@@ -73,7 +72,7 @@ version and a summary of how Andronymic uses permissions.
 - The lock-screen option defaults to off. When enabled it draws only an empty pill with no
   touch target. Live content is cleared while locked. Landscape and screen-off remain hidden.
 - Screenshots and screen recordings can include the visible Island. Turn off **Show sender and
-  message** under **Customize Andronymic** to hide chat text and sender details before sharing.
+  message** under **Customize → Notifications** to hide chat text and sender details before sharing.
 
 ## Indicators and haptics
 
@@ -83,7 +82,7 @@ version and a summary of how Andronymic uses permissions.
 - Andronymic uses Android audio status and camera availability callbacks while the overlay is enabled,
   unlocked and in portrait. It never opens a microphone or camera. Availability can change for
   other reasons and some phones restrict recording status. Rely on Android’s own privacy indicators.
-- Under **Interaction**, test the long-press effect or turn off all Andronymic feedback. System event
+- Under **Controls and haptics**, test the long-press effect or turn off all Andronymic feedback. System event
   vibrations have a separate switch and are suppressed in Silent and Do Not Disturb.
   Sensor changes and message arrivals never trigger extra vibration.
 
@@ -97,8 +96,10 @@ Keep the generated test keystore outside the checkout. Reuse the same local test
 This build is for testing only.
 
 ```sh
-bash scripts/build-local.sh
+bash scripts/build-local.sh --preview
 ```
+
+Omit `--preview` to build the standard package with its own local key.
 
 For the Gradle variant, Android Lint and the separate smoke fixture, run the following with
 the Gradle dependencies available. The Gradle debug signing key is separate from the local test key.

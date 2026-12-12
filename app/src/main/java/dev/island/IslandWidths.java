@@ -38,6 +38,6 @@ public final class IslandWidths {
         compact = new Range("compact", Math.max(136, hole + 112), max, Math.min(172, Math.round(screen * .46f)));
         banner = new Range("banner", Math.max(176, hole + 144), max, Math.min(264, Math.round(screen * .70f)));
         player = new Range("player", 216, max, Math.min(360, Math.round(screen * .87f)));
-        expanded = new Range("expanded", 232, max, Math.min(382, Math.round(screen * .91f)));
+        expanded = new Range("expanded", 232, max, Math.min(352, Math.round(screen * .84f)));
     }
 }
