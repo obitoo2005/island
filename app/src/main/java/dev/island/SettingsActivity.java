@@ -109,6 +109,11 @@ public final class SettingsActivity extends Activity {
         note("Excluded apps stay out of alerts, media and live activities.");
 
         section("Privacy");
+        toggle("Microphone and camera indicators", "privacy_dots", true);
+        note("Orange indicates microphone activity or an unmuted phone call. Green takes priority when a camera is busy. Astra never opens either sensor.");
+        toggle("Use a square for the microphone", "mic_square", false);
+        note("These indicators depend on your phone. Use Android’s own privacy indicators to confirm sensor use.");
+        divider();
         toggle("Show pill on lock screen", "lockscreen", false);
         note("Only the empty pill appears while locked. Messages, artwork and actions wait for unlock. The pill is hidden when the screen is off.");
 
@@ -140,7 +145,24 @@ public final class SettingsActivity extends Activity {
         toggle("Ringer changes", "show_ringer", true);
         toggle("Headphones", "show_headphones", true);
         section("Interaction");
-        toggle("Haptic feedback", "haptics", true);
+        Switch feedback = toggle("Haptic feedback", "haptics", true);
+        Switch events = toggle("Vibrate for charging and ringer changes", "event_haptics", true);
+        events.setEnabled(feedback.isChecked());
+        Button test = new Button(this, null, 0, R.style.AccessButton);
+        test.setText("Test haptics");
+        test.setOnClickListener(view -> {
+            if (!dev.island.ui.Haptics.preview(view)) {
+                Toast.makeText(this, "Check touch vibration in Android settings", Toast.LENGTH_SHORT).show();
+            }
+        });
+        test.setEnabled(feedback.isChecked());
+        feedback.setOnCheckedChangeListener((button, on) -> {
+            prefs.edit().putBoolean("haptics", on).apply();
+            events.setEnabled(on);
+            test.setEnabled(on);
+        });
+        card.addView(test);
+        note("Feel a firm tap when expanding and a light tick for controls and swipes. Privacy indicators stay silent.");
         slider("Auto-collapse", "auto_close", 0, 20, 8, false);
         note("Set to Off to keep manually expanded panels open. Drag the music timeline to seek when your player supports it.");
     }
@@ -165,7 +187,7 @@ public final class SettingsActivity extends Activity {
         updatePreview.run();
     }
 
-    private void toggle(String title, String key, boolean def) {
+    private Switch toggle(String title, String key, boolean def) {
         Switch v = new Switch(this);
         v.setText(title);
         v.setTextColor(WHITE);
@@ -175,6 +197,7 @@ public final class SettingsActivity extends Activity {
         v.setChecked(prefs.getBoolean(key, def));
         v.setOnCheckedChangeListener((button, on) -> prefs.edit().putBoolean(key, on).apply());
         card.addView(v);
+        return v;
     }
 
     private void slider(String name, String key, int min, int max, int def, boolean shape) {

@@ -5,7 +5,13 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
 import android.graphics.Rect;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import java.util.concurrent.CompletableFuture;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
@@ -24,9 +30,12 @@ public final class IslandSmoke extends Instrumentation {
     private UiAutomation ui;
     private AudioManager audio;
     private int ringerMode = -1;
+    private boolean virtualSensors;
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        virtualSensors = arguments != null && "true".equals(arguments.getString("virtualSensors"))
+                && ("ranchu".equals(android.os.Build.HARDWARE) || "goldfish".equals(android.os.Build.HARDWARE));
         start();
     }
 
@@ -53,6 +62,7 @@ public final class IslandSmoke extends Instrumentation {
             await("a swipe up to collapse the island", () -> island("expanded") == null);
             shell("input tap " + x + " " + y);
             await("the tap to open the posting app", () -> find("Opened from Island") != null);
+            if (virtualSensors) checkIndicators();
             shell("input keyevent KEYCODE_HOME");
             TimerActivity.clear(getContext());
             await("notification removal to clear the island", () -> island(TimerActivity.TITLE) == null);
@@ -69,7 +79,8 @@ public final class IslandSmoke extends Instrumentation {
             String restored = ringing ? "Ring"
                     : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
             await("the restored ringer mode to reach the island", () -> island(restored) != null);
-            result.putString("stream", "\nPASS · timer controls, message swipe and tap, and ringer changes.\n");
+            result.putString("stream", "\nPASS · timer controls, message swipe and tap, and ringer changes."
+                    + (virtualSensors ? " Virtual mic and camera passed." : "") + "\n");
             code = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL · " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -79,6 +90,37 @@ public final class IslandSmoke extends Instrumentation {
             restoreRinger();
             finish(code, result);
         }
+    }
+
+    // The emulator fixture never reads audio, starts a camera stream or writes media.
+    private void checkIndicators() throws Exception {
+        AudioRecord mic = new AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC)
+                .setAudioFormat(new AudioFormat.Builder().setSampleRate(16000)
+                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build()).build();
+        try {
+            mic.startRecording();
+            await("the orange indicator", () -> island("Microphone active") != null);
+            CameraManager cameras = getContext().getSystemService(CameraManager.class);
+            CompletableFuture<CameraDevice> opened = new CompletableFuture<>();
+            cameras.openCamera(cameras.getCameraIdList()[0], getContext().getMainExecutor(),
+                    new CameraDevice.StateCallback() {
+                        @Override public void onOpened(CameraDevice c) { opened.complete(c); }
+                        @Override public void onDisconnected(CameraDevice c) { c.close(); }
+                        @Override public void onError(CameraDevice c, int error) {
+                            c.close();
+                            opened.completeExceptionally(new AssertionError("Camera error " + error));
+                        }
+                    });
+            try (CameraDevice camera = opened.get(10, TimeUnit.SECONDS)) {
+                await("camera priority", () -> island("Camera busy") != null && island("Microphone active") == null);
+            }
+            await("microphone after camera close", () -> island("Microphone active") != null);
+        } finally {
+            mic.release();
+        }
+        await("the timer without sensor status", () -> island(TimerActivity.TITLE) != null
+                && island("Microphone active") == null && island("Camera busy") == null);
     }
 
     private void verifyMessage() throws Exception {

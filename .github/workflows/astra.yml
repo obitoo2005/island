@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   android:
-    name: Build and verify Astra 6.3
+    name: Build and verify Astra 6.3.1
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -37,18 +37,22 @@ jobs:
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Island-Astra-6.3.apk
-          "$tools/apksigner" verify --verbose Island-Astra-6.3.apk
-          "$tools/aapt" dump badging Island-Astra-6.3.apk > badging.txt
-          grep "^package: name='dev.island.astra'.*versionName='6.3'" badging.txt
-          sha256sum Island-Astra-6.3.apk > SHA256SUMS
+          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Island-Astra-6.3.1.apk
+          "$tools/apksigner" verify --verbose Island-Astra-6.3.1.apk
+          "$tools/aapt" dump badging Island-Astra-6.3.1.apk > badging.txt
+          grep "^package: name='dev.island.astra'.*versionName='6.3.1'" badging.txt
+          if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO)' badging.txt; then
+            echo 'Unexpected sensor permission in Astra'
+            exit 1
+          fi
+          sha256sum Island-Astra-6.3.1.apk > SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Island-Astra-6.3
+          name: Island-Astra-6.3.1
           if-no-files-found: error
           path: |
-            Island-Astra-6.3.apk
+            Island-Astra-6.3.1.apk
             SHA256SUMS
       - name: Check setup, settings and notification gestures on Android 14
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]')

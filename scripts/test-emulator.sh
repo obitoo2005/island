@@ -20,7 +20,7 @@ emulator -list-avds
 sudo chgrp "$(id -gn)" /dev/kvm
 sudo chmod g+rw /dev/kvm
 export ANDROID_SERIAL=emulator-5554
-emulator -avd astra_check -port 5554 -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader -wipe-data -accel on > avd.log 2>&1 &
+emulator -avd astra_check -port 5554 -no-snapshot -no-window -no-audio -camera-back emulated -no-boot-anim -gpu swiftshader -wipe-data -accel on > avd.log 2>&1 &
 pid=$!
 trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
 for pass in {1..120}; do
@@ -34,7 +34,7 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell wm dismiss-keyguard
 adb shell svc power stayon true
-adb install -g Island-Astra-6.3.apk
+adb install Island-Astra-6.3.1.apk
 fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
 adb shell am start -W -n dev.island.astra/dev.island.MainActivity
@@ -84,16 +84,28 @@ wait_for_screen "Show a card for every eligible alert"
 adb shell input keyevent KEYCODE_BACK
 wait_for_screen "Customize Astra"
 tap enabled
-sleep 1
-adb shell cmd notification allow_listener dev.island.astra/dev.island.events.IslandListener
+wait_for_screen "Enable Accessibility" accessibility
+grep -Fq "STEP 2 OF 3" view.xml
+tap next_access
+sleep 2
+adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep 'com.android.settings'
 adb shell settings put secure enabled_accessibility_services dev.island.astra/dev.island.IslandService
 adb shell settings put secure accessibility_enabled 1
-sleep 5
+adb shell am start -W -n dev.island.astra/dev.island.MainActivity
+wait_for_screen "Allow notification access" notifications
+grep -Fq "STEP 3 OF 3" view.xml
+tap next_access
+sleep 2
+adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep 'com.android.settings'
+adb shell cmd notification allow_listener dev.island.astra/dev.island.events.IslandListener
+adb shell am start -W -n dev.island.astra/dev.island.MainActivity
+wait_for_screen "Try sample activities" ready
+if grep -Fq "STEP " view.xml; then echo "Setup guide failed to collapse"; exit 1; fi
 adb shell pm list instrumentation
 fixture_component=$(adb shell pm list instrumentation | sed -n 's/^instrumentation:\([^ ]*IslandSmoke\) .*/\1/p' | head -1)
 test -n "$fixture_component"
-adb shell am instrument -w "$fixture_component" | tee smoke.txt
-grep -q 'PASS' smoke.txt || {
+adb shell am instrument -w -e virtualSensors true "$fixture_component" | tee smoke.txt
+grep -q 'PASS.*Virtual mic and camera passed' smoke.txt || {
   adb logcat -d -b crash | tail -60
   adb logcat -d -s Island AndroidRuntime | tail -70
   adb shell dumpsys accessibility | grep -i island | head -20 || true

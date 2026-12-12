@@ -54,6 +54,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private final SharedPreferences preferences;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Haptics haptics;
+    private final SensorIndicators sensors;
+    private android.animation.ValueAnimator welcome;
     private final IslandView canvas;
     private final Touch touch;
     /** The touch window lives on its own thread: its resizes block that thread, not drawing. */
@@ -93,7 +95,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> {
         if (Astra.geometry(key)) refreshConfiguration();
         else if ("auto_close".equals(key)) scheduleClose();
-        else if ("lockscreen".equals(key) || "enabled".equals(key) || "idle".equals(key)) IslandHub.refresh();
+        else if ("privacy_dots".equals(key) || "mic_square".equals(key)
+                || "lockscreen".equals(key) || "enabled".equals(key) || "idle".equals(key)) IslandHub.refresh();
     };
     private boolean swiping;
     private boolean longFired;
@@ -109,6 +112,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         density = service.getResources().getDisplayMetrics().density;
         slop = ViewConfiguration.get(service).getScaledTouchSlop();
         haptics = new Haptics(service);
+        sensors = new SensorIndicators(service, main, IslandHub::refresh);
         canvas = new IslandView(service, this);
         touch = new Touch(service);
         touchThread = new HandlerThread("island-touch", Process.THREAD_PRIORITY_DISPLAY);
@@ -158,8 +162,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         boolean awake = context.getSystemService(android.os.PowerManager.class).isInteractive();
         boolean locked = !Astra.unlocked(context);
         boolean anonymous = enabled && awake && locked && preferences.getBoolean("lockscreen", false);
-        present = enabled && awake && (anonymous || (!locked && isPresent));
-        if (!present || anonymous != privateMode) {
+        // Accessibility alone can show the idle pill and sensor status.
+        present = enabled && awake && (anonymous || !locked);
+        if (!present || anonymous != privateMode || (!isPresent && !items.isEmpty())) {
             cancelGesture();
             main.removeCallbacks(closePanel);
             focus.clear();
@@ -171,7 +176,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         privateMode = anonymous;
         IslandItem old = primary();
-        items = next == null || privateMode || !present ? Collections.emptyList() : next;
+        items = next == null || privateMode || !present || !isPresent ? Collections.emptyList() : next;
         String arrived = null;
         HashSet<String> ids = new HashSet<>();
         for (IslandItem item : items) {
@@ -202,7 +207,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             selectedId = arrived;
             expanded = false;
             if (IslandItem.CHARGING.equals(incoming.kind) || IslandItem.RINGER.equals(incoming.kind)) {
-                haptics.notice(touch);
+                if (portrait) haptics.notice(canvas);
             }
         }
         if (indexOf(selectedId) < 0) {
@@ -260,6 +265,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     public void close() {
         closed = true;
+        sensors.setWatching(false);
+        if (welcome != null) welcome.cancel();
         preferences.unregisterOnSharedPreferenceChangeListener(changes);
         main.removeCallbacksAndMessages(null);
         removeWindows();
@@ -268,14 +275,40 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     // ---------------------------------------------------------------- scene
 
+    @Override public void welcome() {
+        if (closed || welcome != null || !items.isEmpty() || !portrait || !Astra.unlocked(context)
+                || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
+        welcome = android.animation.ValueAnimator.ofFloat(0f, 1f, 0f);
+        welcome.setDuration(1500);
+        welcome.addUpdateListener(a -> canvas.welcome((float) a.getAnimatedValue()));
+        welcome.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator a) {
+                welcome = null;
+                canvas.welcome(0);
+                if (!closed) update();
+            }
+        });
+        welcome.start();
+        update();
+    }
+
     private void update() {
+        boolean visible = present && portrait && !privateMode;
+        sensors.setWatching(visible && preferences.getBoolean("privacy_dots", true));
+        int dot = sensors.current();
+        boolean square = preferences.getBoolean("mic_square", false);
+        canvas.setIndicator(dot, square);
         IslandItem primary = primary();
+        if (welcome != null && (!visible || primary != null)) {
+            welcome.cancel();
+            return;
+        }
         IslandItem secondary = secondaryFor(primary);
         int next;
         if (!present || !portrait || metrics == null) {
             next = IslandView.HIDDEN;
         } else if (primary == null) {
-            next = (privateMode || idleEnabled()) ? IslandView.IDLE : IslandView.HIDDEN;
+            next = (privateMode || dot != PrivacyDot.NONE || welcome != null || idleEnabled()) ? IslandView.IDLE : IslandView.HIDDEN;
         } else if (expanded || (IslandItem.ALERT.equals(primary.kind) && !primary.compactAlert)) {
             // A new notification shows as an expanded card, like a banner in the island.
             next = IslandView.EXPANDED;
@@ -288,7 +321,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             expanded = false;
         }
         mode = next;
-        touch.describe(primary, secondary, next);
+        touch.describe(primary, secondary, next, dot);
 
         if (next == IslandView.HIDDEN && (!present || !canvasAttached)) {
             // Screen off or locked: no one is watching, so drop the windows immediately.
@@ -527,6 +560,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.cx = cx;
         next.top = top;
         next.h = h;
+        next.cutoutLeft = hole == null ? 0f : hole.left;
         next.cutoutRight = hole == null ? 0f : hole.right;
         next.idleW = Math.max(126f * s, hole == null ? 0f : hole.width() + h * 0.8f);
         next.expandedW = Math.min(screenWidth - 2f * margin, 420f * density);
@@ -621,7 +655,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                     IslandItem target = primary();
                     cancelGesture();
                     if (target != null && target.seek != null) {
-                        try { target.seek.accept(position); }
+                        try { target.seek.accept(position); haptics.tick(canvas); }
                         catch (RuntimeException ignored) { /* session ended */ }
                     }
                     return true;
@@ -712,6 +746,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         float threshold = 24f * density;
         if (mode == IslandView.EXPANDED) {
             if (dy < -threshold && -dy > Math.abs(dx)) {
+                haptics.tick(canvas);
                 collapse();
             }
             return;
@@ -721,7 +756,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             return;
         }
         if (IslandItem.ALERT.equals(item.kind) && dy < -threshold && -dy > Math.abs(dx)) {
-            if (item.dismiss != null) item.dismiss.run();
+            if (item.dismiss != null) {
+                haptics.tick(canvas);
+                item.dismiss.run();
+            }
         } else if (dy > threshold && dy > Math.abs(dx)) {
             expand(item);
         } else if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) && items.size() > 1) {
@@ -729,7 +767,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             if (index >= 0) {
                 focus.clear();
                 selectedId = items.get(Math.floorMod(index + (dx < 0 ? 1 : -1), items.size())).id;
-                haptics.tick(touch);
+                haptics.tick(canvas);
                 update();
             }
         }
@@ -741,7 +779,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         selectedId = item.id;
         expanded = true;
         scheduleClose();
-        haptics.expand(touch);
+        haptics.expand(canvas);
         update();
     }
 
@@ -781,10 +819,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             return;
         }
         if (action.intent != null) {
-            send(action.intent, null);
+            if (send(action.intent, null)) haptics.tick(canvas);
         } else if (action.run != null) {
             try {
                 action.run.run();
+                haptics.tick(canvas);
             } catch (RuntimeException failure) {
                 Log.w(TAG, "Activity action failed", failure);
             }
@@ -837,7 +876,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             setLongClickable(true);
         }
 
-        void describe(IslandItem primary, IslandItem secondary, int state) {
+        void describe(IslandItem primary, IslandItem secondary, int state, int dot) {
             String text;
             if (primary == null) {
                 text = "Island";
@@ -854,9 +893,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 }
                 text = builder.toString();
             }
+            if (dot == PrivacyDot.MIC) text += ". Microphone active";
+            if (dot == PrivacyDot.CAMERA) text += ". Camera busy";
             if (!text.equals(described)) {
-                described = text;
-                touchHandler.post(() -> setContentDescription(text));
+                String description = text;
+                described = description;
+                touchHandler.post(() -> setContentDescription(description));
             }
         }
 

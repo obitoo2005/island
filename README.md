@@ -1,4 +1,4 @@
-# Island Astra 6.3
+# Island Astra 6.3.1
 
 An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 `dev.island.astra`, so you can keep the original Island installed. Run one overlay at a time.
@@ -6,10 +6,12 @@ An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 ## Install
 
 1. Open **Actions → Astra APK** on GitHub and select the latest successful run for `astra-6.3`.
-2. Download the **Island-Astra-6.3** artifact. Extract the ZIP and install **Island-Astra-6.3.apk**.
-3. Disable the original Island overlay. In **Island Astra**, enable Astra, then grant accessibility
-   and notification access. The app requests no accessibility events and cannot read window contents.
-   Notification access supplies messages and live activities. Processing stays on the phone.
+2. Download the **Island-Astra-6.3.1** artifact. Extract the ZIP and install **Island-Astra-6.3.1.apk**.
+3. Disable the original Island overlay and turn on **Enable Astra**. Follow the highlighted
+   **Enable Accessibility** button, select **Island Astra** in Android settings and return.
+   Repeat for **Allow notification access**. The guide collapses when complete.
+   Astra cannot read window contents. Notification access supplies messages and live activities.
+   Recovery alerts are optional under **Manage permissions**.
 4. Open **Customize Astra**. Try the sample timer and music while adjusting the fit. Reset size and
    position returns to automatic sizing. The preview replaces live activities for up to two minutes.
 
@@ -31,6 +33,18 @@ the previous **Astra** test build, which resets its preferences. No signing key 
 - The lock-screen option defaults to off. When enabled it draws only an empty pill with no
   touch target. Live content is cleared while locked. The overlay uses Android's secure window
   flag, so screenshots may omit it. Landscape and screen-off remain hidden.
+
+## Indicators and haptics
+
+- Orange indicates a reported microphone recording or an established, unmuted cellular call.
+  A busy built-in camera takes priority in green. A green phone icon represents a call.
+  Choose a square microphone indicator or disable both indicators under **Customize Astra → Privacy**.
+- Astra uses Android audio status and camera availability callbacks while the overlay is enabled,
+  unlocked and in portrait. It never opens a microphone or camera. Availability can change for
+  other reasons and some phones restrict recording status. Rely on Android’s own privacy indicators.
+- Under **Interaction**, test the long-press effect or turn off all Astra feedback. System event
+  vibrations have a separate switch and are suppressed in Silent and Do Not Disturb.
+  Sensor changes and message arrivals never trigger extra vibration.
 
 ## Build and check
 
@@ -57,4 +71,6 @@ alerts, a music session interrupted by several chats, and a corner cutout with t
 
 Include `[device-test]` in a push commit message to run the smoke test on a fresh Android 14
 emulator in Actions after building. The test job also checks that the home and customization
-screens open and saves their screenshots separately. The script is for disposable CI emulators only.
+screens open, checks setup progression and saves screenshots separately. Only the test fixture
+has capture permissions. In CI it uses virtual devices to check indicator priority and clearing
+without reading or saving media. The script is for disposable CI emulators only.

@@ -58,6 +58,7 @@ final class IslandView extends View {
         float h;
         float idleW;
         float compactW;
+        float cutoutLeft;
         float cutoutRight;
         float wideW;
         float expandedW;
@@ -192,6 +193,22 @@ final class IslandView extends View {
     private IslandItem.Action pressedAction;
     private boolean leftBubble;
     private long scrubPosition = -1;
+
+    private float greeting;
+    private int indicator;
+    private boolean squareMic;
+
+    void welcome(float amount) {
+        greeting = amount;
+        invalidate();
+    }
+
+    void setIndicator(int next, boolean square) {
+        if (next == indicator && square == squareMic) return;
+        indicator = next;
+        squareMic = square;
+        invalidate();
+    }
 
     void blank() {
         setScene(null, HIDDEN, null);
@@ -763,7 +780,41 @@ final class IslandView extends View {
                 }
             }
         }
+        if (mode == IDLE && greeting > 0) {
+            paint(line, 0xffc1ed9d, alpha * greeting);
+            line.setStrokeWidth(2f * m.s);
+            box.set(shape);
+            box.inset(m.s, m.s);
+            canvas.drawRoundRect(box, radius, radius, line);
+        }
+        if (mode != HIDDEN && indicator != PrivacyDot.NONE) drawIndicator(canvas, alpha);
         canvas.restoreToCount(save);
+    }
+
+    private void drawIndicator(Canvas canvas, float alpha) {
+        float s = m.s;
+        float r = 3.4f * s;
+        // Keep expanded headings, compact titles and the camera glass clear.
+        boolean centered = mode == IDLE || (mode == COMPACT && primary != null && !isActivity(primary));
+        float y = shape.top + Math.min(shape.height() / 2f, centered ? m.h / 2f : 6.4f * s);
+        float inset = Math.min(shape.width() * 0.42f, (mode == IDLE ? 12f : 38f) * s);
+        float left = shape.left + inset;
+        float right = shape.right - inset;
+        if (mode == COMPACT || mode == WIDE) {
+            left = Math.max(left, shape.centerX() - 38f * s);
+            right = Math.min(right, shape.centerX() + 38f * s);
+        }
+        float x = PrivacyDot.position(left, right, m.cutoutLeft, m.cutoutRight, 7.5f * s);
+        if (Float.isNaN(x) && mode != IDLE) {
+            x = PrivacyDot.position(shape.left + inset, shape.right - inset, m.cutoutLeft, m.cutoutRight, 7.5f * s);
+        }
+        if (Float.isNaN(x) || shape.height() < 3f * r) return;
+        paint(fill, Color.BLACK, alpha);
+        canvas.drawCircle(x, y, r + 1.3f * s, fill);
+        paint(fill, indicator == PrivacyDot.CAMERA ? GREEN : ORANGE, alpha);
+        if (indicator == PrivacyDot.MIC && squareMic) {
+            canvas.drawRoundRect(x - r, y - r, x + r, y + r, 0.7f * s, 0.7f * s, fill);
+        } else canvas.drawCircle(x, y, r, fill);
     }
 
     private void drawBubble(Canvas canvas, long now, float alpha, float islandRight) {
@@ -1619,12 +1670,12 @@ final class IslandView extends View {
     }
 
     private static int accent(IslandItem item) {
+        if (IslandItem.CALL.equals(item.kind)) return GREEN;
         if (item.accent != 0) {
             return item.accent;
         }
         switch (item.kind) {
             case IslandItem.TIMER: return ORANGE;
-            case IslandItem.CALL:
             case IslandItem.CHARGING: return GREEN;
             case IslandItem.NAVIGATION:
             case IslandItem.PROGRESS: return BLUE;

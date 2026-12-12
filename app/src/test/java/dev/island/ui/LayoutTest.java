@@ -23,6 +23,20 @@ public final class LayoutTest {
         assert h.previous().equals("music") && h.wasExpanded();
         h.clear();
         assert h.previous() == null && !h.wasExpanded();
-        System.out.println("Cutout, bubble and focus tests passed");
+        for (boolean mic : new boolean[] {false, true}) {
+            for (boolean phone : new boolean[] {false, true}) {
+                for (boolean mute : new boolean[] {false, true}) {
+                    assert PrivacyDot.choose(mic, phone, mute, true) == PrivacyDot.CAMERA;
+                    int expected = !mute && (mic || phone) ? PrivacyDot.MIC : PrivacyDot.NONE;
+                    assert PrivacyDot.choose(mic, phone, mute, false) == expected;
+                }
+            }
+        }
+        assert PrivacyDot.position(110, 180, 0, 0, 7) == 145;
+        assert PrivacyDot.position(110, 180, 135, 155, 7) == 162;
+        assert PrivacyDot.position(110, 180, 150, 178, 7) == 143;
+        assert PrivacyDot.position(110, 180, 5, 32, 7) == 145;
+        assert Float.isNaN(PrivacyDot.position(110, 180, 100, 190, 7));
+        System.out.println("Cutout, bubble, focus and sensor indicator tests passed");
     }
 }

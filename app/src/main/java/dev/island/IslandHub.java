@@ -11,6 +11,7 @@ import dev.island.ui.IslandItem;
  */
 public final class IslandHub {
     public interface Renderer {
+        void welcome();
         /** {@code present} is false while the screen is off, locked, or Island is turned off. */
         void render(List<IslandItem> items, boolean present);
     }
@@ -51,6 +52,10 @@ public final class IslandHub {
 
     public static boolean connected() {
         return renderer != null;
+    }
+
+    public static void welcome() {
+        if (renderer != null) renderer.welcome();
     }
 
     public static void refresh() {
