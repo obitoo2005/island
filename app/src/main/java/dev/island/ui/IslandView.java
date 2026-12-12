@@ -62,6 +62,9 @@ final class IslandView extends View {
         float wideW;
         float expandedW;
         float expandedRadius;
+        float screenWidth;
+        float edge;
+        float headerInset;
         float gap;
     }
 
@@ -162,6 +165,7 @@ final class IslandView extends View {
     private long vsync;
     private final Runnable settle = this::notifySettled;
 
+    private final Spring centerX = new Spring(0f, 0.2f);
     private final Spring width = new Spring(0f, 0.2f);
     private final Spring height = new Spring(0f, 0.2f);
     private final Spring opacity = new Spring(0f, 0.002f);
@@ -171,7 +175,7 @@ final class IslandView extends View {
     private final Spring bubbleX = new Spring(0f, 0.2f);
     private final Spring bubbleD = new Spring(0f, 0.2f);
     private final Spring bubblePress = new Spring(1f, 0.0004f);
-    private final Spring[] springs = {width, height, opacity, press, stretchX, stretchY, bubbleX,
+    private final Spring[] springs = {centerX, width, height, opacity, press, stretchX, stretchY, bubbleX,
             bubbleD, bubblePress};
 
     private final ArrayList<Layer> layers = new ArrayList<>(3);
@@ -186,6 +190,42 @@ final class IslandView extends View {
     private boolean settled = true;
     private float durationScale = 1f;
     private IslandItem.Action pressedAction;
+    private boolean leftBubble;
+    private long scrubPosition = -1;
+
+    void blank() {
+        setScene(null, HIDDEN, null);
+        layers.clear();
+        bubbleLayer = null;
+        pressedAction = null;
+        scrubPosition = -1;
+        press.snap(1f);
+        bubblePress.snap(1f);
+        stretchX.snap(0f);
+        stretchY.snap(0f);
+        snapAll();
+        contentNode.discardDisplayList();
+    }
+
+    boolean onSeekBar(float x, float y) {
+        if (mode != EXPANDED || primary == null || primary.seek == null || primary.duration <= 0) return false;
+        float center = targetIsland.top + 96f * m.s + m.headerInset;
+        return Math.abs(y - center) <= 15f * m.s
+                && x >= targetIsland.left + 56f * m.s && x <= targetIsland.right - 56f * m.s;
+    }
+
+    long scrub(float x) {
+        float left = targetIsland.left + 64f * m.s;
+        float span = Math.max(1f, targetIsland.width() - 128f * m.s);
+        scrubPosition = (long) (clamp((x - left) / span) * primary.duration);
+        invalidate();
+        return scrubPosition;
+    }
+
+    void cancelScrub() {
+        scrubPosition = -1;
+        invalidate();
+    }
 
     IslandView(Context context, Callbacks callbacks) {
         super(context);
@@ -271,16 +311,20 @@ final class IslandView extends View {
             stretchY.snap(0f);
         }
         width.target = widthFor(nextMode);
-        height.target = heightFor(nextMode, nextPrimary);
+        height.target = heightFor(nextMode, nextPrimary) + (nextMode == EXPANDED ? m.headerInset : 0f);
         opacity.target = nextMode == HIDDEN ? 0f : 1f;
         float tw = width.target;
-        targetIsland.set(m.cx - tw / 2f, m.top, m.cx + tw / 2f, m.top + height.target);
+        float cx = PillBounds.center(m.cx, tw, m.screenWidth, m.edge);
+        centerX.target = cx;
+        if (appearing || centerX.value == 0f) centerX.snap(cx);
+        targetIsland.set(cx - tw / 2f, m.top, cx + tw / 2f, m.top + height.target);
 
         boolean showsContent = nextPrimary != null && nextMode != HIDDEN && nextMode != IDLE;
         if (top != null && showsContent && top.mode == nextMode
                 && IslandItem.same(top.item, nextPrimary)) {
             top.item = nextPrimary;
             top.frame.set(targetIsland);
+            if (nextMode == EXPANDED) top.frame.top += m.headerInset;
             prepare(top);
         } else {
             for (Layer layer : layers) {
@@ -301,6 +345,7 @@ final class IslandView extends View {
                     delay = 70;
                 }
                 Layer layer = new Layer(nextPrimary, nextMode, targetIsland, now, delay);
+                if (nextMode == EXPANDED) layer.frame.top += m.headerInset;
                 prepare(layer);
                 layers.add(layer);
             }
@@ -309,10 +354,14 @@ final class IslandView extends View {
         mode = nextMode;
 
         boolean showBubble = nextSecondary != null && (nextMode == COMPACT || nextMode == WIDE);
+        float center = PillBounds.bubble(cx, tw, m.h, m.gap, m.screenWidth, m.edge);
+        showBubble &= !Float.isNaN(center);
         if (showBubble) {
-            float center = m.cx + tw / 2f + m.gap + m.h / 2f;
+            boolean wasLeft = leftBubble;
+            leftBubble = center < cx;
+            if (wasLeft != leftBubble) bubbleD.snap(0f);
             if (bubbleD.value < 0.5f) {
-                bubbleX.snap(m.cx + width.value / 2f - m.h / 2f);
+                bubbleX.snap(cx + (leftBubble ? -1 : 1) * (width.value - m.h) / 2f);
                 bubbleD.snap(m.h * 0.45f);
             }
             bubbleX.target = center;
@@ -324,7 +373,7 @@ final class IslandView extends View {
                 bubbleLayer.item = nextSecondary;
             }
         } else {
-            bubbleX.target = m.cx + tw / 2f - m.h / 2f;
+            bubbleX.target = cx + (leftBubble ? -1 : 1) * (tw - m.h) / 2f;
             bubbleD.target = 0f;
             targetBubble.setEmpty();
         }
@@ -356,6 +405,7 @@ final class IslandView extends View {
             response = 0.48f;
             damping = 0.74f;
         }
+        centerX.configure(response, damping);
         width.configure(response, damping);
         height.configure(response, Math.min(1f, damping + 0.04f));
         opacity.configure(to == HIDDEN ? 0.3f : 0.2f, 1f);
@@ -515,7 +565,7 @@ final class IslandView extends View {
         if (m == null) {
             return 1;
         }
-        return (int) Math.ceil(m.top + 168f * m.s * 1.1f + 20f * m.s);
+        return (int) Math.ceil(m.top + (168f * m.s + m.headerInset) * 1.1f + 20f * m.s);
     }
 
     // ---------------------------------------------------------------- frame loop
@@ -662,8 +712,9 @@ final class IslandView extends View {
     private void drawScene(Canvas canvas, long now) {
         float alpha = clamp(opacity.value);
         float w = Math.max(0f, width.value);
-        float left = m.cx - w / 2f + Math.min(0f, stretchX.value);
-        float right = m.cx + w / 2f + Math.max(0f, stretchX.value);
+        float cx = PillBounds.center(centerX.value, w, m.screenWidth, m.edge);
+        float left = cx - w / 2f + Math.min(0f, stretchX.value);
+        float right = cx + w / 2f + Math.max(0f, stretchX.value);
         float bottom = m.top + Math.max(1f, height.value + stretchY.value);
         shape.set(left, m.top, right, bottom);
         float radius = Math.min(shape.height() / 2f, m.expandedRadius);
@@ -727,7 +778,7 @@ final class IslandView extends View {
         float gap = (cx - d / 2f) - islandRight;
         // The neck snaps just before the bubble reaches its resting gap, as on iPhone.
         float reach = m.gap * 0.9f;
-        if (mode != EXPANDED && gap < reach && d > m.h * 0.3f) {
+        if (!leftBubble && mode != EXPANDED && gap < reach && d > m.h * 0.3f) {
             float k = 1f - Math.max(0f, gap) / reach;
             float neck = (m.h / 2f) * 0.92f * k * k;
             float x1 = islandRight - m.h * 0.3f;
@@ -992,7 +1043,7 @@ final class IslandView extends View {
 
         float py = ay + size + 24f * s;
         long duration = item.duration;
-        long position = position(item);
+        long position = scrubPosition >= 0 && item == primary ? scrubPosition : position(item);
         long second = position / 1000L;
         long remainingSecond = duration > 0 ? (duration - position + 999L) / 1000L : -1L;
         if (layer.mediaSecond != second) {
@@ -1012,6 +1063,12 @@ final class IslandView extends View {
         canvas.drawText(layer.mediaRemaining, f.right - p, tb, digits);
         track(canvas, f.left + p + 44f * s, f.right - p - 44f * s, py, 6f * s,
                 duration > 0 ? position / (float) duration : 0f, 0xe6ffffff, a);
+        if (item.seek != null && duration > 0) {
+            float start = f.left + 64f * s;
+            paint(fill, WHITE, a);
+            canvas.drawCircle(start + (f.width() - 128f * s) * position / duration, py,
+                    (scrubPosition < 0 ? 4f : 7f) * s, fill);
+        }
     }
 
     private void drawExpandedTimer(Canvas canvas, Layer layer, float a) {
@@ -1215,6 +1272,7 @@ final class IslandView extends View {
         float s = m.s;
         switch (layer.mode) {
             case COMPACT:
+                label.setTextSize(15f * s);
                 if (isActivity(item)) {
                     float endPadding = item.progress >= 0 || item.indeterminate ? 38f : 10f;
                     layer.trailing = fit(item.title, label, f.right - endPadding * s - compactActivityTitleLeft(f));

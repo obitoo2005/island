@@ -33,6 +33,7 @@ public final class MainActivity extends Activity {
     private Button islandAccess;
     private Button notificationAccess;
     private TextView state;
+    private final Runnable refreshState = this::refresh;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -68,6 +69,7 @@ public final class MainActivity extends Activity {
                 // Only used to say when Android has paused Island.
                 requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
             }
+            if (!checked) Samples.stop();
             refresh();
         });
         idle.setChecked(preferences.getBoolean("idle", hasCameraCutout()));
@@ -85,6 +87,8 @@ public final class MainActivity extends Activity {
                         .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listener.flattenToString()),
                 new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         findViewById(R.id.sample).setOnClickListener(view -> startPreview());
+        findViewById(R.id.customize).setOnClickListener(view ->
+                startActivity(new Intent(this, SettingsActivity.class)));
         handle(getIntent());
     }
 
@@ -128,6 +132,12 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refresh();
+        state.postDelayed(refreshState, 1800);
+    }
+
+    @Override protected void onPause() {
+        state.removeCallbacks(refreshState);
+        super.onPause();
     }
 
     private void refresh() {
@@ -139,12 +149,20 @@ public final class MainActivity extends Activity {
         int message = R.string.state_off;
         if (enabled.isChecked()) {
             message = canDraw && canRead ? R.string.state_ready : R.string.state_access;
+            if (canRead && !IslandListener.connected()) IslandListener.reconnect(this);
+            if (canRead && canDraw && (!IslandHub.connected() || !IslandListener.connected())) {
+                message = R.string.state_connecting;
+            }
         }
         state.setText(message);
         IslandListener.refreshIfConnected();
     }
 
     private void startPreview() {
+        if (!enabled.isChecked()) {
+            Toast.makeText(this, "Enable Astra to use the preview", Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (!IslandService.isEnabled(this) || !IslandHub.connected()) {
             Toast.makeText(this, R.string.island_required, Toast.LENGTH_LONG).show();
             islandAccess.performClick();

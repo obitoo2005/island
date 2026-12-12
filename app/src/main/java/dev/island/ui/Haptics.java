@@ -74,6 +74,7 @@ final class Haptics {
     }
 
     private void play(View view, Composed composed, int effect, VibrationEffect pulse, int fallback) {
+        if (!dev.island.Astra.prefs(context).getBoolean("haptics", true)) return;
         if (vibrator == null) {
             if (view != null && view.isAttachedToWindow()) {
                 view.performHapticFeedback(fallback);

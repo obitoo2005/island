@@ -1,6 +1,5 @@
 package dev.island.events;
 
-import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -31,7 +30,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Parcelable;
-import android.os.PowerManager;
 import android.os.SystemClock;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -40,13 +38,12 @@ import android.util.LruCache;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import dev.island.Astra;
 import dev.island.HeadphoneConnections;
 import dev.island.IslandHub;
 import dev.island.Recovery;
@@ -56,8 +53,6 @@ import dev.island.ui.IslandItem;
 public final class IslandListener extends NotificationListenerService {
     private static final long PAUSED_LINGER = 180_000L;
     private static final long TRANSIENT = 3_000L;
-    /** How long a new notification stays on the island, like an iPhone banner. */
-    private static final long ALERT_TIME = 5_000L;
     private static IslandListener connected;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -66,12 +61,9 @@ public final class IslandListener extends NotificationListenerService {
     private final LruCache<String, Drawable> appIcons = new LruCache<>(16);
     private final LruCache<String, Drawable> smallIcons = new LruCache<>(24);
     private final Runnable render = this::renderNow;
-    private final Runnable clearAlert = this::clearAlert;
     private final Ranking ranking = new Ranking();
-    /** Keys that already alerted, so updates marked "only alert once" stay quiet. */
-    private final LinkedHashSet<String> alerted = new LinkedHashSet<>();
-    private IslandItem alert;
-    private String alertKey;
+    private final AlertQueue<IslandItem> alerts = new AlertQueue<>();
+    private final Runnable alertExpiry = this::renderNow;
     // Separate from render: scheduleRender skips posting while render is queued, so a pending
     // expiry must never look like a pending render.
     private final Runnable expire = this::renderNow;
@@ -79,7 +71,17 @@ public final class IslandListener extends NotificationListenerService {
     private final Runnable clearCharge = () -> { charge = null; scheduleRender(); };
     private final Runnable clearRinger = () -> { ringer = null; scheduleRender(); };
     private final SharedPreferences.OnSharedPreferenceChangeListener preferencesChanged =
-            (preferences, key) -> refreshIfConnected();
+            (prefs, key) -> {
+                if (Astra.geometry(key)) return;
+                if ("excluded".equals(key) || "mode".equals(key) || "previews".equals(key)) {
+                    alerts.clear();
+                    main.removeCallbacks(alertExpiry);
+                }
+                if (this.active && canPresent() && "excluded".equals(key)) {
+                    reconcile(getCurrentRanking(), false);
+                }
+                refresh();
+            };
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsChanged = this::updatePlayers;
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
@@ -139,10 +141,22 @@ public final class IslandListener extends NotificationListenerService {
         refresh();
     }
 
+    public static boolean connected() { return connected != null; }
+
+    public static void reconnect(Context c) {
+        ComponentName name = new ComponentName(c, IslandListener.class);
+        try {
+            if (connected == null && Astra.prefs(c).getBoolean("enabled", false)
+                    && c.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(name)) {
+                requestRebind(name);
+            }
+        } catch (RuntimeException ignored) {
+            // A grant may be revoked while the service disconnects.
+        }
+    }
+
     private boolean canPresent() {
-        return connected == this && preferences.getBoolean("enabled", false)
-                && getSystemService(PowerManager.class).isInteractive()
-                && !getSystemService(KeyguardManager.class).isKeyguardLocked();
+        return connected == this && preferences.getBoolean("enabled", false) && Astra.unlocked(this);
     }
 
     private void refresh() {
@@ -160,14 +174,7 @@ public final class IslandListener extends NotificationListenerService {
         // Give a restarting accessibility service a moment to reconnect before prompting.
         main.postDelayed(checkRenderer, 6_000L);
         try {
-            StatusBarNotification[] snapshot = getActiveNotifications();
-            if (snapshot != null) {
-                for (StatusBarNotification notification : snapshot) {
-                    updateNotification(notification);
-                    // Already on screen: their later "alert once" updates should stay quiet.
-                    remember(notification.getKey());
-                }
-            }
+            reconcile(getCurrentRanking(), true);
             ComponentName listener = new ComponentName(this, IslandListener.class);
             media.addOnActiveSessionsChangedListener(sessionsChanged, listener, main);
             observingSessions = true;
@@ -182,9 +189,9 @@ public final class IslandListener extends NotificationListenerService {
     private void stopSources() {
         main.removeCallbacks(render);
         main.removeCallbacks(expire);
-        main.removeCallbacks(clearAlert);
-        alert = null;
-        alertKey = null;
+        main.removeCallbacks(alertExpiry);
+        main.removeCallbacks(reconcileRanking);
+        alerts.clear();
         main.removeCallbacks(clearCharge);
         main.removeCallbacks(clearRinger);
         charge = null;
@@ -202,103 +209,161 @@ public final class IslandListener extends NotificationListenerService {
 
     // ---------------------------------------------------------------- notifications
 
-    @Override
-    public void onNotificationPosted(StatusBarNotification notification, RankingMap rankings) {
-        if (!active || notification == null) return;
-        boolean changed = updateNotification(notification);
-        if (showAlert(notification, rankings)) changed = true;
-        if (changed) scheduleRender();
-    }
+    private final Runnable reconcileRanking = () -> {
+        if (active && canPresent()) reconcile(getCurrentRanking(), false);
+    };
 
-    @Override
-    public void onNotificationRemoved(StatusBarNotification notification) {
-        if (notification == null) return;
-        String key = notification.getKey();
-        alerted.remove(key);
-        boolean changed = notifications.remove(key) != null;
-        if (key.equals(alertKey)) {
-            main.removeCallbacks(clearAlert);
-            alert = null;
-            alertKey = null;
-            changed = true;
+    private void reconcile(RankingMap map, boolean initial) {
+        try {
+            StatusBarNotification[] snapshot = getActiveNotifications();
+            if (snapshot == null) return;
+            java.util.HashSet<String> keys = new java.util.HashSet<>();
+            for (StatusBarNotification sbn : snapshot) {
+                if (sbn == null) continue;
+                keys.add(sbn.getKey());
+                updateSafely(sbn, map, initial, false);
+            }
+            notifications.keySet().retainAll(keys);
+            alerts.retain(key -> keys.contains(key) && ranked(key, map, false));
+            scheduleRender();
+        } catch (SecurityException disconnected) {
+            alerts.clear();
+            notifications.clear();
+            scheduleRender();
         }
-        if (changed) scheduleRender();
     }
 
-    // ---------------------------------------------------------------- alerts from any app
+    @Override public void onNotificationRankingUpdate(RankingMap map) {
+        if (!active) return;
+        if (alerts.retain(key -> ranked(key, map, false))) scheduleRender();
+        if (!main.hasCallbacks(reconcileRanking)) main.postDelayed(reconcileRanking, 250);
+    }
 
-    /** Shows a new notification that would alert the user as a card on the island. */
+    @Override public void onInterruptionFilterChanged(int filter) {
+        if (active) onNotificationRankingUpdate(getCurrentRanking());
+    }
+
+    @Override public void onNotificationPosted(StatusBarNotification sbn, RankingMap rankings) {
+        if (!active || sbn == null) return;
+        if (!canPresent()) { refresh(); return; }
+        updateSafely(sbn, rankings, false, true);
+    }
+
+    private void updateSafely(StatusBarNotification sbn, RankingMap map, boolean initial, boolean posted) {
+        String key = sbn.getKey();
+        try {
+            Notification n = sbn.getNotification();
+            boolean suspended = map != null && map.getRanking(key, ranking) && ranking.isSuspended();
+            if (n == null || n.visibility == Notification.VISIBILITY_SECRET || suspended
+                    || Astra.blocked(preferences, sbn.getPackageName()) || getPackageName().equals(sbn.getPackageName())) {
+                remove(key);
+                return;
+            }
+            boolean changed = updateNotification(sbn);
+            if (notifications.containsKey(key) || sbn.isOngoing()) {
+                changed |= alerts.remove(key);
+            } else if (initial) {
+                alerts.remember(key, signature(n));
+            } else if (posted) {
+                if (!showAlert(sbn, map)) alerts.remove(key);
+                changed = true;
+            }
+            if (changed) scheduleRender();
+        } catch (RuntimeException malformed) {
+            // A third-party parcel or resource should never take down the listener.
+            remove(key);
+        }
+    }
+
+    @Override public void onNotificationRemoved(StatusBarNotification sbn) {
+        if (sbn != null) remove(sbn.getKey());
+    }
+
+    private void remove(String key) {
+        boolean changed = alerts.remove(key);
+        if (notifications.remove(key) != null || changed) scheduleRender();
+    }
+
+    private boolean ranked(String key, RankingMap rankings, boolean secret) {
+        return rankings != null && rankings.getRanking(key, ranking)
+                && AlertQueue.eligible(preferences.getInt("mode", 3), ranking.getImportance(),
+                        ranking.matchesInterruptionFilter(), ranking.isSuspended(), secret, false)
+                && (ranking.getSuppressedVisualEffects() & NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK) == 0;
+    }
+
+    @SuppressWarnings("deprecation")
+    private Notification.MessagingStyle.Message latest(Bundle e) {
+        Parcelable[] raw = e.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (raw == null) return null;
+        List<Notification.MessagingStyle.Message> messages =
+                Notification.MessagingStyle.Message.getMessagesFromBundleArray(raw);
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            Notification.MessagingStyle.Message m = messages.get(i);
+            if (m.getSenderPerson() != null) return m;
+        }
+        return null;
+    }
+
+    private String[] words(Notification n) {
+        Bundle e = n.extras;
+        String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
+        String body = text(e.getCharSequence(Notification.EXTRA_TEXT), "");
+        if (body.isEmpty()) body = text(e.getCharSequence(Notification.EXTRA_BIG_TEXT), "");
+        Notification.MessagingStyle.Message m = latest(e);
+        if (m != null) {
+            String sender = text(m.getSenderPerson().getName(), title);
+            String group = text(e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE), "");
+            title = group.isEmpty() || group.equals(sender) ? sender : sender + " · " + group;
+            body = text(m.getText(), body);
+        }
+        return new String[]{title, body};
+    }
+
+    private String signature(Notification n) {
+        String[] words = words(n);
+        return words[0] + "\n" + words[1];
+    }
+
     private boolean showAlert(StatusBarNotification sbn, RankingMap rankings) {
         Notification n = sbn.getNotification();
-        String pkg = sbn.getPackageName();
-        if (n == null || sbn.isOngoing() || getPackageName().equals(pkg)) return false;
         String key = sbn.getKey();
-        // Android alerts for either a group's summary or its children, never both.
+        String pkg = sbn.getPackageName();
         boolean summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
         int behavior = n.getGroupAlertBehavior();
         if (summary ? behavior != Notification.GROUP_ALERT_SUMMARY
                 : n.getGroup() != null && behavior == Notification.GROUP_ALERT_SUMMARY) return false;
         if (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
                 || Notification.CATEGORY_TRANSPORT.equals(n.category)
-                || Notification.CATEGORY_SERVICE.equals(n.category)) return false;
-        if ((n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0 && alerted.contains(key)) return false;
-        if (rankings == null || !rankings.getRanking(key, ranking)
-                || ranking.getImportance() < NotificationManager.IMPORTANCE_DEFAULT
-                || !ranking.matchesInterruptionFilter() || ranking.isSuspended()) return false;
-
-        Bundle e = n.extras;
-        String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
-        CharSequence body = e.getCharSequence(Notification.EXTRA_TEXT);
-        if (body == null || body.length() == 0) body = e.getCharSequence(Notification.EXTRA_BIG_TEXT);
-        String detail = text(body, "");
-        if (title.isEmpty() && detail.isEmpty()) return false;
-        if (title.isEmpty()) title = appLabel(pkg);
-
-        String id = "alert:" + key + ":" + sbn.getPostTime();
+                || Notification.CATEGORY_SERVICE.equals(n.category)
+                || !ranked(key, rankings, n.visibility == Notification.VISIBILITY_SECRET)) return false;
+        String[] words = words(n);
+        if (words[0].isEmpty() && words[1].isEmpty()) return false;
+        boolean preview = preferences.getBoolean("previews", true);
+        boolean compact = preferences.getInt("mode", 3) == 2
+                && ranking.getImportance() < NotificationManager.IMPORTANCE_HIGH;
+        String title = !preview || words[0].isEmpty() ? appLabel(pkg) : words[0];
+        String detail = preview ? words[1] : "New notification";
+        String thread = n.getShortcutId() == null || !n.extras.containsKey(Notification.EXTRA_MESSAGES)
+                ? key : sbn.getUser().hashCode() + ":" + pkg + ":" + n.getShortcutId();
         PendingIntent open = n.contentIntent;
         boolean autoCancel = open != null && (n.flags & Notification.FLAG_AUTO_CANCEL) != 0;
+        IslandItem[] slot = new IslandItem[1];
         Runnable dismiss = () -> {
-            if (alert != null && alert.id.equals(id)) clearAlert();
+            if (alerts.dismiss(slot[0])) scheduleRender();
         };
-        alert = new IslandItem.Builder(id, IslandItem.ALERT)
-                .title(title)
-                .subtitle(detail)
-                .packageName(pkg)
-                .icon(appIcon(pkg))
-                .glyph(smallIcon(sbn))
-                .artwork(alertArtwork(n))
-                .accent(accent(n.color))
-                .open(open)
-                .open(() -> {
-                    // Opening from the island counts as reading it, as it does in the shade.
-                    if (autoCancel) cancelNotification(key);
+        slot[0] = new IslandItem.Builder("alert:" + thread, IslandItem.ALERT)
+                .title(title).subtitle(detail).compactAlert(compact)
+                .packageName(pkg).icon(appIcon(pkg)).glyph(preview ? smallIcon(sbn) : null)
+                .artwork(preview ? alertArtwork(n) : null).accent(accent(n.color))
+                .open(open).open(() -> {
+                    if (autoCancel && alerts.contains(slot[0])) {
+                        try { cancelNotification(key); } catch (SecurityException ignored) {}
+                    }
                     dismiss.run();
-                })
-                .dismiss(dismiss)
-                .build();
-        alertKey = key;
-        remember(key);
-        main.removeCallbacks(clearAlert);
-        main.postDelayed(clearAlert, ALERT_TIME);
+                }).dismiss(dismiss).build();
+        alerts.offer(key, thread, words[0] + "\n" + words[1],
+                (n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0, slot[0], SystemClock.elapsedRealtime());
         return true;
-    }
-
-    private void clearAlert() {
-        main.removeCallbacks(clearAlert);
-        if (alert == null) return;
-        alert = null;
-        alertKey = null;
-        scheduleRender();
-    }
-
-    private void remember(String key) {
-        alerted.remove(key);
-        alerted.add(key);
-        if (alerted.size() > 64) {
-            Iterator<String> oldest = alerted.iterator();
-            oldest.next();
-            oldest.remove();
-        }
     }
 
     @SuppressWarnings("deprecation") // Android 12 uses the original Bundle overload.
@@ -374,18 +439,20 @@ public final class IslandListener extends NotificationListenerService {
         String key = sbn.getKey();
         IslandItem previous = notifications.get(key);
         Notification n = sbn.getNotification();
-        if (n == null || n.visibility == Notification.VISIBILITY_SECRET
-                || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || !sbn.isOngoing()) {
+        boolean call = "android.app.Notification$CallStyle".equals(n.extras.getString(Notification.EXTRA_TEMPLATE))
+                || (sbn.isOngoing() && Notification.CATEGORY_CALL.equals(n.category));
+        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || (!sbn.isOngoing() && !call)) {
             return notifications.remove(key) != null;
         }
         Bundle e = n.extras;
         boolean chronometer = e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
         String kind;
-        if (Notification.CATEGORY_CALL.equals(n.category)) kind = IslandItem.CALL;
+        if (call) kind = IslandItem.CALL;
         else if (Notification.CATEGORY_ALARM.equals(n.category)
                 || Notification.CATEGORY_STOPWATCH.equals(n.category)) kind = IslandItem.TIMER;
         else if (Notification.CATEGORY_NAVIGATION.equals(n.category)) kind = IslandItem.NAVIGATION;
-        else if (e.getInt(Notification.EXTRA_PROGRESS_MAX) > 0
+        else if ((Build.VERSION.SDK_INT >= 36 && "android.app.Notification$ProgressStyle".equals(
+                e.getString(Notification.EXTRA_TEMPLATE))) || e.getInt(Notification.EXTRA_PROGRESS_MAX) > 0
                 || e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) kind = IslandItem.PROGRESS;
         else if (chronometer && !Notification.CATEGORY_TRANSPORT.equals(n.category)) kind = IslandItem.TIMER;
         else if (live(sbn, n)) kind = Notification.CATEGORY_PROGRESS.equals(n.category)
@@ -394,6 +461,7 @@ public final class IslandListener extends NotificationListenerService {
 
         String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
         String detail = text(e.getCharSequence(Notification.EXTRA_TEXT), "");
+        if (detail.isEmpty()) detail = text(e.getCharSequence(Notification.EXTRA_BIG_TEXT), "");
         String pkg = sbn.getPackageName();
         IslandItem.Builder item = new IslandItem.Builder(key, kind)
                 .title(title.isEmpty() ? appLabel(pkg) : title)
@@ -430,6 +498,17 @@ public final class IslandListener extends NotificationListenerService {
             int percent = max > 0 ? (int) Math.max(0L, Math.min(100L,
                     100L * e.getInt(Notification.EXTRA_PROGRESS) / max)) : -1;
             item.progress(percent, indeterminate && max <= 0);
+        }
+        if (Build.VERSION.SDK_INT >= 36
+                && "android.app.Notification$ProgressStyle".equals(e.getString(Notification.EXTRA_TEMPLATE))) {
+            try {
+                Notification.Style style = Notification.Builder.recoverBuilder(this, n).getStyle();
+                if (style instanceof Notification.ProgressStyle ps) {
+                    int total = ps.getProgressMax();
+                    if (ps.isProgressIndeterminate()) item.progress(-1, true);
+                    else if (total > 0) item.progress((int) Math.max(0, Math.min(100, 100L * ps.getProgress() / total)), false);
+                }
+            } catch (RuntimeException ignored) { /* standard progress extras remain usable */ }
         }
         if (n.actions != null) {
             int added = 0;
@@ -654,6 +733,7 @@ public final class IslandListener extends NotificationListenerService {
                     .artwork(art)
                     .accent(tint)
                     .open(open)
+                    .seek((actions & PlaybackState.ACTION_SEEK_TO) != 0 && duration > 0 ? controls::seekTo : null)
                     .media(isPlaying, duration, state.getPosition(), state.getLastPositionUpdateTime(),
                             state.getPlaybackSpeed() == 0f ? 1f : state.getPlaybackSpeed())
                     .controls(back, toggle, forward)
@@ -717,7 +797,13 @@ public final class IslandListener extends NotificationListenerService {
             return;
         }
         List<IslandItem> items = new ArrayList<>(notifications.values());
-        if (alert != null) items.add(alert);
+        main.removeCallbacks(alertExpiry);
+        long now = SystemClock.elapsedRealtime();
+        IslandItem alert = alerts.current(now, 1000L * preferences.getInt("hold", 5));
+        if (alert != null) {
+            items.add(alert);
+            main.postDelayed(alertExpiry, Math.max(1, alerts.deadline() - now));
+        }
         if (charge != null) items.add(charge);
         if (ringer != null) items.add(ringer);
         IslandItem headphone = headphones.current();
@@ -730,6 +816,8 @@ public final class IslandListener extends NotificationListenerService {
             long lingers = session.lingers();
             if (lingers > 0) expiry = Math.min(expiry, lingers);
         }
+        items.removeIf(item -> !preferences.getBoolean("show_" + item.kind, true)
+                || (item.packageName != null && Astra.blocked(preferences, item.packageName)));
         items.sort((a, b) -> Integer.compare(priority(a.kind), priority(b.kind)));
         IslandHub.publish(items, true);
         main.removeCallbacks(expire);
@@ -764,6 +852,7 @@ public final class IslandListener extends NotificationListenerService {
     public void onListenerDisconnected() {
         detach();
         super.onListenerDisconnected();
+        reconnect(this);
     }
 
     @Override

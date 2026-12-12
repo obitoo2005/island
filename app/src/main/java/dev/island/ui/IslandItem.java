@@ -50,6 +50,8 @@ public final class IslandItem {
     /** 0 to 100, or -1 without determinate progress. */
     public final int progress;
     public final boolean indeterminate;
+    public final boolean compactAlert;
+    public final java.util.function.LongConsumer seek;
     public final boolean playing;
     public final long duration;
     public final long position;
@@ -80,6 +82,8 @@ public final class IslandItem {
         countDown = b.countDown;
         progress = b.progress;
         indeterminate = b.indeterminate;
+        compactAlert = b.compactAlert;
+        seek = b.seek;
         playing = b.playing;
         duration = b.duration;
         position = b.position;
@@ -171,6 +175,8 @@ public final class IslandItem {
         private boolean countDown;
         private int progress = -1;
         private boolean indeterminate;
+        private boolean compactAlert;
+        private java.util.function.LongConsumer seek;
         private boolean playing;
         private long duration;
         private long position;
@@ -195,6 +201,8 @@ public final class IslandItem {
         public Builder accent(int value) { accent = value; return this; }
         public Builder open(PendingIntent value) { openIntent = value; return this; }
         public Builder open(Runnable value) { openAction = value; return this; }
+        public Builder compactAlert(boolean compact) { compactAlert = compact; return this; }
+        public Builder seek(java.util.function.LongConsumer value) { seek = value; return this; }
         public Builder level(int value) { level = value; return this; }
         public Builder dismiss(Runnable value) { dismiss = value; return this; }
 

@@ -1,0 +1,339 @@
+package dev.island;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Insets;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckedTextView;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/** Framework-only settings. Changes are published immediately to both services. */
+public final class SettingsActivity extends Activity {
+    private static final int WHITE = 0xfff6f7f4, MUTED = 0xffb8bfbd, MINT = 0xffc1ed9d;
+    private SharedPreferences prefs;
+    private LinearLayout page, card;
+    private Button preview, excluded;
+    private final List<Runnable> resetShape = new ArrayList<>();
+    private final Runnable updatePreview = () -> preview.setText(
+            IslandHub.previewing() ? "Stop preview" : "Preview music and timer");
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        prefs = Astra.prefs(this);
+        getWindow().setDecorFitsSystemWindows(false);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setId(0x10001);
+        scroll.setClipToPadding(false);
+        page = column();
+        scroll.addView(page);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets space = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            int width = getWindowManager().getCurrentWindowMetrics().getBounds().width();
+            int margin = Math.max(dp(20), (width - space.left - space.right - dp(520)) / 2);
+            v.setPadding(space.left + margin, space.top + dp(16), space.right + margin, space.bottom + dp(36));
+            return insets;
+        });
+        setContentView(scroll);
+        Button back = action("‹   Island Astra", this::finish);
+        page.addView(back);
+        page.addView(text("Customize", 34, WHITE, true));
+        page.addView(text("Changes apply as you go.", 15, MUTED, false));
+
+        section("Notifications");
+        TextView hint = text("", 14, MUTED, false);
+        String[] modes = {"Off", "Important", "Smart", "All"};
+        String[] hints = {"Keep live activities and turn off message cards.",
+                "Only high-importance alerts open a card.",
+                "High-importance alerts open a card. Regular alerts stay compact.",
+                "Show a card for every eligible alert. Silent channels and Do Not Disturb stay quiet."};
+        RadioGroup choice = new RadioGroup(this);
+        choice.setOrientation(LinearLayout.VERTICAL);
+        int selected = prefs.getInt("mode", 3);
+        for (int i = 0; i < modes.length; i++) {
+            RadioButton b = new RadioButton(this);
+            b.setId(View.generateViewId());
+            b.setText(modes[i]);
+            b.setTextSize(16);
+            b.setTextColor(WHITE);
+            b.setMinHeight(dp(48));
+            choice.addView(b);
+            if (selected == i) choice.check(b.getId());
+        }
+        hint.setText(hints[selected]);
+        choice.setOnCheckedChangeListener((group, id) -> {
+            int index = group.indexOfChild(group.findViewById(id));
+            if (index < 0) return;
+            prefs.edit().putInt("mode", index).apply();
+            hint.setText(hints[index]);
+        });
+        card.addView(choice);
+        card.addView(hint);
+        divider();
+        toggle("Show sender and message", "previews", true);
+        slider("Card duration", "hold", 2, 10, 5, false);
+        excluded = action("", this::chooseApps);
+        updateExcluded();
+        card.addView(excluded);
+        note("Excluded apps stay out of alerts, media and live activities.");
+
+        section("Privacy");
+        toggle("Show pill on lock screen", "lockscreen", false);
+        note("Only the empty pill appears while locked. Messages, artwork and actions wait for unlock. The pill is hidden when the screen is off.");
+
+        section("Size and position");
+        note("Start with your camera cutout. Move the sliders to fine-tune the fit in dp.");
+        preview = action("", this::togglePreview);
+        card.addView(preview);
+        slider("Width", "shape_w", -40, 80, 0, true);
+        slider("Height", "shape_h", -8, 14, 0, true);
+        slider("Left / right", "shape_x", -48, 48, 0, true);
+        slider("Up / down", "shape_y", -16, 32, 0, true);
+        slider("Expanded corners", "shape_r", -18, 12, 0, true);
+        card.addView(action("Reset size and position", () -> {
+            SharedPreferences.Editor editor = prefs.edit();
+            for (String key : prefs.getAll().keySet()) if (Astra.geometry(key)) editor.remove(key);
+            editor.apply();
+            for (Runnable reset : resetShape) reset.run();
+        }));
+
+        section("Live activities");
+        toggle("Calls", "show_call", true);
+        toggle("Music and video", "show_media", true);
+        toggle("Timers and alarms", "show_timer", true);
+        toggle("Navigation", "show_navigation", true);
+        toggle("Downloads and progress", "show_progress", true);
+        toggle("Other ongoing activities", "show_activity", true);
+        section("System events");
+        toggle("Charging", "show_charging", true);
+        toggle("Ringer changes", "show_ringer", true);
+        toggle("Headphones", "show_headphones", true);
+        section("Interaction");
+        toggle("Haptic feedback", "haptics", true);
+        slider("Auto-collapse", "auto_close", 0, 20, 8, false);
+        note("Set to Off to keep manually expanded panels open. Drag the music timeline to seek when your player supports it.");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updatePreview.run();
+    }
+
+    @Override protected void onDestroy() {
+        preview.removeCallbacks(updatePreview);
+        super.onDestroy();
+    }
+
+    private void togglePreview() {
+        preview.removeCallbacks(updatePreview);
+        if (IslandHub.previewing()) Samples.stop();
+        else if (prefs.getBoolean("enabled", false) && IslandHub.connected()) {
+            Samples.start(this);
+            preview.postDelayed(updatePreview, 120_100);
+        } else Toast.makeText(this, "Enable Astra and its accessibility service first", Toast.LENGTH_SHORT).show();
+        updatePreview.run();
+    }
+
+    private void toggle(String title, String key, boolean def) {
+        Switch v = new Switch(this);
+        v.setText(title);
+        v.setTextColor(WHITE);
+        v.setSwitchPadding(dp(12));
+        v.setTextSize(16);
+        v.setMinHeight(dp(52));
+        v.setChecked(prefs.getBoolean(key, def));
+        v.setOnCheckedChangeListener((button, on) -> prefs.edit().putBoolean(key, on).apply());
+        card.addView(v);
+    }
+
+    private void slider(String name, String key, int min, int max, int def, boolean shape) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(12), 0, 0);
+        row.addView(text(name, 16, WHITE, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView value = text("", 15, MINT, true);
+        row.addView(value);
+        card.addView(row);
+        SeekBar seek = new SeekBar(this);
+        seek.setContentDescription(name);
+        seek.setMax(max - min);
+        Runnable refresh = () -> {
+            int n = seek.getProgress() + min;
+            String display = shape ? n == 0 ? "Auto" : (n > 0 ? "+" : "") + n + " dp"
+                    : n == 0 ? "Off" : n + " s";
+            value.setText(display);
+            seek.setStateDescription(display);
+        };
+        seek.setProgress(prefs.getInt(key, def) - min);
+        refresh.run();
+        if (shape) resetShape.add(() -> seek.setProgress(def - min));
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int p, boolean user) {
+                refresh.run();
+                if (user) prefs.edit().putInt(key, p + min).apply();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        card.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
+    }
+
+    private Set<String> blocked() {
+        return new HashSet<>(prefs.getStringSet("excluded", Collections.emptySet()));
+    }
+
+    private void updateExcluded() {
+        excluded.setText("Excluded apps   ·   " + blocked().size() + "   ›");
+    }
+
+    private void chooseApps() {
+        excluded.setEnabled(false);
+        Set<String> selected = blocked();
+        new Thread(() -> {
+            PackageManager pm = getPackageManager();
+            Map<String,String> labels = new HashMap<>();
+            Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            try {
+                for (ResolveInfo info : pm.queryIntentActivities(query, 0)) {
+                    String pkg = info.activityInfo.packageName;
+                    if (!pkg.equals(getPackageName())) labels.put(pkg, info.loadLabel(pm).toString());
+                }
+            } catch (RuntimeException unavailable) { /* retain any previously excluded packages */ }
+            for (String pkg : selected) labels.putIfAbsent(pkg, pkg);
+            List<String> packages = new ArrayList<>(labels.keySet());
+            Collator order = Collator.getInstance();
+            packages.sort((a, b) -> order.compare(labels.get(a), labels.get(b)));
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                excluded.setEnabled(true);
+                showApps(packages, labels, selected);
+            });
+        }, "astra-app-list").start();
+    }
+
+    private void showApps(List<String> packages, Map<String,String> labels, Set<String> selected) {
+        LinearLayout holder = column();
+        holder.setPadding(dp(16), dp(8), dp(16), 0);
+        EditText search = new EditText(this);
+        search.setSingleLine();
+        search.setHint("Search apps");
+        holder.addView(search);
+        ListView list = new ListView(this);
+        List<String> visible = new ArrayList<>(packages);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this,
+                android.R.layout.simple_list_item_multiple_choice, visible) {
+            @Override public View getView(int i, View recycled, ViewGroup parent) {
+                CheckedTextView row = (CheckedTextView) super.getView(i, recycled, parent);
+                String pkg = getItem(i);
+                row.setText(labels.get(pkg));
+                row.setChecked(selected.contains(pkg));
+                return row;
+            }
+        };
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((parent, view, index, id) -> {
+            String pkg = visible.get(index);
+            if (!selected.add(pkg)) selected.remove(pkg);
+            adapter.notifyDataSetChanged();
+        });
+        holder.addView(list, new LinearLayout.LayoutParams(-1, dp(320)));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable input) {
+                String query = input.toString().trim().toLowerCase(Locale.ROOT);
+                visible.clear();
+                for (String pkg : packages) {
+                    if ((labels.get(pkg) + " " + pkg).toLowerCase(Locale.ROOT).contains(query)) visible.add(pkg);
+                }
+                adapter.notifyDataSetChanged();
+            }
+        });
+        new AlertDialog.Builder(this).setTitle("Exclude from Astra").setView(holder)
+                .setPositiveButton("Save", (dialog, button) -> {
+                    prefs.edit().putStringSet("excluded", selected).apply();
+                    updateExcluded();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private LinearLayout column() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        return box;
+    }
+
+    private TextView text(String label, int size, int color, boolean medium) {
+        TextView view = new TextView(this);
+        view.setText(label);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setLineSpacing(dp(2), 1f);
+        if (medium) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return view;
+    }
+
+    private void section(String title) {
+        TextView heading = text(title, 20, WHITE, true);
+        heading.setAccessibilityHeading(true);
+        heading.setPadding(dp(2), dp(24), 0, dp(10));
+        page.addView(heading);
+        card = column();
+        card.setBackgroundResource(R.drawable.card);
+        card.setPadding(dp(18), dp(10), dp(18), dp(14));
+        page.addView(card);
+    }
+
+    private void note(String value) {
+        TextView note = text(value, 14, MUTED, false);
+        note.setPadding(0, dp(4), 0, dp(6));
+        card.addView(note);
+    }
+
+    private void divider() {
+        View rule = new View(this);
+        rule.setBackgroundColor(0xff353938);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
+        lp.setMargins(0, dp(14), 0, dp(8));
+        card.addView(rule, lp);
+    }
+
+    private Button action(String title, Runnable run) {
+        Button button = new Button(this, null, 0, R.style.AccessButton);
+        button.setText(title);
+        button.setOnClickListener(v -> run.run());
+        return button;
+    }
+}

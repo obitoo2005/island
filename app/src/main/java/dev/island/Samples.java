@@ -95,6 +95,11 @@ final class Samples {
                 .artwork(artwork(track))
                 .accent(COLORS[track][2])
                 .open(openApp)
+                .seek(ms -> {
+                    position = ms;
+                    positionTime = SystemClock.elapsedRealtime();
+                    publish();
+                })
                 .media(playing, DURATION, Math.min(DURATION, at), now, 1f)
                 .controls(new IslandItem.Action("Previous", IslandItem.Action.DEFAULT, null, () -> skip(-1)),
                         new IslandItem.Action(playing ? "Pause" : "Play", playing

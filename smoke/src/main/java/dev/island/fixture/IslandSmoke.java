@@ -94,6 +94,11 @@ public final class IslandSmoke extends Instrumentation {
         }
 
         TimerActivity.message(getContext(), TimerActivity.MESSAGE, false);
+        SystemClock.sleep(650);
+        if (island(TimerActivity.MESSAGE) != null) {
+            throw new AssertionError("An identical repost reopened the dismissed card");
+        }
+        TimerActivity.message(getContext(), TimerActivity.MESSAGE + " Updated", false);
         bounds = messageBounds();
         shell("input tap " + bounds.centerX() + " " + bounds.centerY());
         await("the message tap to open the posting app", () -> find("Opened from Island") != null);
