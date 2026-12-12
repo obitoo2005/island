@@ -43,6 +43,7 @@ public final class LayoutTest {
             }
         }
         checkAutoFit();
+        checkPlayer();
         checkAlerts();
         checkMusicLayout(false);
         checkMusicLayout(true);
@@ -122,6 +123,50 @@ public final class LayoutTest {
             }
         }
         System.out.println("Auto-fit, manual offsets, legacy positions and percentage limits passed");
+    }
+
+    private static void checkPlayer() {
+        int cases = 0;
+        for (int screen : new int[]{280, 320, 360, 393, 432, 600, 800}) {
+            IslandWidths.Range range = new IslandWidths(screen, 0).player;
+            for (float density : new float[]{1, 1.5f, 2, 2.75f, 3.5f, 4}) {
+                float unit = Math.min(density, screen * density / 320f);
+                for (int width : new int[]{range.min, range.auto, range.max}) {
+                    for (int clearance : new int[]{0, 18, 32, 46}) {
+                        checkPlayerRange(screen, unit, width * density, clearance * density);
+                        cases += 100;
+                    }
+                }
+            }
+        }
+        System.out.println(cases + " expanded player layouts, touch targets and seek ranges passed");
+    }
+
+    private static void checkPlayerRange(int screen, float unit, float width, float clearance) {
+        final float eps = .001f;
+        float lastScale = 0, lastHeight = 0;
+        for (int pct = 1; pct <= 100; pct++) {
+            PlayerLayout p = new PlayerLayout(screen, unit, width, clearance, IslandFit.offset(pct, -1, 1));
+            assert p.scale > lastScale && p.height + p.headerInset > lastHeight;
+            assert p.headerInset >= 0 && p.headerInset + 18 * p.scale >= clearance - eps;
+            assert p.seekY + p.seekHalfHeight < p.buttonY - p.buttonHalfSize;
+            assert p.buttonY + p.buttonHalfSize <= p.height;
+            assert 2 * p.buttonHalfSize == 52 * unit && p.iconSize < 2 * p.buttonHalfSize;
+            assert p.spacing >= 2 * p.buttonHalfSize && p.spacing + p.buttonHalfSize <= width / 2;
+            assert p.seekSpan(width) > 1;
+            assert Math.abs(p.seekInset + p.seekSpan(width) / 2 - width / 2) < eps;
+            assert Math.abs(p.seekInset + p.seekSpan(width) - (width - p.seekInset)) < eps;
+            if (pct == 1) assert Math.abs(p.scale - .8f * unit) < eps;
+            if (pct == 50) {
+                assert p.height < 156 * unit && p.scale < .95f * unit;
+                if (screen == 360) assert Math.abs(p.scale - .94f * 360 / 393 * unit) < eps;
+            }
+            if (pct == 100) {
+                assert Math.abs(p.scale - unit) < eps && Math.abs(p.height - 168 * unit) < eps;
+            }
+            lastScale = p.scale;
+            lastHeight = p.height + p.headerInset;
+        }
     }
 
     private static void checkAlerts() {

@@ -132,7 +132,7 @@ public final class SettingsActivity extends Activity {
         note("Only the empty pill appears while locked. Messages, artwork and actions wait for unlock. The pill is hidden when the screen is off.");
 
         widthHeading = section("Island widths");
-        note("Auto fits the Island to this phone. Each slider goes from 1% (smallest) to 100% (widest). Tap a value to restore Auto.");
+        note("Auto fits the Island to this phone. Each width goes from 1% (smallest) to 100% (widest). Tap a width value to restore Auto.");
         card.addView(action("Auto-fit all sizes and positions", () -> resetGeometry(false)));
         preview = action("", this::togglePreview);
         card.addView(preview);
@@ -140,6 +140,8 @@ public final class SettingsActivity extends Activity {
         widthSlider("Idle pill", widths.idle);
         widthSlider("Music and video", widths.music);
         widthSlider("Expanded player", widths.player);
+        slider("Player content size", Astra.PLAYER_SIZE, -1, 1, 0, true);
+        note("50% is Auto. Slide left for a shorter player with smaller artwork, text and controls. Width stays the same.");
         divider();
         widthSlider("Calls and activities", widths.compact);
         widthSlider("Charging and headphones", widths.banner);

@@ -196,15 +196,14 @@ public final class IslandSmoke extends Instrumentation {
             }
             screen.recycle();
             if (bottom < 0) throw new AssertionError("Expanded panel unavailable");
-            // The visual icons shrink slightly. The controls still use their original hit areas.
-            float scale = dp;
-            int buttons = bottom - Math.round(30 * scale);
-            shell("input tap " + (center - Math.round(88 * scale)) + " " + buttons);
+            // Pixel 5 at the automatic setting. Tap toward the outside edge of Previous.
+            int buttons = bottom - Math.round(27 * dp);
+            shell("input tap " + (center - Math.round(96 * dp)) + " " + buttons);
             SystemClock.sleep(350);
             if (island("Test song, expanded") == null) throw new AssertionError("Disabled previous closed the panel");
             shell("input tap " + center + " " + buttons);
             await("the pause callback", paused::get);
-            shell("input tap " + center + " " + (bottom - Math.round(72 * scale)));
+            shell("input tap " + center + " " + (bottom - Math.round(69 * dp)));
             await("seek to the middle", () -> Math.abs(seek.get() - 90000) < 6000);
             TimerActivity.message(getContext(), "Player interruption", false);
             await("the incoming card above music", () -> island("Player interruption") != null);

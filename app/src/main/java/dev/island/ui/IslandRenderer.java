@@ -564,6 +564,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.compactW = density * Astra.width(preferences, widths.compact);
         next.wideW = density * Astra.width(preferences, widths.banner);
         next.playerW = density * Astra.width(preferences, widths.player);
+        next.player = new PlayerLayout(screenWidth / density, s, next.playerW,
+                hole == null ? 0f : hole.bottom + 4f * density - top,
+                Astra.offset(preferences, Astra.PLAYER_SIZE, -1, 1));
         next.expandedW = density * Astra.width(preferences, widths.expanded);
         next.expandedRadius = Math.max(16f * density, 44f * s + Astra.offset(preferences, "shape_r", -18, 12) * density);
         next.gap = 7f * s;

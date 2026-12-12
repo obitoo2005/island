@@ -16,6 +16,7 @@ import java.util.Collections;
 
 /** Shared preferences and display gates used by both services. */
 public final class Astra {
+    public static final String PLAYER_SIZE = "shape_player_size";
     public static final String PRIVACY = "privacy_mode";
     private Astra() {}
 

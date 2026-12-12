@@ -1,11 +1,11 @@
-# Island Astra 6.4.1
+# Island Astra 6.4.2
 
 An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 `dev.island.astra`, so you can keep the original Island installed. Run one overlay at a time.
 
 ## Install
 
-1. Install **Island-Astra-6.4.1.apk** from the local build below. A test build signed
+1. Install **Island-Astra-6.4.2.apk** from the local build below. A test build signed
    by a different key requires removing the previous Astra first. This clears its settings.
 2. Disable the original Island overlay and turn on **Enable Astra**. Follow the highlighted
    **Enable Accessibility** button, select **Island Astra** in Android settings and return.
@@ -19,7 +19,7 @@ An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
    two-minute demo. Hold the pill for the expanded player. Height, position and corner controls
    use **50%** for the default. **Auto-fit all sizes and positions** clears every adjustment.
 
-## Island controls in 6.4.1
+## Island controls in 6.4.2
 
 - **Notification styles by app** is in **Customize Astra → Notifications**. Search by app or package,
   then choose the global style, compact, expanded, app name only, or mute. Muting a card keeps
@@ -39,9 +39,10 @@ An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
   common delivery and ride phrases. Numeric progress and milestones come from the source app.
   No GPS or network connection is used. Ordinary status posts expire after two hours at most.
   Ongoing items follow the source notification. Availability depends on the source app.
-- The expanded music player has slightly smaller track details, times and playback icons.
-  The buttons retain their full tap targets. Temporary alerts make way for the player again
-  when dismissed.
+- **Player content size** sits below **Expanded player** in **Adjust Island widths**.
+  Leave it at **Auto · 50%** for the earlier screen-based proportions. Slide left for a
+  smaller player or right for a larger one. This scales the artwork, text, timeline and
+  controls together while keeping the chosen width and full button tap areas.
 
 ## Controls
 
