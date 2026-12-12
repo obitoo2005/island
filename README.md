@@ -54,3 +54,7 @@ adb shell am instrument -w dev.island.fixture/dev.island.fixture.IslandSmoke
 
 Manual checks should include locking during an expanded card, unlocking without replaying old
 alerts, a music session interrupted by several chats, and a corner cutout with two activities.
+
+Include `[device-test]` in a push commit message to run the smoke test on a fresh Android 14
+emulator in Actions after building. The test job also checks that the home and customization
+screens open and saves their screenshots separately. The script is for disposable CI emulators only.

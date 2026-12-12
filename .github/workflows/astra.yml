@@ -50,3 +50,14 @@ jobs:
           path: |
             Island-Astra-6.3.apk
             SHA256SUMS
+      - name: Check setup, settings and notification gestures on Android 14
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]')
+        timeout-minutes: 9
+        run: bash scripts/test-emulator.sh
+      - name: Save setup and settings screenshots
+        if: always() && hashFiles('previews/*.png') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Astra-Android-14
+          path: previews/*.png
+          retention-days: 7
