@@ -1,0 +1,51 @@
+name: Astra APK
+
+on:
+  push:
+    branches: [astra-6.3]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: astra-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Build and verify Astra 6.3
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Install Android 36
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Run regression tests
+        run: bash scripts/test-core.sh
+      - name: Build phone and smoke-test apps
+        run: bash gradlew --no-daemon --stacktrace :app:assemblePhoneTest :smoke:assembleDebug
+      - name: Check signature and package
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Island-Astra-6.3.apk
+          "$tools/apksigner" verify --verbose Island-Astra-6.3.apk
+          "$tools/aapt" dump badging Island-Astra-6.3.apk > badging.txt
+          grep "^package: name='dev.island.astra'.*versionName='6.3'" badging.txt
+          sha256sum Island-Astra-6.3.apk > SHA256SUMS
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Island-Astra-6.3
+          if-no-files-found: error
+          path: |
+            Island-Astra-6.3.apk
+            SHA256SUMS

@@ -1,0 +1,44 @@
+package dev.island.events;
+
+public final class AlertQueueTest {
+    public static void main(String[] args) {
+        assert AlertQueue.eligible(3, 3, true, false, false, false);
+        assert !AlertQueue.eligible(1, 3, true, false, false, false);
+        assert !AlertQueue.eligible(0, 4, true, false, false, false);
+        assert !AlertQueue.eligible(2, 4, false, false, false, false);
+        assert !AlertQueue.eligible(3, 4, true, true, false, false);
+        assert !AlertQueue.eligible(3, 4, true, false, true, false);
+        assert !AlertQueue.eligible(3, 4, true, false, false, true);
+
+        AlertQueue<String> q = new AlertQueue<>();
+        q.offer("a", "chat", "first", false, "one", 0);
+        assert q.current(0, 5000).equals("one");
+        q.offer("a", "chat", "first", false, "newIntent", 4000);
+        assert q.current(4000, 5000).equals("newIntent") && q.deadline() == 5000;
+        q.offer("a", "chat", "another", true, "fresh", 4100);
+        assert q.current(4100, 5000).equals("fresh") && q.deadline() == 5000;
+        q.offer("b", "other", "msg", false, "waiting", 4200);
+        assert q.current(4900, 5000).equals("fresh");
+        assert q.current(5000, 5000).equals("waiting");
+        assert q.dismiss("waiting") && q.current(5100, 5000) == null;
+        q.offer("b", "other", "msg", false, "repost", 5200);
+        assert q.current(5200, 5000) == null;
+        q.remove("b");
+        q.offer("b", "other", "msg", false, "new", 5300);
+        assert q.current(5300, 5000).equals("new");
+        q.offer("c", "other", "changed", false, "replacement", 5400);
+        assert q.current(5400, 5000).equals("replacement");
+        assert !q.dismiss("new");
+        for (int i = 0; i < 8; i++) q.offer("k"+i, "q"+i, "s", false, "item"+i, 5500+i);
+        assert q.current(6000, 5000).equals("replacement");
+        assert q.remove("c") && q.current(6001, 5000).equals("item5");
+        assert q.retain(key -> !key.equals("k5"));
+        assert q.current(6002, 5000).equals("item6");
+        assert q.current(30000, 5000) == null;
+        q.remember("old", "old");
+        q.offer("old", "old", "new", true, "old", 30001);
+        assert q.current(30001, 5000) == null;
+        q.clear();
+        System.out.println("Alert policy, grouping, expiry and repost tests passed");
+    }
+}

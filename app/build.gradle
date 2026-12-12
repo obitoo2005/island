@@ -7,11 +7,11 @@ android {
     compileSdk 36
 
     defaultConfig {
-        applicationId 'dev.island'
+        applicationId 'dev.island.astra'
         minSdk 31
         targetSdk 36
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 60300
+        versionName '6.3'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

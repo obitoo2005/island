@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out="$(mktemp -d)"
+trap 'rm -rf "$out"' EXIT
+src=app/src/main/java/dev/island
+tests=app/src/test/java/dev/island
+javac -d "$out" "$src/events/AlertQueue.java" "$src/ui/PillBounds.java" \
+  "$src/ui/FocusHistory.java" "$tests/events/AlertQueueTest.java" "$tests/ui/LayoutTest.java"
+java -ea -cp "$out" dev.island.events.AlertQueueTest
+java -ea -cp "$out" dev.island.ui.LayoutTest

@@ -1,11 +1,11 @@
 <resources>
-    <string name="app_name">Island</string>
-    <string name="intro">Music, calls, timers and directions in a Dynamic Island at the top of your screen.</string>
+    <string name="app_name">Island Astra</string>
+    <string name="intro">Notifications, music and live activities around your camera.</string>
     <string name="enable_island">Enable Island</string>
     <string name="show_idle">Show the island when nothing is playing</string>
     <string name="access">Android permissions</string>
     <string name="island_help">Android only lets accessibility services draw over the status bar, so the island needs this to sit where an iPhone\'s does. Island requests no accessibility events and never reads your screen. On Android 13 and later, if the switch is greyed out, open App info for Island, tap ⋮ and choose Allow restricted settings.</string>
-    <string name="listener_help">Android grants broad notification access. Island uses it to find ongoing activities and media controls. Processing stays on your phone.</string>
+    <string name="listener_help">Android grants broad notification access. Astra displays message previews, sender pictures, live activities and media controls. You can exclude apps and hide message text in Settings. Processing stays on your phone.</string>
     <string name="using_island">Using the island</string>
     <string name="gestures">Tap the island to open the app. Touch and hold, or pull it down, for details and controls. Swipe sideways to switch between two activities. Swipe up or tap outside to close it.</string>
     <string name="try_sample">Try sample activities</string>
