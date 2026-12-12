@@ -87,7 +87,6 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private int mode = IslandView.HIDDEN;
 
     private ReplyComposer composer;
-    private final PinnedActivity pin = new PinnedActivity();
     private final FocusHistory focus = new FocusHistory();
     private final Runnable closePanel = this::collapse;
     private boolean privateMode;
@@ -98,9 +97,6 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if (Astra.PRIVACY.equals(key)) {
             if (prefs.getBoolean(Astra.PRIVACY, false)) IslandHub.stopPreview();
             IslandHub.refresh();
-        } else if ("pin_controls".equals(key)) {
-            pin.clear();
-            update();
         } else if ("quick_replies".equals(key) || "excluded".equals(key) || "mode".equals(key)
                 || "previews".equals(key) || key != null && key.startsWith(AlertStyle.PREFIX)) {
             if (composer != null) composer.close();
@@ -177,7 +173,6 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         present = enabled && awake && (anonymous || !locked) && !Astra.privateSharing(context);
         if (!present || anonymous != privateMode || (!isPresent && !items.isEmpty())) {
             cancelGesture();
-            pin.clear();
             main.removeCallbacks(closePanel);
             focus.clear();
             known.clear();
@@ -200,18 +195,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         known.clear();
         known.addAll(ids);
-        String call = !items.isEmpty() && IslandItem.CALL.equals(items.get(0).kind) ? items.get(0).id : null;
-        if (call != null && composer != null) composer.close();
-        String preferred = pin.preferred(ids, call, expanded ? selectedId : null);
+        if (composer != null && !items.isEmpty() && IslandItem.CALL.equals(items.get(0).kind)) composer.close();
         int at = indexOf(arrived);
         int selected = indexOf(selectedId);
-        if (preferred != null) {
-            if (at >= 0 && portrait && (IslandItem.CHARGING.equals(items.get(at).kind)
-                    || IslandItem.RINGER.equals(items.get(at).kind))) haptics.notice(canvas);
-            if (!preferred.equals(selectedId)) expanded = false;
-            selectedId = preferred;
-            focus.clear();
-        } else if (selected < 0 && indexOf(focus.previous()) >= 0
+        if (selected < 0 && indexOf(focus.previous()) >= 0
                 && !items.isEmpty() && !temporary(items.get(0)) && !IslandItem.CALL.equals(items.get(0).kind)) {
             selectedId = focus.previous();
             expanded = focus.wasExpanded();
@@ -219,7 +206,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             selected = indexOf(selectedId);
             scheduleClose();
         }
-        if (preferred == null && at >= 0 && (selected < 0 || at < selected)) {
+        if (at >= 0 && (selected < 0 || at < selected)) {
             IslandItem incoming = items.get(at);
             if (temporary(incoming) && old != null && !temporary(old)) {
                 focus.interrupt(old.id, expanded);
@@ -346,8 +333,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             expanded = false;
         }
         mode = next;
-        String extra = next == IslandView.EXPANDED ? extraLabel(primary) : null;
-        canvas.setFooter(extra, this::performExtra);
+        String extra = next == IslandView.EXPANDED && canReply(primary) ? "Reply" : null;
+        canvas.setFooter(extra, this::startReply);
         touch.describe(primary, secondary, next, dot, extra);
 
         if (next == IslandView.HIDDEN && (!present || !canvasAttached)) {
@@ -378,9 +365,6 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private IslandItem secondaryFor(IslandItem primary) {
         if (primary == null) {
             return null;
-        }
-        for (IslandItem item : items) {
-            if (pin.is(item.id) && !IslandItem.same(item, primary)) return item;
         }
         for (IslandItem item : items) {
             if (!IslandItem.same(item, primary)) {
@@ -808,30 +792,18 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         if (expanded) {
             expanded = false;
-            IslandHub.refresh();
+            update();
         }
     }
 
-    private String extraLabel(IslandItem item) {
-        if (item == null) return null;
-        if (item.reply != null && preferences.getBoolean("quick_replies", true)) return "Reply";
-        if (temporary(item) || IslandItem.CALL.equals(item.kind)
-                || !preferences.getBoolean("pin_controls", true)) return null;
-        return pin.is(item.id) ? "Unpin" : "Pin";
+    private boolean canReply(IslandItem item) {
+        return item != null && item.reply != null && preferences.getBoolean("quick_replies", true);
     }
 
-    private void performExtra() {
+    private void startReply() {
         IslandItem item = primary();
         if (closed || !present || privateMode || mode != IslandView.EXPANDED || composer != null
-                || !Astra.unlocked(context) || Astra.privateSharing(context) || extraLabel(item) == null) return;
-        if (item.reply == null) {
-            pin.toggle(item.id);
-            focus.clear();
-            expanded = false;
-            main.removeCallbacks(closePanel);
-            update();
-            return;
-        }
+                || !Astra.unlocked(context) || Astra.privateSharing(context) || !canReply(item)) return;
         if (Astra.blocked(preferences, item.packageName)
                 || !Astra.style(preferences, item.packageName).previews(preferences.getBoolean("previews", true))) return;
         ReplyComposer editor;
@@ -1003,7 +975,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             IslandItem expected = extraItem;
             if (expected == null) return false;
             main.post(() -> {
-                if (expected == primary()) performExtra();
+                if (expected == primary()) startReply();
             });
             return true;
         }

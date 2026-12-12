@@ -167,8 +167,6 @@ public final class SettingsActivity extends Activity {
         toggle("Ringer changes", "show_ringer", true);
         toggle("Headphones", "show_headphones", true);
         section("Interaction");
-        toggle("Pin controls", "pin_controls", true);
-        note("Hold a live activity and tap Pin. Messages appear beside it when space allows. Calls still take priority.");
         Switch feedback = toggle("Haptic feedback", "haptics", true);
         Switch events = toggle("Vibrate for charging and ringer changes", "event_haptics", true);
         events.setEnabled(feedback.isChecked());

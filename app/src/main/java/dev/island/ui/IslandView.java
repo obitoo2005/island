@@ -198,7 +198,9 @@ final class IslandView extends View {
     private int mode = HIDDEN;
     private IslandItem.Action footer;
     private boolean footerChanged;
-    static final float FOOTER_HEIGHT = 54f;
+    private static final float FOOTER_HEIGHT = 54f;
+    // Keep the music controls' touch targets and layout independent of their visual size.
+    private static final float PLAYER_DETAIL_SCALE = 0.95f;
 
     void setFooter(String label, Runnable onClick) {
         if (java.util.Objects.equals(label, footer == null ? null : footer.label)) return;
@@ -616,7 +618,7 @@ final class IslandView extends View {
         if (m == null) {
             return 1;
         }
-        return (int) Math.ceil(m.top + ((168f + FOOTER_HEIGHT) * m.s + m.headerInset) * 1.1f + 20f * m.s);
+        return (int) Math.ceil(m.top + (168f * m.s + m.headerInset) * 1.1f + 20f * m.s);
     }
 
     // ---------------------------------------------------------------- frame loop
@@ -1149,11 +1151,11 @@ final class IslandView extends View {
         float ay = f.top + p;
         artwork(canvas, layer, ax, ay, size, 12f * s, a);
         float tx = ax + size + 12f * s;
-        label.setTextSize(16f * s);
+        label.setTextSize(16f * s * PLAYER_DETAIL_SCALE);
         paint(label, WHITE, a);
         label.setTextAlign(Paint.Align.LEFT);
         canvas.drawText(layer.title, tx, ay + 22f * s, label);
-        body.setTextSize(16f * s);
+        body.setTextSize(16f * s * PLAYER_DETAIL_SCALE);
         paint(body, SECONDARY, a);
         body.setTextAlign(Paint.Align.LEFT);
         canvas.drawText(layer.subtitle, tx, ay + 43f * s, body);
@@ -1172,7 +1174,7 @@ final class IslandView extends View {
             layer.mediaRemainingSecond = remainingSecond;
             layer.mediaRemaining = remainingSecond < 0 ? "--:--" : "-" + format(remainingSecond);
         }
-        digits.setTextSize(12f * s);
+        digits.setTextSize(12f * s * PLAYER_DETAIL_SCALE);
         paint(digits, SECONDARY, a);
         float tb = py + 4.2f * s;
         digits.setTextAlign(Paint.Align.LEFT);
@@ -1385,7 +1387,7 @@ final class IslandView extends View {
                 break;
             }
             default: {
-                float g = Math.min(r.width(), r.height()) * 0.62f;
+                float g = Math.min(r.width(), r.height()) * 0.62f * PLAYER_DETAIL_SCALE;
                 glyphs.draw(canvas, hit.glyph, r.centerX() - g / 2f, r.centerY() - g / 2f, g,
                         hit.foreground, alpha);
                 break;
@@ -1468,9 +1470,9 @@ final class IslandView extends View {
         float p = 20f * s;
         float tx = f.left + p + 52f * s + 12f * s;
         float tr = f.right - p - 24f * s - 14f * s;
-        label.setTextSize(16f * s);
+        label.setTextSize(16f * s * PLAYER_DETAIL_SCALE);
         layer.title = fit(item.title, label, tr - tx);
-        body.setTextSize(16f * s);
+        body.setTextSize(16f * s * PLAYER_DETAIL_SCALE);
         layer.subtitle = fit(item.subtitle, body, tr - tx);
         float cy = f.top + p + 52f * s + 24f * s + 42f * s;
         float cx = f.centerX();

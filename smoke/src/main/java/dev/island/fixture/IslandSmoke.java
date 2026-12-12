@@ -103,7 +103,7 @@ public final class IslandSmoke extends Instrumentation {
                     : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
             await("the restored ringer mode to reach the island", () -> island(restored) != null);
             result.putString("stream", "\nPASS · timer controls, message swipe and tap, and ringer changes."
-                    + (virtualSensors ? " Virtual mic and camera passed. Media, pinning, replies, journey updates, accessibility action and sleep/wake passed." : "") + "\n");
+                    + (virtualSensors ? " Virtual mic and camera passed. Media, alert interruption, replies, journey updates, accessibility action and sleep/wake passed." : "") + "\n");
             code = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL · " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -196,27 +196,20 @@ public final class IslandSmoke extends Instrumentation {
             }
             screen.recycle();
             if (bottom < 0) throw new AssertionError("Expanded panel unavailable");
-            // The expanded controls retain full size on a Pixel 5 even with a shorter pill.
+            // The visual icons shrink slightly. The controls still use their original hit areas.
             float scale = dp;
-            int panelBottom = bottom - Math.round(54 * scale);
-            int buttons = panelBottom - Math.round(30 * scale);
+            int buttons = bottom - Math.round(30 * scale);
             shell("input tap " + (center - Math.round(88 * scale)) + " " + buttons);
             SystemClock.sleep(350);
             if (island("Test song, expanded") == null) throw new AssertionError("Disabled previous closed the panel");
             shell("input tap " + center + " " + buttons);
             await("the pause callback", paused::get);
-            shell("input tap " + center + " " + (panelBottom - Math.round(72 * scale)));
+            shell("input tap " + center + " " + (bottom - Math.round(72 * scale)));
             await("seek to the middle", () -> Math.abs(seek.get() - 90000) < 6000);
-            shell("input tap " + center + " " + (bottom - Math.round(32 * scale)));
-            await("Pin to collapse the player", () -> island("Test song, expanded") == null);
-            TimerActivity.message(getContext(), "Beside pinned song", false);
-            await("a message beside pinned music", () -> island("Test song. Also Island test") != null);
+            TimerActivity.message(getContext(), "Player interruption", false);
+            await("the incoming card above music", () -> island("Player interruption") != null);
             TimerActivity.clearMessage(getContext());
-            await("the message to clear", () -> island("Also Island test") == null);
-            shell("input swipe " + x + " " + y + " " + x + " " + y + " 650");
-            await("Unpin control", () -> island("Unpin available") != null);
-            extra("Unpin");
-            await("Unpin to collapse", () -> island("Test song, expanded") == null);
+            await("the expanded player to return", () -> island("Test song, expanded") != null);
         } finally {
             session.release();
         }

@@ -55,7 +55,7 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell wm dismiss-keyguard
 adb shell svc power stayon true
-adb install Island-Astra-6.4.0.apk
+adb install Island-Astra-6.4.1.apk
 fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
 # Android 14 exercises the full onboarding flow. Other images run the same signed APK
