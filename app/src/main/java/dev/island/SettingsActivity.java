@@ -137,19 +137,24 @@ public final class SettingsActivity extends Activity {
         preview = action("", this::togglePreview);
         card.addView(preview);
         IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
-        widthSlider("Idle pill", widths.idle);
-        widthSlider("Music and video", widths.music);
-        widthSlider("Expanded player", widths.player);
+        widthSlider(card, "Idle pill", widths.idle);
+        widthSlider(card, "Music and video", widths.music);
+        widthSlider(card, "Expanded player", widths.player);
         slider("Player content size", IslandConfig.PLAYER_SIZE, -1, 1, 0, true);
         note("50% is Auto. Slide left for a shorter player with smaller artwork, text and controls. Width stays the same.");
         divider();
-        widthSlider("Calls and activities", widths.compact);
-        widthSlider("Charging and headphones", widths.banner);
-        widthSlider("Expanded cards", widths.expanded);
+        LinearLayout manualCards = column();
+        Switch custom = toggle("Custom card sizes", IslandConfig.CUSTOM_CARDS, false, manualCards);
+        note("Leave off for classic notification and activity sizes. Turn on to use your saved widths, height and corners. Music keeps its own sizes.");
+        card.addView(manualCards);
+        widthSlider(manualCards, "Messages, calls and activities", widths.compact);
+        widthSlider(manualCards, "Charging and headphones", widths.banner);
+        widthSlider(manualCards, "Expanded cards", widths.expanded);
+        resetShape.add(() -> custom.setChecked(false));
         card.addView(action("Reset all widths", () -> resetGeometry(true)));
 
         section("Size and position");
-        note("50% uses the automatic fit. Lower values move the Island left or up. Higher values move it right or down.");
+        note("50% is Auto. Position applies everywhere. Height and corners only change notification and activity cards when Custom card sizes is on.");
         slider("Height", "shape_h", -8, 14, 0, true);
         slider("Left / right", "shape_x", -48, 48, 0, true);
         slider("Up / down", "shape_y", -16, 32, 0, true);
@@ -229,6 +234,10 @@ public final class SettingsActivity extends Activity {
     }
 
     private Switch toggle(String title, String key, boolean def) {
+        return toggle(title, key, def, null);
+    }
+
+    private Switch toggle(String title, String key, boolean def, View details) {
         Switch v = new Switch(this);
         v.setText(title);
         v.setTextColor(WHITE);
@@ -236,7 +245,12 @@ public final class SettingsActivity extends Activity {
         v.setTextSize(16);
         v.setMinHeight(dp(52));
         v.setChecked(prefs.getBoolean(key, def));
-        v.setOnCheckedChangeListener((button, on) -> prefs.edit().putBoolean(key, on).apply());
+        if (details != null) details.setVisibility(v.isChecked() ? View.VISIBLE : View.GONE);
+        v.setOnCheckedChangeListener((button, on) -> {
+            if (details != null) details.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (on == def && IslandConfig.CUSTOM_CARDS.equals(key)) prefs.edit().remove(key).apply();
+            else prefs.edit().putBoolean(key, on).apply();
+        });
         card.addView(v);
         return v;
     }
@@ -253,7 +267,7 @@ public final class SettingsActivity extends Activity {
         if (!widthsOnly) for (Runnable reset : resetShape) reset.run();
     }
 
-    private void widthSlider(String name, IslandWidths.Range range) {
+    private void widthSlider(LinearLayout group, String name, IslandWidths.Range range) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(text(name, 16, WHITE, false), new LinearLayout.LayoutParams(0, -2, 1));
@@ -262,7 +276,7 @@ public final class SettingsActivity extends Activity {
         value.setTextSize(14);
         value.setPadding(dp(8), 0, 0, 0);
         row.addView(value, new LinearLayout.LayoutParams(-2, -2));
-        card.addView(row);
+        group.addView(row);
         SeekBar seek = new SeekBar(this);
         seek.setContentDescription(name + " width");
         seek.setMax(100);
@@ -297,7 +311,7 @@ public final class SettingsActivity extends Activity {
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
         });
-        card.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
+        group.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
     }
 
     private void slider(String name, String key, int min, int max, int def, boolean shape) {

@@ -267,9 +267,6 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         measure();
         if (!portrait && composer != null) composer.close();
-        if (metrics != null) {
-            canvas.setMetrics(metrics);
-        }
         update();
     }
 
@@ -334,7 +331,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         mode = next;
         String extra = next == IslandView.EXPANDED && canReply(primary) ? "Reply" : null;
-        canvas.setFooter(extra, this::startReply);
+        canvas.setReply(extra, this::startReply);
         touch.describe(primary, secondary, next, dot, extra);
 
         if (next == IslandView.HIDDEN && (!present || !canvasAttached)) {
@@ -535,10 +532,21 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         Rect hole = IslandConfig.cameraCutout(context);
         hasCutout = hole != null;
 
+        IslandWidths widths = IslandConfig.widths(context, hole);
+        metrics = measureLayout(screenWidth, status, hole, widths, false);
+        // Saved manual widths are retained for opt-in use. Keep music and idle settings independent.
+        IslandView.Metrics cards = preferences.getBoolean(IslandConfig.CUSTOM_CARDS, false)
+                ? metrics : measureLayout(screenWidth, status, hole, widths, true);
+        canvas.setMetrics(metrics, cards);
+    }
+
+    private IslandView.Metrics measureLayout(int screenWidth, int status, Rect hole,
+                                            IslandWidths widths, boolean classic) {
         IslandFit fit = new IslandFit((float) Math.floor(screenWidth / density), status / density,
                 hole == null ? 0 : hole.width() / density, hole == null ? 0 : hole.top / density,
                 hole == null ? 0 : hole.height() / density,
-                IslandConfig.offset(preferences, "shape_h", -8, 14), IslandConfig.offset(preferences, "shape_y", -16, 32));
+                classic ? 0 : IslandConfig.offset(preferences, "shape_h", -8, 14),
+                IslandConfig.offset(preferences, "shape_y", -16, 32));
         if (fit.below) hole = null;
         float h = fit.height * density;
         float top = fit.top * density;
@@ -558,23 +566,19 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.h = h;
         next.cutoutLeft = hole == null ? 0f : hole.left;
         next.cutoutRight = hole == null ? 0f : hole.right;
-        IslandWidths widths = IslandConfig.widths(context, hole);
         next.idleW = density * IslandConfig.width(preferences, widths.idle);
         next.musicW = density * IslandConfig.width(preferences, widths.music);
-        next.compactW = density * IslandConfig.width(preferences, widths.compact);
-        next.wideW = density * IslandConfig.width(preferences, widths.banner);
+        next.compactW = density * (classic ? widths.compact.auto : IslandConfig.width(preferences, widths.compact));
+        next.wideW = density * (classic ? widths.banner.auto : IslandConfig.width(preferences, widths.banner));
         next.playerW = density * IslandConfig.width(preferences, widths.player);
         next.player = new PlayerLayout(screenWidth / density, s, next.playerW,
                 hole == null ? 0f : hole.bottom + 4f * density - top,
                 IslandConfig.offset(preferences, IslandConfig.PLAYER_SIZE, -1, 1));
-        next.expandedW = density * IslandConfig.width(preferences, widths.expanded);
-        next.expandedRadius = Math.max(16f * density, 44f * s + IslandConfig.offset(preferences, "shape_r", -18, 12) * density);
+        next.expandedW = density * (classic ? widths.expanded.auto : IslandConfig.width(preferences, widths.expanded));
+        float radiusChange = classic ? 0f : IslandConfig.offset(preferences, "shape_r", -18, 12);
+        next.expandedRadius = Math.max(16f * density, 44f * s + radiusChange * density);
         next.gap = 7f * s;
-        boolean first = metrics == null;
-        metrics = next;
-        if (first) {
-            canvas.setMetrics(metrics);
-        }
+        return next;
     }
 
     // ---------------------------------------------------------------- gestures

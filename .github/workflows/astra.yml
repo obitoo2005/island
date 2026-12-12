@@ -1,4 +1,4 @@
-name: Islet APK
+name: Andronymic APK
 
 on:
   push:
@@ -35,13 +35,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Islet-Lint
+          name: Andronymic-Lint
           path: app/build/reports/lint-results-*
           if-no-files-found: error
           retention-days: 14
   android:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apk]') || contains(github.event.head_commit.message, '[device-test]')
-    name: Build and verify Islet 6.5.0
+    name: Build and verify Andronymic 6.5.1
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -64,28 +64,28 @@ jobs:
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Islet-6.5.0.apk
-          "$tools/apksigner" verify --verbose Islet-6.5.0.apk
-          "$tools/aapt" dump badging Islet-6.5.0.apk > badging.txt
-          grep "^package: name='dev.island.astra'.*versionName='6.5.0'" badging.txt
+          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Andronymic-6.5.1.apk
+          "$tools/apksigner" verify --verbose Andronymic-6.5.1.apk
+          "$tools/aapt" dump badging Andronymic-6.5.1.apk > badging.txt
+          grep "^package: name='dev.island.astra'.*versionName='6.5.1'" badging.txt
           if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO)' badging.txt; then
-            echo 'Unexpected sensor permission in Islet'
+            echo 'Unexpected sensor permission in Andronymic'
             exit 1
           fi
-          sha256sum Islet-6.5.0.apk > SHA256SUMS
+          sha256sum Andronymic-6.5.1.apk > SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Islet-6.5.0
+          name: Andronymic-6.5.1
           if-no-files-found: error
           path: |
-            Islet-6.5.0.apk
+            Andronymic-6.5.1.apk
             SHA256SUMS
       - name: Save emulator fixture
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]')
         uses: actions/upload-artifact@v4
         with:
-          name: Islet-test-fixture
+          name: Andronymic-test-fixture
           path: smoke/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 1
@@ -110,10 +110,10 @@ jobs:
           java-version: '21'
       - uses: actions/download-artifact@v4
         with:
-          name: Islet-6.5.0
+          name: Andronymic-6.5.1
       - uses: actions/download-artifact@v4
         with:
-          name: Islet-test-fixture
+          name: Andronymic-test-fixture
           path: smoke/build/outputs/apk/debug
       - name: Verify the published APK and exercise it
         env:
@@ -125,6 +125,6 @@ jobs:
         if: always() && hashFiles('previews/*.png') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: Islet-API-${{ matrix.api }}
+          name: Andronymic-API-${{ matrix.api }}
           path: previews/
           retention-days: 7

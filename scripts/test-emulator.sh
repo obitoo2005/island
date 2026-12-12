@@ -28,16 +28,16 @@ for variant in "${variants[@]}"; do
   done
 done
 test -n "$image"
-echo no | avdmanager create avd -n islet_check -k "$image" -d pixel_5 --force -p "$ANDROID_AVD_HOME/islet_check.avd"
-if [[ ! -f "$ANDROID_AVD_HOME/islet_check.ini" ]]; then
-  test -s "$ANDROID_AVD_HOME/islet_check.avd/config.ini"
-  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$ANDROID_AVD_HOME/islet_check.avd" "$api" >"$ANDROID_AVD_HOME/islet_check.ini"
+echo no | avdmanager create avd -n andronymic_check -k "$image" -d pixel_5 --force -p "$ANDROID_AVD_HOME/andronymic_check.avd"
+if [[ ! -f "$ANDROID_AVD_HOME/andronymic_check.ini" ]]; then
+  test -s "$ANDROID_AVD_HOME/andronymic_check.avd/config.ini"
+  printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-%s\n' "$ANDROID_AVD_HOME/andronymic_check.avd" "$api" >"$ANDROID_AVD_HOME/andronymic_check.ini"
 fi
 emulator -list-avds
 sudo chgrp "$(id -gn)" /dev/kvm
 sudo chmod g+rw /dev/kvm
 export ANDROID_SERIAL=emulator-5554
-emulator -avd islet_check -port 5554 -no-snapshot -no-window -no-audio -camera-back emulated -no-boot-anim -gpu swiftshader -wipe-data -accel on > avd.log 2>&1 &
+emulator -avd andronymic_check -port 5554 -no-snapshot -no-window -no-audio -camera-back emulated -no-boot-anim -gpu swiftshader -wipe-data -accel on > avd.log 2>&1 &
 pid=$!
 trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
 for pass in {1..120}; do
@@ -55,7 +55,7 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell wm dismiss-keyguard
 adb shell svc power stayon true
-adb install Islet-6.5.0.apk
+adb install Andronymic-6.5.1.apk
 fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
 # Android 14 exercises the full onboarding flow. Other images run the same signed APK
@@ -105,14 +105,14 @@ PY
 )
   adb shell input tap "$x" "$y"
 }
-wait_for_screen "Customize Islet" setup
-if grep -Fq 'text="6.5.0"' view.xml; then echo "Unexpected version on home screen"; exit 1; fi
+wait_for_screen "Customize Andronymic" setup
+if grep -Fq 'text="6.5.1"' view.xml; then echo "Unexpected version on home screen"; exit 1; fi
 tap about
-wait_for_screen "About Islet" about
-grep -Fq 'text="6.5.0"' view.xml
-grep -Fq 'text="60500"' view.xml
+wait_for_screen "About Andronymic" about
+grep -Fq 'text="6.5.1"' view.xml
+grep -Fq 'text="60501"' view.xml
 tap about_back
-wait_for_screen "Customize Islet"
+wait_for_screen "Customize Andronymic"
 tap customize
 wait_for_screen "Regular alerts stay compact" customize
 tap All
@@ -120,14 +120,14 @@ wait_for_screen "Show a card for every eligible alert"
 tap Smart
 wait_for_screen "Regular alerts stay compact"
 adb shell input keyevent KEYCODE_BACK
-wait_for_screen "Customize Islet"
+wait_for_screen "Customize Andronymic"
 tap customize
 wait_for_screen "Regular alerts stay compact" smart
 tap All
 wait_for_screen "Show a card for every eligible alert"
 adb shell input keyevent KEYCODE_BACK
-wait_for_screen "Customize Islet"
-return_to_islet() {
+wait_for_screen "Customize Andronymic"
+return_to_andronymic() {
   adb shell input keyevent KEYCODE_BACK
   sleep 1
   if ! adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep -q dev.island.astra; then
@@ -144,14 +144,14 @@ if [[ "$api" == 34 ]]; then
   adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep 'com.android.settings'
   adb shell settings put secure enabled_accessibility_services dev.island.astra/dev.island.IslandService
   adb shell settings put secure accessibility_enabled 1
-  return_to_islet
+  return_to_andronymic
   wait_for_screen "Allow notification access" notifications
   grep -Fq "STEP 3 OF 3" view.xml
   tap next_access
   sleep 2
   adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' | grep 'com.android.settings'
   adb shell cmd notification allow_listener dev.island.astra/dev.island.events.IslandListener
-  return_to_islet
+  return_to_andronymic
 fi
 wait_for_screen "Try sample activities" ready
 if grep -Fq "STEP " view.xml; then echo "Setup guide failed to collapse"; exit 1; fi
@@ -169,7 +169,7 @@ grep -q 'PASS.*Virtual mic and camera passed' smoke.txt || {
 
 # Exercise the real width controls on a synthetic song. The emulator contains no user content.
 adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
-wait_for_screen "Customize Islet"
+wait_for_screen "Customize Andronymic"
 tap customize
 wait_for_screen "Adjust Island widths"
 tap "Adjust Island widths  ↓"

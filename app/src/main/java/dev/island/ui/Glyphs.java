@@ -22,6 +22,7 @@ final class Glyphs {
     static final int NOTE = 12;
     static final int ARROW = 13;
     static final int DOT = 14;
+    static final int REPLY = 15;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint solid = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -56,6 +57,17 @@ final class Glyphs {
         float scale = size / 24f;
         canvas.scale(scale, scale);
         switch (glyph) {
+            case REPLY:
+                path.rewind();
+                path.moveTo(10f, 4f);
+                path.lineTo(2.5f, 11f);
+                path.lineTo(10f, 18f);
+                path.lineTo(10f, 13.5f);
+                path.cubicTo(16f, 13.5f, 19f, 15f, 22f, 20f);
+                path.cubicTo(21.5f, 12f, 18f, 8.5f, 10f, 8.5f);
+                path.close();
+                canvas.drawPath(path, fill);
+                break;
             case TIMER:
                 stroke.setStrokeWidth(2.1f);
                 canvas.drawCircle(12f, 13.4f, 7.4f, stroke);

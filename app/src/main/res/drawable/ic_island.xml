@@ -1,6 +1,11 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#191C1D" android:pathData="M11,0h26a11,11 0,0 1,11 11v26a11,11 0,0 1,-11 11h-26a11,11 0,0 1,-11 -11v-26a11,11 0,0 1,11 -11z"/>
-    <path android:fillColor="#C1ED9D" android:pathData="M12.5,18h15a6,6 0,0 1,0 12h-15a6,6 0,0 1,0 -12zM38.5,20a4,4 0,1 1,0 8a4,4 0,0 1,0 -8z"/>
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="1536" android:viewportHeight="1536">
+    <!-- Preserve a visible gap between the droplets under single-color system tints. -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="
+        M355,737 C249,778 209,866 241,963 C279,1075 381,1095 483,1059
+        L893,912 C1006,871 1057,803 1057,720 Q1057,663 1046,630
+        C998,616 981,512 815,566 Z
+        M1101,599 C1110,577 1071,511 1112,468 C1155,421 1222,426 1266,466
+        C1310,507 1312,584 1265,625 C1225,661 1178,656 1140,632 Q1114,612 1101,599 Z"/>
 </vector>

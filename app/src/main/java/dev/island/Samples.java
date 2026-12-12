@@ -21,9 +21,9 @@ import dev.island.ui.IslandItem;
 /** Sample music and timer activities, so the island can be tried without a real one. */
 final class Samples {
     private static final String[][] TRACKS = {
-            {"Evening Walk", "Islet Sample"},
-            {"Golden Hour", "Islet Sample"},
-            {"Night Drive", "Islet Sample"},
+            {"Evening Walk", "Andronymic Sample"},
+            {"Golden Hour", "Andronymic Sample"},
+            {"Night Drive", "Andronymic Sample"},
     };
     private static final int[][] COLORS = {
             {0xffff7a59, 0xff7b2ff7, 0xffffb38a},

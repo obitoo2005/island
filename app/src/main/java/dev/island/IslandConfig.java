@@ -16,6 +16,7 @@ import java.util.Collections;
 
 /** Shared preferences and display gates used by both services. */
 public final class IslandConfig {
+    public static final String CUSTOM_CARDS = "shape_custom_cards";
     public static final String PLAYER_SIZE = "shape_player_size";
     public static final String PRIVACY = "privacy_mode";
     private IslandConfig() {}

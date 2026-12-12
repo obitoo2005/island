@@ -44,6 +44,7 @@ public final class LayoutTest {
         }
         checkAutoFit();
         checkPlayer();
+        checkMessageCards();
         checkAlerts();
         checkMusicLayout(false);
         checkMusicLayout(true);
@@ -167,6 +168,33 @@ public final class LayoutTest {
             lastScale = p.scale;
             lastHeight = p.height + p.headerInset;
         }
+    }
+
+    private static void checkMessageCards() {
+        int checks = 0;
+        for (int screen : new int[]{280, 320, 360, 393, 432, 600, 800}) {
+            IslandWidths.Range widths = new IslandWidths(screen, 0).expanded;
+            assert widths.auto == Math.min(382, Math.round(screen * .91f));
+            for (float density : new float[]{1, 1.5f, 2, 2.75f, 3.5f, 4}) {
+                float s = Math.min(density, screen * density / 320f);
+                for (int pct = 0; pct <= 100; pct++) {
+                    float width = (pct == 0 ? widths.auto : widths.widthAt(pct)) * density;
+                    float text = PillBounds.messageWidth(width, s, true);
+                    float left = width - (PillBounds.REPLY_INSET + PillBounds.REPLY_HALF) * s;
+                    assert text >= 96 * s && 72 * s + text < left;
+                    assert left + 2 * PillBounds.REPLY_HALF * s <= width;
+                    assert PillBounds.messageWidth(width, s, false) == width - 90 * s;
+                    for (int body : new int[]{0, 17, 19, 24, 35, 42, 50}) {
+                        float height = PillBounds.messageHeight(s, body * s);
+                        // Original 6.3.4 height with or without an inline reply action.
+                        assert Math.abs(height - (34 + Math.max(42, 23 + body)) * s) < .001f;
+                        assert height > 2 * PillBounds.REPLY_HALF * s;
+                        checks++;
+                    }
+                }
+            }
+        }
+        System.out.println(checks + " classic card heights and inline reply bounds passed");
     }
 
     private static void checkAlerts() {

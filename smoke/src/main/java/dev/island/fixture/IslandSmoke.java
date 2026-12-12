@@ -148,7 +148,7 @@ public final class IslandSmoke extends Instrumentation {
 
     /** A foreground test session supplies a controllable timeline without playing any audio. */
     private void verifyPlayer() throws Exception {
-        MediaSession session = new MediaSession(getContext(), "Islet check");
+        MediaSession session = new MediaSession(getContext(), "Andronymic check");
         AtomicBoolean paused = new AtomicBoolean();
         AtomicLong seek = new AtomicLong(-1);
         try {

@@ -56,6 +56,18 @@ final class PillBounds {
         return Math.min(24f * density, Math.max(9f * density, downY * .55f));
     }
 
+    // Expanded messages keep the original avatar and type sizes, with an optional inline reply.
+    static final float REPLY_INSET = 36f, REPLY_HALF = 24f;
+
+    static float messageWidth(float width, float s, boolean canReply) {
+        float trailing = canReply ? REPLY_INSET + REPLY_HALF + 4f : 18f;
+        return Math.max(1f, width - (72f + trailing) * s);
+    }
+
+    static float messageHeight(float s, float bodyHeight) {
+        return 34f * s + Math.max(42f * s, 23f * s + bodyHeight);
+    }
+
     /** Reserve space between the avatar and title for the optional privacy indicator. */
     static final class Alert {
         final float iconX, titleLeft, titleRight, dotX;
