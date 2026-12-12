@@ -8,17 +8,16 @@
         android:paddingTop="24dp" android:paddingBottom="36dp">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp"
+            <ImageView android:layout_width="44dp" android:layout_height="44dp"
                 android:src="@drawable/ic_island" android:importantForAccessibility="no"/>
-            <TextView android:layout_width="0dp" android:layout_weight="1" android:gravity="end"
-                android:layout_height="wrap_content" android:text="@string/edition"
-                android:textSize="12sp" android:letterSpacing="0.12" android:fontFamily="sans-serif-medium"
-                android:textColor="#C1ED9D"/>
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:layout_marginStart="12dp" android:text="@string/app_name" android:textColor="#F8F8F5"
+                android:textSize="34sp" android:fontFamily="sans-serif-medium" android:letterSpacing="-0.04"
+                android:accessibilityHeading="true"/>
+            <Button android:id="@+id/about" style="@style/AccessButton" android:text="@string/about"
+                android:layout_width="wrap_content" android:gravity="end|center_vertical"/>
         </LinearLayout>
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="12dp" android:text="@string/app_name" android:textColor="#F8F8F5"
-            android:textSize="36sp" android:fontFamily="sans-serif-medium" android:letterSpacing="-0.04"/>
-        <TextView style="@style/Body" android:text="@string/intro" android:layout_marginTop="4dp"/>
+        <TextView style="@style/Body" android:text="@string/intro" android:layout_marginTop="12dp"/>
         <LinearLayout style="@style/Card" android:layout_marginTop="20dp">
             <Switch android:id="@+id/enabled" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:minHeight="48dp"

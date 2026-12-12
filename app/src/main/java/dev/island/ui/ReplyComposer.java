@@ -18,7 +18,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import dev.island.Astra;
+import dev.island.IslandConfig;
 import dev.island.R;
 
 /** Exists only after a person taps Reply. The editor owns no persistent draft or send queue. */
@@ -83,7 +83,7 @@ final class ReplyComposer extends LinearLayout {
             String text = input.getText().toString().trim();
             if (!open || text.isEmpty()) return;
             send.setEnabled(false);
-            boolean handedOff = Astra.unlocked(context) && !Astra.privateSharing(context) && target.send(text);
+            boolean handedOff = IslandConfig.unlocked(context) && !IslandConfig.privateSharing(context) && target.send(text);
             close();
             Toast.makeText(context, handedOff ? "Reply passed to app" : "Couldn’t reply. Open the latest message.",
                     Toast.LENGTH_SHORT).show();
@@ -106,7 +106,7 @@ final class ReplyComposer extends LinearLayout {
         params.y = dp(12);
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
                 | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
-        params.setTitle("Astra reply");
+        params.setTitle(getContext().getString(R.string.reply_window));
         try {
             windows.addView(this, params);
         } catch (RuntimeException unavailable) {

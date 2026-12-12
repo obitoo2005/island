@@ -32,7 +32,7 @@ import java.util.List;
 import dev.island.IslandHub;
 import dev.island.IslandFit;
 import dev.island.IslandWidths;
-import dev.island.Astra;
+import dev.island.IslandConfig;
 import dev.island.AlertStyle;
 import dev.island.R;
 
@@ -94,13 +94,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private boolean tracking;
     private IslandItem downItem;
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> {
-        if (Astra.PRIVACY.equals(key)) {
-            if (prefs.getBoolean(Astra.PRIVACY, false)) IslandHub.stopPreview();
+        if (IslandConfig.PRIVACY.equals(key)) {
+            if (prefs.getBoolean(IslandConfig.PRIVACY, false)) IslandHub.stopPreview();
             IslandHub.refresh();
         } else if ("quick_replies".equals(key) || "excluded".equals(key) || "mode".equals(key)
                 || "previews".equals(key) || key != null && key.startsWith(AlertStyle.PREFIX)) {
             if (composer != null) composer.close();
-        } else if (Astra.geometry(key)) refreshConfiguration();
+        } else if (IslandConfig.geometry(key)) refreshConfiguration();
         else if ("auto_close".equals(key)) scheduleClose();
         else if ("privacy_dots".equals(key) || "mic_square".equals(key)
                 || "lockscreen".equals(key) || "enabled".equals(key) || "idle".equals(key)) IslandHub.refresh();
@@ -135,7 +135,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 PixelFormat.TRANSLUCENT);
         // The canvas spans the screen. Protecting this entire translucent surface
         // would black out the underlying app in screenshots and screen recordings.
-        configure(canvasParams, "Island Astra");
+        configure(canvasParams, context.getString(R.string.app_name));
 
         touchParams = new WindowManager.LayoutParams(1, 1, WINDOW_TYPE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -143,7 +143,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT);
-        configure(touchParams, "Island touch");
+        configure(touchParams, context.getString(R.string.touch_window));
 
         measure();
         preferences.registerOnSharedPreferenceChangeListener(changes);
@@ -167,10 +167,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         boolean enabled = preferences.getBoolean("enabled", false);
         boolean awake = context.getSystemService(android.os.PowerManager.class).isInteractive();
-        boolean locked = !Astra.unlocked(context);
+        boolean locked = !IslandConfig.unlocked(context);
         boolean anonymous = enabled && awake && locked && preferences.getBoolean("lockscreen", false);
         // Accessibility alone can show the idle pill and sensor status.
-        present = enabled && awake && (anonymous || !locked) && !Astra.privateSharing(context);
+        present = enabled && awake && (anonymous || !locked) && !IslandConfig.privateSharing(context);
         if (!present || anonymous != privateMode || (!isPresent && !items.isEmpty())) {
             cancelGesture();
             main.removeCallbacks(closePanel);
@@ -287,7 +287,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     // ---------------------------------------------------------------- scene
 
     @Override public void welcome() {
-        if (closed || welcome != null || !items.isEmpty() || !portrait || !Astra.unlocked(context)
+        if (closed || welcome != null || !items.isEmpty() || !portrait || !IslandConfig.unlocked(context)
                 || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
         welcome = android.animation.ValueAnimator.ofFloat(0f, 1f, 0f);
         welcome.setDuration(1500);
@@ -532,18 +532,18 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             status = Math.round(24f * density);
         }
 
-        Rect hole = Astra.cameraCutout(context);
+        Rect hole = IslandConfig.cameraCutout(context);
         hasCutout = hole != null;
 
         IslandFit fit = new IslandFit((float) Math.floor(screenWidth / density), status / density,
                 hole == null ? 0 : hole.width() / density, hole == null ? 0 : hole.top / density,
                 hole == null ? 0 : hole.height() / density,
-                Astra.offset(preferences, "shape_h", -8, 14), Astra.offset(preferences, "shape_y", -16, 32));
+                IslandConfig.offset(preferences, "shape_h", -8, 14), IslandConfig.offset(preferences, "shape_y", -16, 32));
         if (fit.below) hole = null;
         float h = fit.height * density;
         float top = fit.top * density;
         float cx = (hole == null ? screenWidth / 2f : hole.exactCenterX())
-                + Astra.offset(preferences, "shape_x", -48, 48) * density;
+                + IslandConfig.offset(preferences, "shape_x", -48, 48) * density;
         // A smaller idle pill must not shrink text and touch targets in the expanded player.
         float s = Math.min(density, screenWidth / 320f);
         IslandView.Metrics next = new IslandView.Metrics();
@@ -558,17 +558,17 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.h = h;
         next.cutoutLeft = hole == null ? 0f : hole.left;
         next.cutoutRight = hole == null ? 0f : hole.right;
-        IslandWidths widths = Astra.widths(context, hole);
-        next.idleW = density * Astra.width(preferences, widths.idle);
-        next.musicW = density * Astra.width(preferences, widths.music);
-        next.compactW = density * Astra.width(preferences, widths.compact);
-        next.wideW = density * Astra.width(preferences, widths.banner);
-        next.playerW = density * Astra.width(preferences, widths.player);
+        IslandWidths widths = IslandConfig.widths(context, hole);
+        next.idleW = density * IslandConfig.width(preferences, widths.idle);
+        next.musicW = density * IslandConfig.width(preferences, widths.music);
+        next.compactW = density * IslandConfig.width(preferences, widths.compact);
+        next.wideW = density * IslandConfig.width(preferences, widths.banner);
+        next.playerW = density * IslandConfig.width(preferences, widths.player);
         next.player = new PlayerLayout(screenWidth / density, s, next.playerW,
                 hole == null ? 0f : hole.bottom + 4f * density - top,
-                Astra.offset(preferences, Astra.PLAYER_SIZE, -1, 1));
-        next.expandedW = density * Astra.width(preferences, widths.expanded);
-        next.expandedRadius = Math.max(16f * density, 44f * s + Astra.offset(preferences, "shape_r", -18, 12) * density);
+                IslandConfig.offset(preferences, IslandConfig.PLAYER_SIZE, -1, 1));
+        next.expandedW = density * IslandConfig.width(preferences, widths.expanded);
+        next.expandedRadius = Math.max(16f * density, 44f * s + IslandConfig.offset(preferences, "shape_r", -18, 12) * density);
         next.gap = 7f * s;
         boolean first = metrics == null;
         metrics = next;
@@ -581,7 +581,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private boolean onTouch(MotionEvent event) {
         if (privateMode || composer != null || !present || mode == IslandView.HIDDEN) return false;
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && !Astra.unlocked(context)) return false;
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN && !IslandConfig.unlocked(context)) return false;
         float x = event.getRawX();
         float y = event.getRawY();
         switch (event.getActionMasked()) {
@@ -645,7 +645,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 if (!tracking) {
                     return true;
                 }
-                if (!sameTouchTarget() || !Astra.unlocked(context)) {
+                if (!sameTouchTarget() || !IslandConfig.unlocked(context)) {
                     cancelGesture();
                     return true;
                 }
@@ -686,7 +686,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void onLongPress() {
-        if (!tracking || swiping || closed || !sameTouchTarget() || !Astra.unlocked(context)) {
+        if (!tracking || swiping || closed || !sameTouchTarget() || !IslandConfig.unlocked(context)) {
             return;
         }
         longFired = true;
@@ -732,7 +732,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void togglePrimary() {
-        if (closed || !present || privateMode || mode == IslandView.HIDDEN || !Astra.unlocked(context)) return;
+        if (closed || !present || privateMode || mode == IslandView.HIDDEN || !IslandConfig.unlocked(context)) return;
         IslandItem item = primary();
         if (mode == IslandView.EXPANDED) {
             collapse();
@@ -774,7 +774,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void expand(IslandItem item) {
-        if (privateMode || !Astra.unlocked(context)) return;
+        if (privateMode || !IslandConfig.unlocked(context)) return;
         if (!temporary(item)) focus.clear();
         selectedId = item.id;
         expanded = true;
@@ -806,9 +806,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private void startReply() {
         IslandItem item = primary();
         if (closed || !present || privateMode || mode != IslandView.EXPANDED || composer != null
-                || !Astra.unlocked(context) || Astra.privateSharing(context) || !canReply(item)) return;
-        if (Astra.blocked(preferences, item.packageName)
-                || !Astra.style(preferences, item.packageName).previews(preferences.getBoolean("previews", true))) return;
+                || !IslandConfig.unlocked(context) || IslandConfig.privateSharing(context) || !canReply(item)) return;
+        if (IslandConfig.blocked(preferences, item.packageName)
+                || !IslandConfig.style(preferences, item.packageName).previews(preferences.getBoolean("previews", true))) return;
         ReplyComposer editor;
         try {
             editor = new ReplyComposer(context, item, () -> {
@@ -832,7 +832,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void open(IslandItem item) {
-        if (privateMode || !present || !Astra.unlocked(context)) return;
+        if (privateMode || !present || !IslandConfig.unlocked(context)) return;
         RectF from = new RectF(canvas.targetIsland());
         if (expanded) {
             expanded = false;
@@ -847,7 +847,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void run(IslandItem.Action action) {
-        if (action == null || privateMode || !Astra.unlocked(context)) {
+        if (action == null || privateMode || !IslandConfig.unlocked(context)) {
             return;
         }
         if (action.intent != null) {
@@ -915,7 +915,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             extraName = extra;
             String text;
             if (primary == null) {
-                text = "Island";
+                text = getContext().getString(R.string.app_name);
             } else {
                 StringBuilder builder = new StringBuilder(primary.title);
                 if (!primary.subtitle.isEmpty()) {

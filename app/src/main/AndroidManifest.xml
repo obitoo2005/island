@@ -19,6 +19,7 @@
             </intent-filter>
         </activity>
         <activity android:name="dev.island.SettingsActivity" android:exported="false" />
+        <activity android:name="dev.island.AboutActivity" android:exported="false" android:label="@string/about_title" />
         <service
             android:name="dev.island.events.IslandListener"
             android:exported="false"

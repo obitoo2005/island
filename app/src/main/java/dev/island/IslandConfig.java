@@ -15,10 +15,10 @@ import android.view.WindowManager;
 import java.util.Collections;
 
 /** Shared preferences and display gates used by both services. */
-public final class Astra {
+public final class IslandConfig {
     public static final String PLAYER_SIZE = "shape_player_size";
     public static final String PRIVACY = "privacy_mode";
-    private Astra() {}
+    private IslandConfig() {}
 
     public static boolean privateSharing(Context context) {
         return prefs(context).getBoolean(PRIVACY, false);

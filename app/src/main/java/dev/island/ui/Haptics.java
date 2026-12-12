@@ -4,7 +4,7 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.media.AudioManager;
 import android.os.SystemClock;
-import dev.island.Astra;
+import dev.island.IslandConfig;
 import android.media.AudioAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -71,7 +71,7 @@ public final class Haptics {
     /** System events that arrive on their own, such as power or the ringer switch. */
     void notice(View view) {
         long now = SystemClock.elapsedRealtime();
-        if (now - lastNotice < 650 || !Astra.prefs(context).getBoolean("event_haptics", true)) return;
+        if (now - lastNotice < 650 || !IslandConfig.prefs(context).getBoolean("event_haptics", true)) return;
         NotificationManager notifications = context.getSystemService(NotificationManager.class);
         AudioManager audio = context.getSystemService(AudioManager.class);
         if (notifications == null || audio == null ||
@@ -91,7 +91,7 @@ public final class Haptics {
     }
 
     private boolean enabled() {
-        return Astra.prefs(context).getBoolean("haptics", true) && Astra.unlocked(context)
+        return IslandConfig.prefs(context).getBoolean("haptics", true) && IslandConfig.unlocked(context)
                 && Settings.System.getInt(context.getContentResolver(),
                         Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0;
     }

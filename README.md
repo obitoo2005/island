@@ -1,37 +1,43 @@
-# Island Astra 6.4.2
+# Islet 6.5.0
 
 An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 `dev.island.astra`, so you can keep the original Island installed. Run one overlay at a time.
 
 ## Install
 
-1. Install **Island-Astra-6.4.2.apk** from the local build below. A test build signed
-   by a different key requires removing the previous Astra first. This clears its settings.
-2. Disable the original Island overlay and turn on **Enable Astra**. Follow the highlighted
-   **Enable Accessibility** button, select **Island Astra** in Android settings and return.
+1. Install **Islet-6.5.0.apk** over the previous local build. The package and signing key
+   stay the same to preserve preferences and permissions. Builds signed with different keys
+   cannot update each other.
+2. Disable the original Island overlay and turn on **Enable Islet**. Follow the highlighted
+   **Enable Accessibility** button, select **Islet** in Android settings and return.
    Repeat for **Allow notification access**. The guide collapses when complete.
-   Astra cannot read window contents. Notification access supplies messages and live activities.
+   Islet cannot read window contents. Notification access supplies messages and live activities.
    Recovery alerts are optional under **Manage permissions**.
 3. Auto-fit uses Android's screen dimensions and camera outline. It falls back to reported bounds
    when no outline is available and moves below broad notches. It needs no camera permission.
-4. Open **Customize Astra → Adjust Island widths**. Each width goes from **1%** (smallest usable)
+4. Open **Customize Islet → Adjust Island widths**. Each width goes from **1%** (smallest usable)
    to **100%** (widest safe setting). Tap a value to restore Auto. **Preview music** starts a
    two-minute demo. Hold the pill for the expanded player. Height, position and corner controls
    use **50%** for the default. **Auto-fit all sizes and positions** clears every adjustment.
 
-## Island controls in 6.4.2
+## Islet 6.5.0
 
-- **Notification styles by app** is in **Customize Astra → Notifications**. Search by app or package,
+Tap **About** on the home screen to see the installed version, build number, Android
+version and a summary of how Islet uses permissions.
+
+## Island controls
+
+- **Notification styles by app** is in **Customize Islet → Notifications**. Search by app or package,
   then choose the global style, compact, expanded, app name only, or mute. Muting a card keeps
   that app's live activities. Excluding the app hides both. Global filters and hidden previews
   take priority over overrides.
 - **Privacy mode** hides the entire Island, dismisses replies and clears queued messages.
-  Add **Astra privacy** from the Android Quick Settings tile editor for one-tap access.
-  Turn it on before sharing your screen and off when finished. It only affects Astra.
+  Add **Islet privacy** from the Android Quick Settings tile editor for one-tap access.
+  Turn it on before sharing your screen and off when finished. It only affects Islet.
   Android's own banners and other apps stay visible.
 - **Quick replies** appear on expanded cards when the originating app supplies a compatible
   free-text reply action. Hold a compact message, tap **Reply**, check the recipient and app,
-  then tap **Send**. The app receives the response through Android RemoteInput. Astra does
+  then tap **Send**. The app receives the response through Android RemoteInput. Islet does
   not store drafts. Cancel, screen lock, privacy mode or a two-minute timeout closes the editor.
   A changed or missing message requires reopening the conversation. Turn off **Quick replies**
   to hide the button.
@@ -48,7 +54,7 @@ An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 
 - Tap a live activity to open it. Hold or pull down to expand. Swipe up to close.
 - Swipe horizontally to switch activities. Drag a supported player's timeline to seek.
-- Swipe up on a message card to dismiss it from Astra only. Tap to open the original notification.
+- Swipe up on a message card to dismiss it from Islet only. Tap to open the original notification.
 - Choose **Off**, **Important**, **Smart** or **All** for message cards. Smart is the fresh-install default. It keeps regular alerts
   compact and expands high-importance alerts. All still filters quiet, suspended, secret and
   DND-suppressed alerts. Android can show its own heads-up banner independently.
@@ -59,17 +65,17 @@ An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
 - The lock-screen option defaults to off. When enabled it draws only an empty pill with no
   touch target. Live content is cleared while locked. Landscape and screen-off remain hidden.
 - Screenshots and screen recordings can include the visible Island. Turn off **Show sender and
-  message** under **Customize Astra** to hide chat text and sender details before sharing.
+  message** under **Customize Islet** to hide chat text and sender details before sharing.
 
 ## Indicators and haptics
 
 - Orange indicates a reported microphone recording or an established, unmuted cellular call.
   A busy built-in camera takes priority in green. A green phone icon represents a call.
-  Choose a square microphone indicator or disable both indicators under **Customize Astra → Privacy**.
-- Astra uses Android audio status and camera availability callbacks while the overlay is enabled,
+  Choose a square microphone indicator or disable both indicators under **Customize Islet → Privacy**.
+- Islet uses Android audio status and camera availability callbacks while the overlay is enabled,
   unlocked and in portrait. It never opens a microphone or camera. Availability can change for
   other reasons and some phones restrict recording status. Rely on Android’s own privacy indicators.
-- Under **Interaction**, test the long-press effect or turn off all Astra feedback. System event
+- Under **Interaction**, test the long-press effect or turn off all Islet feedback. System event
   vibrations have a separate switch and are suppressed in Silent and Do Not Disturb.
   Sensor changes and message arrivals never trigger extra vibration.
 

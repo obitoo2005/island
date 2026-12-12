@@ -19,7 +19,7 @@ public final class IslandService extends AccessibilityService {
     private IslandRenderer renderer;
     private final android.content.BroadcastReceiver screen = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent intent) {
-            if (!Astra.unlocked(c) && IslandHub.previewing()) Samples.stop();
+            if (!IslandConfig.unlocked(c) && IslandHub.previewing()) Samples.stop();
             dev.island.events.IslandListener.refreshIfConnected();
             IslandHub.refresh();
         }

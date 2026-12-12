@@ -54,7 +54,7 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        prefs = Astra.prefs(this);
+        prefs = IslandConfig.prefs(this);
         getWindow().setDecorFitsSystemWindows(false);
         ScrollView scroll = new ScrollView(this);
         scroll.setId(R.id.settings_page);
@@ -69,7 +69,7 @@ public final class SettingsActivity extends Activity {
             return insets;
         });
         setContentView(scroll);
-        Button back = action("‹   Island Astra", this::finish);
+        Button back = action("‹   " + getString(R.string.app_name), this::finish);
         page.addView(back);
         page.addView(text("Customize", 34, WHITE, true));
         page.addView(text("Changes apply as you go.", 15, MUTED, false));
@@ -120,11 +120,11 @@ public final class SettingsActivity extends Activity {
         note("Excluded apps stay out of alerts, media and live activities.");
 
         section("Privacy");
-        privacy = toggle("Privacy mode", Astra.PRIVACY, false);
-        note("Hide all Island content while sharing your screen. Android notifications stay unchanged. Add Astra privacy in Quick Settings for one-tap access.");
+        privacy = toggle("Privacy mode", IslandConfig.PRIVACY, false);
+        note(getString(R.string.privacy_help));
         divider();
         toggle("Microphone and camera indicators", "privacy_dots", true);
-        note("Orange indicates microphone activity or an unmuted phone call. Green takes priority when a camera is busy. Astra never opens either sensor.");
+        note(getString(R.string.indicators_help));
         toggle("Use a square for the microphone", "mic_square", false);
         note("These indicators depend on your phone. Use Android’s own privacy indicators to confirm sensor use.");
         divider();
@@ -136,11 +136,11 @@ public final class SettingsActivity extends Activity {
         card.addView(action("Auto-fit all sizes and positions", () -> resetGeometry(false)));
         preview = action("", this::togglePreview);
         card.addView(preview);
-        IslandWidths widths = Astra.widths(this, Astra.cameraCutout(this));
+        IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
         widthSlider("Idle pill", widths.idle);
         widthSlider("Music and video", widths.music);
         widthSlider("Expanded player", widths.player);
-        slider("Player content size", Astra.PLAYER_SIZE, -1, 1, 0, true);
+        slider("Player content size", IslandConfig.PLAYER_SIZE, -1, 1, 0, true);
         note("50% is Auto. Slide left for a shorter player with smaller artwork, text and controls. Width stays the same.");
         divider();
         widthSlider("Calls and activities", widths.compact);
@@ -199,11 +199,11 @@ public final class SettingsActivity extends Activity {
     }
 
     private final SharedPreferences.OnSharedPreferenceChangeListener privacyChange = (p, key) -> {
-        if (Astra.PRIVACY.equals(key)) syncPrivacy();
+        if (IslandConfig.PRIVACY.equals(key)) syncPrivacy();
     };
 
     private void syncPrivacy() {
-        boolean hidden = Astra.privateSharing(this);
+        boolean hidden = IslandConfig.privateSharing(this);
         privacy.setChecked(hidden);
         preview.setEnabled(!hidden);
     }
@@ -224,7 +224,7 @@ public final class SettingsActivity extends Activity {
         else if (prefs.getBoolean("enabled", false) && IslandHub.connected()) {
             Samples.startMusic(this);
             preview.postDelayed(updatePreview, 120_100);
-        } else Toast.makeText(this, "Enable Astra and its accessibility service first", Toast.LENGTH_SHORT).show();
+        } else Toast.makeText(this, R.string.preview_setup, Toast.LENGTH_SHORT).show();
         updatePreview.run();
     }
 
@@ -244,7 +244,7 @@ public final class SettingsActivity extends Activity {
     private void resetGeometry(boolean widthsOnly) {
         SharedPreferences.Editor editor = prefs.edit();
         for (String key : prefs.getAll().keySet()) {
-            if (Astra.geometry(key) && (!widthsOnly || key.startsWith("shape_width_") || key.equals("shape_w"))) {
+            if (IslandConfig.geometry(key) && (!widthsOnly || key.startsWith("shape_width_") || key.equals("shape_w"))) {
                 editor.remove(key);
             }
         }
@@ -270,7 +270,7 @@ public final class SettingsActivity extends Activity {
         seek.setKeyProgressIncrement(1);
         seek.setEnabled(range.min < range.max);
         Runnable refresh = () -> {
-            int width = Astra.width(prefs, range);
+            int width = IslandConfig.width(prefs, range);
             int percent = IslandFit.percent(prefs.getInt(range.percentKey, range.percentOf(width)));
             boolean automatic = !prefs.contains(range.percentKey) && !prefs.contains(range.key)
                     && width == range.auto;
@@ -374,7 +374,7 @@ public final class SettingsActivity extends Activity {
                 launch.setEnabled(true);
                 showApps(packages, labels, selected, editStyles);
             });
-        }, "astra-app-list").start();
+        }, "app-list").start();
     }
 
     private void showApps(List<String> packages, Map<String,String> labels, Set<String> selected, boolean editStyles) {
@@ -398,8 +398,8 @@ public final class SettingsActivity extends Activity {
                         row.addView(text("", 14, MINT, false));
                     }
                     ((TextView) row.getChildAt(0)).setText(labels.get(pkg));
-                    ((TextView) row.getChildAt(1)).setText(Astra.blocked(prefs, pkg)
-                            ? "Excluded from Astra" : Astra.style(prefs, pkg).label);
+                    ((TextView) row.getChildAt(1)).setText(IslandConfig.blocked(prefs, pkg)
+                            ? getString(R.string.excluded_label) : IslandConfig.style(prefs, pkg).label);
                     return row;
                 }
                 CheckedTextView row = (CheckedTextView) super.getView(i, recycled, parent);
@@ -412,7 +412,7 @@ public final class SettingsActivity extends Activity {
         list.setOnItemClickListener((parent, view, index, id) -> {
             String pkg = visible.get(index);
             if (editStyles) {
-                if (Astra.blocked(prefs, pkg)) {
+                if (IslandConfig.blocked(prefs, pkg)) {
                     Toast.makeText(this, "Remove this app from Excluded apps first", Toast.LENGTH_SHORT).show();
                     return;
                 }
@@ -420,7 +420,7 @@ public final class SettingsActivity extends Activity {
                 String[] options = new String[values.length];
                 for (int i = 0; i < values.length; i++) options[i] = values[i].label;
                 new AlertDialog.Builder(this).setTitle(labels.get(pkg))
-                        .setSingleChoiceItems(options, Astra.style(prefs, pkg).ordinal(), (dialog, which) -> {
+                        .setSingleChoiceItems(options, IslandConfig.style(prefs, pkg).ordinal(), (dialog, which) -> {
                             String key = AlertStyle.PREFIX + pkg;
                             if (values[which] == AlertStyle.DEFAULT) prefs.edit().remove(key).apply();
                             else prefs.edit().putString(key, values[which].name()).apply();
@@ -450,7 +450,7 @@ public final class SettingsActivity extends Activity {
                     .setPositiveButton("Done", null).show();
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Exclude from Astra").setView(holder)
+        new AlertDialog.Builder(this).setTitle(R.string.exclude_title).setView(holder)
                 .setPositiveButton("Save", (dialog, button) -> {
                     prefs.edit().putStringSet("excluded", selected).apply();
                     updateExcluded();

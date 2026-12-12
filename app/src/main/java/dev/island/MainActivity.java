@@ -12,12 +12,10 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
-import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -51,16 +49,7 @@ public final class MainActivity extends Activity {
         getWindow().setDecorFitsSystemWindows(false);
         setContentView(R.layout.activity_main);
         page = findViewById(R.id.page);
-        page.setOnApplyWindowInsetsListener((view, windowInsets) -> {
-            Insets insets = windowInsets.getInsets(WindowInsets.Type.systemBars()
-                    | WindowInsets.Type.displayCutout());
-            int maxWidth = Math.round(560 * getResources().getDisplayMetrics().density);
-            int available = getWindowManager().getCurrentWindowMetrics().getBounds().width()
-                    - insets.left - insets.right;
-            int margin = Math.max(0, (available - maxWidth) / 2);
-            view.setPadding(insets.left + margin, insets.top, insets.right + margin, insets.bottom);
-            return windowInsets;
-        });
+        PageInsets.apply(page);
 
         listener = new ComponentName(this, IslandListener.class);
         preferences = getSharedPreferences("island", MODE_PRIVATE);
@@ -98,7 +87,7 @@ public final class MainActivity extends Activity {
             if (!checked) Samples.stop();
             refresh();
         });
-        idle.setChecked(preferences.getBoolean("idle", Astra.cameraCutout(this) != null));
+        idle.setChecked(preferences.getBoolean("idle", IslandConfig.cameraCutout(this) != null));
         idle.setOnCheckedChangeListener((button, checked) -> {
             preferences.edit().putBoolean("idle", checked).apply();
             IslandHub.refresh();
@@ -120,6 +109,8 @@ public final class MainActivity extends Activity {
             else if (lastStep == 3) openListener.onClick(view);
         });
         findViewById(R.id.sample).setOnClickListener(view -> startPreview());
+        findViewById(R.id.about).setOnClickListener(view ->
+                startActivity(new Intent(this, AboutActivity.class)));
         customize.setOnClickListener(view ->
                 startActivity(new Intent(this, SettingsActivity.class)));
         handle(getIntent());
@@ -164,7 +155,7 @@ public final class MainActivity extends Activity {
     }
 
     private final SharedPreferences.OnSharedPreferenceChangeListener privacyChange = (prefs, key) -> {
-        if (Astra.PRIVACY.equals(key)) refresh();
+        if (IslandConfig.PRIVACY.equals(key)) refresh();
     };
 
     @Override protected void onPause() {
@@ -199,7 +190,7 @@ public final class MainActivity extends Activity {
             if (canRead && !IslandListener.connected() && retries == 0) IslandListener.reconnect(this);
             if (step == 2) message = R.string.state_draw;
             else if (step == 3) message = R.string.state_listen;
-            else if (ready && Astra.privateSharing(this)) message = R.string.sharing_private;
+            else if (ready && IslandConfig.privateSharing(this)) message = R.string.sharing_private;
             else if (ready) message = idle.isChecked() ? R.string.state_ready : R.string.state_hidden;
             else message = retries < 12 ? R.string.state_connecting : R.string.state_paused;
         }
@@ -270,12 +261,12 @@ public final class MainActivity extends Activity {
     }
 
     private void startPreview() {
-        if (Astra.privateSharing(this)) {
+        if (IslandConfig.privateSharing(this)) {
             Toast.makeText(this, "Turn off Privacy mode to preview activities", Toast.LENGTH_SHORT).show();
             return;
         }
         if (!enabled.isChecked()) {
-            Toast.makeText(this, "Enable Astra to use the preview", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.preview_disabled, Toast.LENGTH_SHORT).show();
             return;
         }
         if (!IslandService.isEnabled(this) || !IslandHub.connected()) {

@@ -8,41 +8,43 @@ import android.service.quicksettings.TileService;
 public final class PrivacyTile extends TileService implements SharedPreferences.OnSharedPreferenceChangeListener {
     @Override public void onStartListening() {
         super.onStartListening();
-        Astra.prefs(this).registerOnSharedPreferenceChangeListener(this);
+        IslandConfig.prefs(this).registerOnSharedPreferenceChangeListener(this);
         refresh();
     }
 
     @Override public void onStopListening() {
-        Astra.prefs(this).unregisterOnSharedPreferenceChangeListener(this);
+        IslandConfig.prefs(this).unregisterOnSharedPreferenceChangeListener(this);
         super.onStopListening();
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
-        if (Astra.PRIVACY.equals(key)) refresh();
+        if (IslandConfig.PRIVACY.equals(key)) refresh();
     }
 
     @Override public void onClick() {
         super.onClick();
-        boolean next = !Astra.privateSharing(this);
+        boolean next = !IslandConfig.privateSharing(this);
         if (!next && isLocked()) unlockAndRun(() -> {
-            if (Astra.unlocked(this)) setPrivacy(false);
+            if (IslandConfig.unlocked(this)) setPrivacy(false);
         });
         else setPrivacy(next);
     }
 
     private void setPrivacy(boolean enabled) {
-        Astra.prefs(this).edit().putBoolean(Astra.PRIVACY, enabled).apply();
+        IslandConfig.prefs(this).edit().putBoolean(IslandConfig.PRIVACY, enabled).apply();
         refresh();
     }
 
     private void refresh() {
         Tile tile = getQsTile();
         if (tile == null) return;
-        boolean hidden = Astra.privateSharing(this);
+        boolean hidden = IslandConfig.privateSharing(this);
         tile.setState(hidden ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
-        tile.setLabel(getString(R.string.privacy_tile));
-        tile.setSubtitle(hidden ? "Content hidden" : "Off");
-        tile.setContentDescription(hidden ? "Astra privacy on" : "Astra privacy off");
+        String label = getString(R.string.privacy_tile);
+        String status = getString(hidden ? R.string.privacy_hidden : R.string.privacy_off);
+        tile.setLabel(label);
+        tile.setSubtitle(status);
+        tile.setContentDescription(getString(R.string.privacy_description, label, status));
         tile.updateTile();
     }
 }

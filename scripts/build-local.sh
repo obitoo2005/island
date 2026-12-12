@@ -38,9 +38,9 @@ if [[ ! -f "$key" ]]; then
     (umask 077
      mkdir -p "$(dirname "$key")"
      keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androiddebugkey \
-         -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Island Astra Local Test")
+         -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Islet Local Test")
 fi
-apk="Island-Astra-$version.apk"
+apk="Islet-$version.apk"
 "$tools/apksigner" sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android \
     --out "$tmp/$apk" "$tmp/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs "$tmp/$apk"
