@@ -33,7 +33,7 @@ import dev.island.IslandHub;
 import dev.island.IslandFit;
 import dev.island.IslandWidths;
 import dev.island.IslandConfig;
-import dev.island.AlertStyle;
+import dev.island.ActivityRules;
 import dev.island.R;
 
 /**
@@ -67,6 +67,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private int touchX = Integer.MIN_VALUE;
     private int touchWidth;
     private int touchHeight;
+    private final Rect requestedTouch = new Rect();
+    private int placement;
+    /** Owned only by the touch thread, independent of pending UI requests. */
+    private boolean windowAdded;
+    private final Runnable retryWindow = this::update;
+    private int retries;
     private float density;
     private final int slop;
     private final HashSet<String> known = new HashSet<>();
@@ -93,12 +99,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private boolean scrubbing;
     private boolean tracking;
     private IslandItem downItem;
+    private IslandView.Hit downHit;
+    private int downMode;
     private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> {
         if (IslandConfig.PRIVACY.equals(key)) {
             if (prefs.getBoolean(IslandConfig.PRIVACY, false)) IslandHub.stopPreview();
             IslandHub.refresh();
-        } else if ("quick_replies".equals(key) || "excluded".equals(key) || "mode".equals(key)
-                || "previews".equals(key) || key != null && key.startsWith(AlertStyle.PREFIX)) {
+        } else if (ActivityRules.affectsCards(key)) {
             if (composer != null) composer.close();
         } else if (IslandConfig.geometry(key)) refreshConfiguration();
         else if ("auto_close".equals(key)) scheduleClose();
@@ -239,13 +246,19 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private boolean sameTouchTarget() {
         IslandItem current = onBubble ? secondaryFor(primary()) : primary();
-        return downItem != null && IslandItem.same(current, downItem)
-                && (!IslandItem.ALERT.equals(downItem.kind) || current == downItem);
+        if (downItem == null || !downItem.sameTarget(current)) return false;
+        if (longFired) return true;
+        if (downMode != mode) return false;
+        if (scrubbing) return downItem.sameSeek(current) && canvas.onSeekBar(downX, downY);
+        if (swiping) return true;
+        return IslandView.Hit.same(downHit, canvas.hitTest(downX, downY))
+                && (downHit != null || downItem.sameOpen(current));
     }
 
     private void cancelGesture() {
         tracking = false;
         downItem = null;
+        downHit = null;
         main.removeCallbacks(longPress);
         scrubbing = false;
         canvas.cancelScrub();
@@ -265,6 +278,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if (closed) {
             return;
         }
+        if (tracking) cancelGesture();
         measure();
         if (!portrait && composer != null) composer.close();
         update();
@@ -348,7 +362,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 canvasAttached = true;
             } catch (RuntimeException failure) {
                 Log.w(TAG, "Island window unavailable", failure);
-                return;
+                if (canvas.isAttachedToWindow()) {
+                    canvasAttached = true;
+                } else {
+                    retryPlacement();
+                    return;
+                }
             }
         }
         syncTouch();
@@ -430,31 +449,57 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             width = Math.max(1, (int) Math.ceil(area.right) - left);
             height = Math.max(1, (int) Math.ceil(area.bottom + 4f * density));
         }
-        if (touchAttached && left == touchX && width == touchWidth && height == touchHeight) {
-            return;
-        }
-        boolean add = !touchAttached;
-        touchAttached = true;
-        touchX = left;
-        touchWidth = width;
-        touchHeight = height;
-        touchHandler.post(() -> placeTouch(add, left, width, height));
+        if (!requestedTouch.isEmpty()) {
+            if (requestedTouch.left == left && requestedTouch.width() == width
+                    && requestedTouch.height() == height) return;
+        } else if (touchAttached && left == touchX && width == touchWidth && height == touchHeight) return;
+        int request = ++placement;
+        requestedTouch.set(left, 0, left + width, height);
+        touchHandler.post(() -> placeTouch(request, left, width, height));
     }
 
     /** Runs on the touch thread. */
-    private void placeTouch(boolean add, int x, int width, int height) {
+    private void placeTouch(int request, int x, int width, int height) {
         touchParams.x = x;
         touchParams.y = 0;
         touchParams.width = width;
         touchParams.height = height;
         try {
-            if (add) {
-                windows.addView(touch, touchParams);
-            } else {
-                windows.updateViewLayout(touch, touchParams);
-            }
+            if (windowAdded) windows.updateViewLayout(touch, touchParams);
+            else windows.addView(touch, touchParams);
+            windowAdded = true;
         } catch (RuntimeException failure) {
             Log.w(TAG, "Island touch window unavailable", failure);
+            dropTouchWindow();
+        }
+        boolean success = windowAdded;
+        main.post(() -> {
+            if (closed || request != placement) return;
+            requestedTouch.setEmpty();
+            touchAttached = success;
+            if (!success) {
+                if (tracking) cancelGesture();
+                retryPlacement();
+                return;
+            }
+            touchX = x;
+            touchWidth = width;
+            touchHeight = height;
+            retries = 0;
+            main.removeCallbacks(retryWindow);
+        });
+    }
+
+    private void dropTouchWindow() {
+        try {
+            if (windowAdded || touch.isAttachedToWindow()) windows.removeViewImmediate(touch);
+        } catch (RuntimeException ignored) { /* removed by the system */ }
+        windowAdded = false;
+    }
+
+    private void retryPlacement() {
+        if (!closed && present && retries < 5 && !main.hasCallbacks(retryWindow)) {
+            main.postDelayed(retryWindow, 100L << retries++);
         }
     }
 
@@ -463,6 +508,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             windows.updateViewLayout(view, params);
         } catch (RuntimeException failure) {
             Log.w(TAG, "Island window relayout failed", failure);
+            removeWindows();
+            retryPlacement();
         }
     }
 
@@ -470,20 +517,18 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if (tracking) cancelGesture();
         main.removeCallbacks(longPress);
         tracking = false;
-        if (touchAttached) {
+        if (touchAttached || !requestedTouch.isEmpty()) {
+            placement++;
+            requestedTouch.setEmpty();
             touchAttached = false;
             touchX = Integer.MIN_VALUE;
-            touchHandler.post(() -> {
-                try {
-                    windows.removeViewImmediate(touch);
-                } catch (RuntimeException ignored) {
-                    // Already gone with the service connection.
-                }
-            });
+            touchHandler.post(this::dropTouchWindow);
         }
     }
 
     private void removeWindows() {
+        main.removeCallbacks(retryWindow);
+        if (!present || closed || mode == IslandView.HIDDEN) retries = 0;
         removeTouch();
         if (canvasAttached) {
             try {
@@ -613,14 +658,15 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 downY = y;
                 onBubble = mode != IslandView.EXPANDED && canvas.bubbleContains(x, y);
                 downItem = onBubble ? secondaryFor(primary()) : primary();
+                downMode = mode;
+                downHit = canvas.hitTest(x, y);
                 scrubbing = canvas.onSeekBar(x, y);
                 if (scrubbing) {
                     canvas.scrub(x);
                     return true;
                 }
                 if (mode == IslandView.EXPANDED) {
-                    IslandView.Hit hit = canvas.hitTest(x, y);
-                    canvas.setPressedAction(hit == null ? null : hit.action);
+                    canvas.setPressedAction(downHit == null ? null : downHit.action);
                 } else {
                     canvas.setPressedPart(onBubble ? IslandView.PART_BUBBLE : IslandView.PART_ISLAND);
                 }
@@ -653,8 +699,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 if (!tracking) {
                     return true;
                 }
-                if (!sameTouchTarget() || !IslandConfig.unlocked(context)) {
+                if (!sameTouchTarget() || !IslandConfig.unlocked(context) || IslandConfig.privateSharing(context)
+                        || !longFired && !swiping && !scrubbing && (!IslandView.Hit.same(downHit, canvas.hitTest(x, y))
+                        || onBubble != (mode != IslandView.EXPANDED && canvas.bubbleContains(x, y)))) {
                     cancelGesture();
+                    scheduleClose();
                     return true;
                 }
                 scheduleClose();
@@ -670,6 +719,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 }
                 tracking = false;
                 downItem = null;
+                downHit = null;
                 main.removeCallbacks(longPress);
                 canvas.setPressedPart(IslandView.PART_NONE);
                 canvas.setPressedAction(null);
@@ -684,6 +734,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 }
                 return true;
             }
+            case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_CANCEL:
                 cancelGesture();
                 scheduleClose();
@@ -840,7 +891,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void open(IslandItem item) {
-        if (privateMode || !present || !IslandConfig.unlocked(context)) return;
+        if (privateMode || !present || !IslandConfig.unlocked(context) || IslandConfig.privateSharing(context)) return;
         RectF from = new RectF(canvas.targetIsland());
         if (expanded) {
             expanded = false;
@@ -855,7 +906,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void run(IslandItem.Action action) {
-        if (action == null || privateMode || !IslandConfig.unlocked(context)) {
+        if (action == null || closed || !present || privateMode || !IslandConfig.unlocked(context)
+                || IslandConfig.privateSharing(context)) {
             return;
         }
         if (action.intent != null) {

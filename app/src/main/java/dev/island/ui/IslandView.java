@@ -97,6 +97,12 @@ final class IslandView extends View {
             this.background = background;
             this.foreground = foreground;
         }
+
+        static boolean same(Hit first, Hit next) {
+            return first == next || first != null && next != null && first.rect.equals(next.rect)
+                    && first.style == next.style && first.glyph == next.glyph
+                    && IslandItem.Action.same(first.action, next.action);
+        }
     }
 
     private static final class Layer {

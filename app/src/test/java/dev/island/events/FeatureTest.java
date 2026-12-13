@@ -42,11 +42,15 @@ public final class FeatureTest {
         journey("Food delivery", "Out for delivery", "On the way", "");
         journey("Your driver is arriving", "3 min away", "Arriving", "3 min");
         journey("Your driver is here", "Pick up next to the entrance", "Arrived", "");
+        journey("Your driver is here in 2 minutes", "", "Arriving", "2 min");
+        journey("Your package is arriving by 3 PM", "", "Arriving", "3 PM");
+        journey("Order on the way", "Last updated at 12:30. ETA 12:45", "On the way", "12:45");
         journey("Ride in progress", "ETA 15:19", "In transit", "15:19");
         journey("Order ready for pickup", "Shop closes 10:30", "Ready", "");
         journey("Your parcel is in transit", "Posted at 7:10 AM", "On the way", "");
         for (String text : new String[]{"Order delivered", "Your driver cancelled the trip", "Trip completed",
                 "Order is on the way. Delivery failed", "Driver update installed", "Package downloaded",
+                "New driver update is here", "Driver software is here", "Your graphics driver has arrived",
                 "Preparing slides", "Food delivery deals", "Ride receipt", "Countdown 00:30"}) {
             assert Journey.read(text, "") == null : text;
         }

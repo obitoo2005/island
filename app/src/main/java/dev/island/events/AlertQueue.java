@@ -17,6 +17,8 @@ final class AlertQueue<T> {
         T item;
         long posted;
         long until;
+        int ahead;
+        int messages;
     }
 
     static boolean eligible(int mode, int importance, boolean allowed, boolean suspended,
@@ -31,10 +33,22 @@ final class AlertQueue<T> {
         if (seen.size() > 128) seen.remove(seen.keySet().iterator().next());
     }
 
+    private boolean quiet(String key, String signature, boolean once) {
+        return seen.containsKey(key) && (once || signature.equals(seen.get(key)));
+    }
+
+    int countAfter(String key, String conversation, String signature, boolean once) {
+        Entry<T> old = cards.get(conversation);
+        if (old == null) return 1;
+        return Math.min(99, old.messages + (quiet(key, signature, once) ? 0 : 1));
+    }
+
+    int waiting() { return Math.max(0, cards.size() - 1); }
+
     /** Reposts refresh the tap target but never extend the deadline for unchanged content. */
     void offer(String key, String conversation, String signature, boolean once, T item, long now) {
         Entry<T> old = cards.get(conversation);
-        boolean quiet = seen.containsKey(key) && (once || signature.equals(seen.get(key)));
+        boolean quiet = quiet(key, signature, once);
         remember(key, signature);
         // A reused Android key must never leave a tap target in the previous conversation.
         cards.entrySet().removeIf(e -> !e.getKey().equals(conversation) && e.getValue().key.equals(key));
@@ -47,20 +61,26 @@ final class AlertQueue<T> {
                 it.remove();
             }
             old = new Entry<>();
+            old.ahead = cards.size();
             cards.put(conversation, old);
         }
         old.item = item;
         old.key = key;
         if (!quiet) {
+            old.messages = Math.min(99, old.messages + 1);
             old.posted = now;
-            old.until = 0;
+            // Repeated updates to one conversation cannot starve waiting conversations.
+            if (cards.size() == 1) old.until = 0;
         }
     }
 
     T current(long now, long duration) {
         while (!cards.isEmpty()) {
             Entry<T> first = cards.values().iterator().next();
-            if (first.until == 0 && now - first.posted < STALE_MS) first.until = now + duration;
+            // Budget time for cards ahead of this one, with one second of scheduler
+            // slack per handoff. Keep a bound for stale posts after a long interruption.
+            long maxWait = Math.max(STALE_MS, first.ahead * (duration + 1_000L));
+            if (first.until == 0 && now - first.posted < maxWait) first.until = now + duration;
             if (first.until > now) return first.item;
             cards.remove(cards.keySet().iterator().next());
         }

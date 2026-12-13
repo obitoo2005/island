@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">Andronymic</string>
+    <string name="new_notification">New notification</string>
+    <string name="grouped_title">%1$d · %2$s</string>
     <string name="intro">Notifications, music and live activities around your camera.</string>
     <string name="enable_island">Enable Andronymic</string>
     <string name="show_idle">Keep the idle pill visible</string>

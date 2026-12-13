@@ -22,6 +22,11 @@ public final class IslandConfig {
     public static final String PRESET = "shape_preset";
     private IslandConfig() {}
 
+    public static int mode(SharedPreferences prefs) {
+        // Upgrades that predate Smart keep their original All setting.
+        return prefs.getInt("mode", prefs.getBoolean("welcomed", false) ? 3 : 2);
+    }
+
     public static boolean privateSharing(Context context) {
         return prefs(context).getBoolean(PRIVACY, false);
     }

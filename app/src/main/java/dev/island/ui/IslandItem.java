@@ -32,6 +32,7 @@ public final class IslandItem {
     public final String title;
     public final String subtitle;
     public final String packageName;
+    public final Object source;
     /** Full-color launcher or app icon. */
     public final Drawable icon;
     /** Monochrome symbol, such as a notification's small icon. Tinted with the accent. */
@@ -77,6 +78,7 @@ public final class IslandItem {
         title = b.title == null ? "" : b.title;
         subtitle = b.subtitle == null ? "" : b.subtitle;
         packageName = b.packageName;
+        source = b.source;
         icon = b.icon;
         glyph = b.glyph;
         artwork = b.artwork;
@@ -128,6 +130,22 @@ public final class IslandItem {
         return first == second || first != null && second != null && first.id.equals(second.id);
     }
 
+    /** A position tick or image delivery may rebuild the snapshot during a press. */
+    boolean sameTarget(IslandItem next) {
+        return same(this, next) && kind.equals(next.kind) && Objects.equals(source, next.source)
+                && Objects.equals(packageName, next.packageName)
+                && (!ALERT.equals(kind) || openAction == next.openAction);
+    }
+
+    boolean sameOpen(IslandItem next) {
+        return sameTarget(next) && Objects.equals(openIntent, next.openIntent) && openAction == next.openAction;
+    }
+
+    boolean sameSeek(IslandItem next) {
+        return sameTarget(next) && seek != null && next.seek != null && duration == next.duration
+                && title.equals(next.title) && subtitle.equals(next.subtitle);
+    }
+
     /** Reposted ongoing notifications often have exactly the same content and actions. */
     public boolean matchesOngoingNotification(IslandItem previous) {
         if (previous == null || !id.equals(previous.id) || !kind.equals(previous.kind)
@@ -162,12 +180,26 @@ public final class IslandItem {
         public final int role;
         public final PendingIntent intent;
         public final Runnable run;
+        final String command;
 
         public Action(String label, int role, PendingIntent intent, Runnable run) {
+            this(label, role, intent, run, null);
+        }
+
+        public Action(String label, int role, PendingIntent intent, Runnable run, String command) {
             this.label = label == null ? "" : label;
             this.role = role;
             this.intent = intent;
             this.run = run;
+            this.command = command;
+        }
+
+        static boolean same(Action first, Action next) {
+            if (first == next) return true;
+            if (first == null || next == null) return false;
+            return first.role == next.role && first.label.equals(next.label)
+                    && Objects.equals(first.intent, next.intent)
+                    && (first.run == next.run || first.command != null && first.command.equals(next.command));
         }
     }
 
@@ -177,6 +209,7 @@ public final class IslandItem {
         private String title;
         private String subtitle;
         private String packageName;
+        private Object source;
         private Drawable icon;
         private Drawable glyph;
         private Bitmap artwork;
@@ -213,6 +246,7 @@ public final class IslandItem {
         public Builder title(String value) { title = value; return this; }
         public Builder subtitle(String value) { subtitle = value; return this; }
         public Builder packageName(String value) { packageName = value; return this; }
+        public Builder source(Object value) { source = value; return this; }
         public Builder icon(Drawable value) { icon = value; return this; }
         public Builder glyph(Drawable value) { glyph = value; return this; }
         public Builder artwork(Bitmap value) { artwork = value; return this; }

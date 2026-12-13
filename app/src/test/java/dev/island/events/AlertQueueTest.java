@@ -55,6 +55,31 @@ public final class AlertQueueTest {
         q.remove("k");
         q.offer("k", "B", "other", false, "legitimate", 6);
         assert q.current(6, 5000).equals("legitimate");
+        for (long duration : new long[]{2000, 5000, 10000}) {
+            q.clear();
+            for (int i = 0; i < 4; i++) q.offer("k"+i, "t"+i, "s", false, "card"+i, 10L*i);
+            assert q.waiting() == 3;
+            for (int i = 0; i < 4; i++) {
+                long now = 30 + i * (duration + 50);
+                assert ("card"+i).equals(q.current(now, duration));
+                assert q.deadline() == now + duration;
+            }
+            assert q.current(30 + 4 * (duration + 50), duration) == null;
+        }
+        q.clear();
+        q.offer("a","chat","1",false,"first",0);
+        assert q.countAfter("a","chat","1",false) == 1;
+        assert q.countAfter("a","chat","2",false) == 2;
+        q.offer("b","chat","2",false,"second",10);
+        assert q.countAfter("b","chat","2",false) == 2;
+        assert q.countAfter("b","chat","3",true) == 2;
+        assert q.current(100,5000).equals("second");
+        q.offer("c","other","3",false,"other",200);
+        q.offer("b","chat","4",false,"latest",4900);
+        assert q.current(5100,5000).equals("other");
+        q.clear();
+        q.offer("old","old","1",false,"old",0);
+        assert q.current(16000,10000) == null;
         System.out.println("Alert policy, grouping, expiry and repost tests passed");
     }
 }

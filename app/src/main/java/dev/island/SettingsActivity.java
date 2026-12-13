@@ -163,14 +163,14 @@ public final class SettingsActivity extends Activity {
         TextView hint = text("", 14, MUTED, false);
         card.addView(hint);
         Runnable refresh = () -> {
-            int selected = prefs.getInt("mode", 3);
+            int selected = IslandConfig.mode(prefs);
             mode.setText("Notification mode · " + modes[selected] + "  ›");
             hint.setText(hints[selected]);
         };
         refresh.run();
         mode.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("Notification mode")
-                .setSingleChoiceItems(modes, prefs.getInt("mode", 3), (dialog, index) -> {
+                .setSingleChoiceItems(modes, IslandConfig.mode(prefs), (dialog, index) -> {
                     prefs.edit().putInt("mode", index).apply();
                     refresh.run();
                     dialog.dismiss();
