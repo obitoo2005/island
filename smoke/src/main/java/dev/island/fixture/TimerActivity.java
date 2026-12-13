@@ -23,6 +23,7 @@ public final class TimerActivity extends Activity {
     static final String MESSAGE = "This is a test message from the Island test app.";
     private static final int ID = 42;
     private static final int MESSAGE_ID = 43;
+    private static final int QUEUED_ID = 44;
 
     /** Posts an ongoing seven-minute countdown that the island should pick up. */
     static void post(Context context) {
@@ -119,6 +120,14 @@ public final class TimerActivity extends Activity {
     }
 
     static void message(Context context, String text, boolean headsUp, boolean ongoing) {
+        message(context, text, headsUp, ongoing, MESSAGE_ID);
+    }
+
+    static void queueMessage(Context context) {
+        message(context, "Second conversation", false, false, QUEUED_ID);
+    }
+
+    private static void message(Context context, String text, boolean headsUp, boolean ongoing, int id) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         String channel = headsUp ? "chat" : "chat_smoke";
         manager.createNotificationChannel(new NotificationChannel(channel, "Chat",
@@ -141,7 +150,7 @@ public final class TimerActivity extends Activity {
         Notification.Action reply = new Notification.Action.Builder(null, "Reply", receiver)
                 .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
                 .addRemoteInput(new RemoteInput.Builder("reply").build()).build();
-        manager.notify(MESSAGE_ID, new Notification.Builder(context, channel)
+        manager.notify(id, new Notification.Builder(context, channel)
                 .addAction(reply)
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
                 .setCategory(Notification.CATEGORY_MESSAGE)
@@ -163,6 +172,7 @@ public final class TimerActivity extends Activity {
 
     static void clearMessage(Context context) {
         context.getSystemService(NotificationManager.class).cancel(MESSAGE_ID);
+        context.getSystemService(NotificationManager.class).cancel(QUEUED_ID);
     }
 
     @Override

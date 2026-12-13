@@ -45,6 +45,10 @@ final class AlertQueue<T> {
 
     int waiting() { return Math.max(0, cards.size() - 1); }
 
+    boolean isWaiting(T item) {
+        return !cards.isEmpty() && cards.values().iterator().next().item != item && contains(item);
+    }
+
     /** Reposts refresh the tap target but never extend the deadline for unchanged content. */
     void offer(String key, String conversation, String signature, boolean once, T item, long now) {
         Entry<T> old = cards.get(conversation);

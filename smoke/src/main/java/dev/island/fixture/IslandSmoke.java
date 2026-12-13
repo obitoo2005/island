@@ -88,12 +88,14 @@ public final class IslandSmoke extends Instrumentation {
                 verifyChangingControls();
                 verifyPlayer();
                 verifyPreviewAndPrivacy();
+                verifyQueue();
             }
             shell("input keyevent KEYCODE_HOME");
             verifyMessage();
             if (virtualSensors) {
                 verifyReply();
                 verifyAccessibilityAndSleep();
+                verifyListenerRecovery();
             }
 
             // Switch between ring and vibrate, then put the user's mode back.
@@ -107,7 +109,7 @@ public final class IslandSmoke extends Instrumentation {
                     : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
             await("the restored ringer mode to reach the island", () -> island(restored) != null);
             result.putString("stream", "\nPASS · timer controls, message swipe and tap, and ringer changes."
-                    + (virtualSensors ? " Virtual mic and camera passed. Changed taps, media, preview interruption, privacy, replies, journeys, accessibility and sleep/wake passed." : "") + "\n");
+                    + (virtualSensors ? " Virtual mic and camera passed. Changed taps, media, preview interruption, privacy, replies, journeys, queue counts, accessibility, sleep/wake and listener recovery passed." : "") + "\n");
             code = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL · " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -171,9 +173,16 @@ public final class IslandSmoke extends Instrumentation {
             session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 30000, 1f)
                     .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_SEEK_TO).build());
             session.setActive(true);
-            await("a media session", () -> island("Test song") != null);
             Rect pill = new Rect();
-            island("Test song").getBoundsInScreen(pill);
+            // The preceding expanded timer covered the display. Android may
+            // publish the new label one traversal before resizing its window.
+            await("the compact media session", () -> {
+                AccessibilityNodeInfo node = island("Test song");
+                if (node == null) return false;
+                node.getBoundsInScreen(pill);
+                return !pill.isEmpty() && pill.height() < getContext().getResources()
+                        .getDisplayMetrics().heightPixels / 4;
+            });
             int x = pill.centerX(), y = pill.centerY();
             shell("input swipe " + x + " " + y + " " + x + " " + y + " 650");
             await("the player to expand", () -> island("Test song, expanded") != null);
@@ -350,16 +359,51 @@ public final class IslandSmoke extends Instrumentation {
         await("journey removal", () -> island("Your driver is arriving") == null);
     }
 
+    private void verifyQueue() {
+        TimerActivity.message(getContext(), "First conversation", false);
+        await("first conversation", () -> action("First conversation", "Dismiss", false));
+        TimerActivity.queueMessage(getContext());
+        await("one waiting conversation", () -> island("1 more conversation waiting") != null);
+        if (!action("First conversation", "Dismiss", true)) throw new AssertionError("First card unavailable");
+        await("the queued card to take its turn", () -> island("Second conversation") != null
+                && island("conversation waiting") == null);
+        TimerActivity.clearMessage(getContext());
+        await("both conversations to clear", () -> island("Second conversation") == null);
+    }
+
+    // Only called on a disposable emulator, after both grants have been verified.
+    private void verifyListenerRecovery() throws Exception {
+        String component = "dev.island.astra/dev.island.events.IslandListener";
+        TimerActivity.post(getContext());
+        await("a timer before revoking access", () -> island(TimerActivity.TITLE) != null);
+        try {
+            shell("cmd notification disallow_listener " + component);
+            await("removal when access is revoked", () -> island(TimerActivity.TITLE) == null);
+            TimerActivity.message(getContext(), "While disconnected", false);
+            await("offline notification", () -> TimerActivity.hasMessage(getContext()));
+        } finally {
+            shell("cmd notification allow_listener " + component);
+        }
+        await("timer after restoring notification access", 20000, () -> island(TimerActivity.TITLE) != null);
+        if (island("While disconnected") != null) throw new AssertionError("Replayed an offline message");
+        TimerActivity.message(getContext(), "After reconnecting", false);
+        await("a new message after reconnection", () -> island("After reconnecting") != null);
+        TimerActivity.clearMessage(getContext());
+        TimerActivity.clear(getContext());
+        await("card removal after reconnecting", () -> island(TimerActivity.TITLE) == null
+                && island("After reconnecting") == null);
+    }
+
     private void verifyReply() throws Exception {
         TimerActivity.ReplySink.received = null;
         TimerActivity.message(getContext(), "Local reply check", false);
         expandMessage("Local reply check");
         await("the fixture reply button", () -> island("Reply available") != null);
         extra("Reply");
-        await("an open reply editor", () -> find("Write a reply") != null);
+        await("an open reply editor", () -> replyEditor() != null);
         SystemClock.sleep(400);
         shell("input text LocalOnly");
-        await("text in the editor", () -> find("LocalOnly") != null);
+        await("text in the editor", () -> hasDraft("LocalOnly"));
         if (TimerActivity.ReplySink.received != null) throw new AssertionError("Sent before confirmation");
         if (!find("Send").performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
             throw new AssertionError("Send unavailable");
@@ -367,27 +411,61 @@ public final class IslandSmoke extends Instrumentation {
         await("the local fixture to receive the reply",
                 () -> "LocalOnly".equals(TimerActivity.ReplySink.received));
         TimerActivity.clearMessage(getContext());
-        await("the sent reply to close", () -> find("Write a reply") == null);
+        await("the sent reply to close", () -> replyEditor() == null);
         TimerActivity.ReplySink.received = null;
         TimerActivity.message(getContext(), "Discard draft", false);
         expandMessage("Discard draft");
         await("the second reply button", () -> island("Reply available") != null);
         extra("Reply");
-        await("the second editor", () -> find("Write a reply") != null);
+        await("the second editor", () -> replyEditor() != null);
         SystemClock.sleep(400);
         shell("input text DiscardMe");
-        await("draft text", () -> find("DiscardMe") != null);
+        await("draft text", () -> hasDraft("DiscardMe"));
         try {
             shell("input keyevent KEYCODE_SLEEP");
-            SystemClock.sleep(900);
+            await("the display to switch off", this::displayOff);
+            await("the editor to disappear during sleep", () -> replyEditor() == null);
         } finally {
             shell("input keyevent KEYCODE_WAKEUP");
             shell("wm dismiss-keyguard");
         }
         SystemClock.sleep(700);
-        if (find("DiscardMe") != null || find("Write a reply") != null || TimerActivity.ReplySink.received != null)
+        if (replyEditor() != null || TimerActivity.ReplySink.received != null)
             throw new AssertionError("A reply survived screen lock");
         TimerActivity.clearMessage(getContext());
+    }
+
+    private boolean displayOff() {
+        android.view.Display display = getContext().getSystemService(android.hardware.display.DisplayManager.class)
+                .getDisplay(android.view.Display.DEFAULT_DISPLAY);
+        return display != null && display.getState() == android.view.Display.STATE_OFF;
+    }
+
+    // A hint isn't searchable text on every Android version. Check the actual
+    // editable node, including when it contains a draft and the hint is hidden.
+    private AccessibilityNodeInfo replyEditor() {
+        for (AccessibilityWindowInfo window : ui.getWindows()) {
+            if (window.getType() != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+            AccessibilityNodeInfo field = editable(window.getRoot());
+            if (field != null) return field;
+        }
+        return null;
+    }
+
+    private AccessibilityNodeInfo editable(AccessibilityNodeInfo node) {
+        if (node == null) return null;
+        if (node.isEditable() && node.isVisibleToUser()
+                && "dev.island.astra".equals(String.valueOf(node.getPackageName()))) return node;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo field = editable(node.getChild(i));
+            if (field != null) return field;
+        }
+        return null;
+    }
+
+    private boolean hasDraft(String text) {
+        AccessibilityNodeInfo field = replyEditor();
+        return field != null && text.equals(String.valueOf(field.getText()));
     }
 
     private void expandMessage(String title) {
@@ -409,7 +487,7 @@ public final class IslandSmoke extends Instrumentation {
         await("a message before sleep", () -> island("Before sleep") != null);
         try {
             shell("input keyevent KEYCODE_SLEEP");
-            SystemClock.sleep(900);
+            await("the display to switch off", this::displayOff);
             await("overlay removal during sleep", () -> island("Before sleep") == null && island(TimerActivity.TITLE) == null);
         } finally {
             shell("input keyevent KEYCODE_WAKEUP");
@@ -427,7 +505,7 @@ public final class IslandSmoke extends Instrumentation {
         TimerActivity.message(getContext(), TimerActivity.MESSAGE, false);
         Rect bounds = messageBounds();
         int x = bounds.centerX();
-        shell("input swipe " + x + " " + bounds.centerY() + " " + x + " " + bounds.top + " 120");
+        shell("input swipe " + x + " " + bounds.centerY() + " " + x + " 0 120");
         await("a swipe up to dismiss the message card", 1_500,
                 () -> island(TimerActivity.MESSAGE) == null);
         if (!TimerActivity.hasMessage(getContext())) {

@@ -215,14 +215,27 @@ final class IslandView extends View {
     private IslandItem secondary;
     private int mode = HIDDEN;
     private IslandItem.Action replyAction;
-    private boolean replyChanged;
+    private boolean controlsChanged;
+    private int waitingAlerts;
     private StackControls stack;
     private int switchDirection;
 
     void setStack(StackControls next) {
         if (stack == next || stack != null && stack.same(next)) return;
         stack = next;
-        replyChanged = true;
+        controlsChanged = true;
+    }
+
+    void setWaitingAlerts(int count) {
+        if (waitingAlerts == count) return;
+        waitingAlerts = count;
+        controlsChanged = true;
+    }
+
+    private String alertTitle(IslandItem item) {
+        return waitingAlerts > 0 && IslandItem.ALERT.equals(item.kind)
+                ? getContext().getString(dev.island.R.string.queued_title, waitingAlerts, item.title)
+                : item.compactTitle;
     }
 
     void slide(int direction) { switchDirection = direction; }
@@ -230,7 +243,7 @@ final class IslandView extends View {
     void setReply(String label, Runnable onClick) {
         if (java.util.Objects.equals(label, replyAction == null ? null : replyAction.label)) return;
         replyAction = label == null ? null : new IslandItem.Action(label, IslandItem.Action.DEFAULT, null, onClick);
-        replyChanged = true;
+        controlsChanged = true;
     }
     private long lastFrame;
     private boolean settled = true;
@@ -355,10 +368,10 @@ final class IslandView extends View {
             mode = nextMode;
             return;
         }
-        if (!replyChanged && nextMode != HIDDEN && mode == nextMode && primary == nextPrimary && secondary == nextSecondary) {
+        if (!controlsChanged && nextMode != HIDDEN && mode == nextMode && primary == nextPrimary && secondary == nextSecondary) {
             return;
         }
-        replyChanged = false;
+        controlsChanged = false;
         if (nextMode != HIDDEN) {
             m = nextPrimary == null || IslandItem.MEDIA.equals(nextPrimary.kind) ? pillMetrics : cardMetrics;
         }
@@ -1538,7 +1551,7 @@ final class IslandView extends View {
                     layer.alert = new PillBounds.Alert(f.left, f.right, s, m.cutoutLeft, m.cutoutRight);
                 }
                 if (IslandItem.ALERT.equals(item.kind) || IslandItem.TRIP.equals(item.kind)) {
-                    layer.headline = alertText(item.compactTitle, layer.alert.titleRight - layer.alert.titleLeft,
+                    layer.headline = alertText(alertTitle(item), layer.alert.titleRight - layer.alert.titleLeft,
                             14f * s * m.typeScale, 1);
                     break;
                 }
@@ -1673,7 +1686,7 @@ final class IslandView extends View {
     }
 
     private void prepareAlert(Layer layer) {
-        layer.headline = alertText(layer.item.title, messageWidth(), 16f * m.cardScale * m.typeScale, 1);
+        layer.headline = alertText(alertTitle(layer.item), messageWidth(), 16f * m.cardScale * m.typeScale, 1);
         if (replyAction == null) return;
         RectF f = layer.frame;
         float cx = f.right - PillBounds.REPLY_INSET * m.s, cy = f.centerY();

@@ -13,20 +13,26 @@ public final class IslandHub {
     public interface Renderer {
         void welcome();
         /** {@code present} is false while the screen is off, locked, or Island is turned off. */
-        void render(List<IslandItem> items, boolean present);
+        void render(List<IslandItem> items, boolean present, int waiting);
     }
 
     private static Renderer renderer;
     private static List<IslandItem> live = Collections.emptyList();
     private static boolean livePresent;
+    private static int waiting;
     private static List<IslandItem> preview;
     private static final java.util.Set<Runnable> previewObservers = new java.util.HashSet<>();
 
     private IslandHub() {}
 
     public static void publish(List<IslandItem> items, boolean present) {
+        publish(items, present, 0);
+    }
+
+    public static void publish(List<IslandItem> items, boolean present, int queuedAlerts) {
         live = items;
         livePresent = present;
+        waiting = queuedAlerts;
         if (preview != null && calling()) {
             Samples.stop();
             return;
@@ -94,9 +100,9 @@ public final class IslandHub {
             return;
         }
         if (preview != null) {
-            renderer.render(preview, true);
+            renderer.render(preview, true, 0);
         } else {
-            renderer.render(live, livePresent);
+            renderer.render(live, livePresent, waiting);
         }
     }
 }

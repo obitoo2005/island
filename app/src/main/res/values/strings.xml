@@ -12,6 +12,11 @@
     <string name="ring">Ring</string>
     <string name="new_notification">New notification</string>
     <string name="grouped_title">%1$d · %2$s</string>
+    <string name="queued_title">+%1$d  %2$s</string>
+    <plurals name="waiting_alerts">
+        <item quantity="one">%1$d more conversation waiting</item>
+        <item quantity="other">%1$d more conversations waiting</item>
+    </plurals>
     <string name="previous_activity">Previous activity</string>
     <string name="next_activity">Next activity</string>
     <string name="pin">Pin</string>

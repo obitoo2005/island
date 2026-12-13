@@ -18,8 +18,10 @@ public final class AlertQueueTest {
         q.offer("a", "chat", "another", true, "fresh", 4100);
         assert q.current(4100, 5000).equals("fresh") && q.deadline() == 5000;
         q.offer("b", "other", "msg", false, "waiting", 4200);
+        assert !q.isWaiting("fresh") && q.isWaiting("waiting") && !q.isWaiting("missing");
         assert q.current(4900, 5000).equals("fresh");
         assert q.current(5000, 5000).equals("waiting");
+        assert q.waiting() == 0 && !q.isWaiting("waiting");
         assert q.dismiss("waiting") && q.current(5100, 5000) == null;
         q.offer("b", "other", "msg", false, "repost", 5200);
         assert q.current(5200, 5000) == null;
@@ -62,6 +64,7 @@ public final class AlertQueueTest {
             for (int i = 0; i < 4; i++) {
                 long now = 30 + i * (duration + 50);
                 assert ("card"+i).equals(q.current(now, duration));
+                assert q.waiting() == 3 - i;
                 assert q.deadline() == now + duration;
             }
             assert q.current(30 + 4 * (duration + 50), duration) == null;

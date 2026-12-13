@@ -109,7 +109,20 @@ public final class IslandListener extends NotificationListenerService {
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
             if (Intent.ACTION_TIME_TICK.equals(action) && !preferences.getBoolean(PrivacySchedule.ENABLED, false)) return;
-            if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
+            if (Intent.ACTION_TIME_CHANGED.equals(action)) {
+                // StatusBarNotification.getPostTime() follows the wall clock.
+                alertStart = System.currentTimeMillis();
+                refresh();
+            } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                // A fast wake can make isInteractive() true before the OFF broadcast
+                // runs. Always discard private content at this boundary. ON and
+                // USER_PRESENT rebuild ongoing activities without replaying alerts.
+                if (active) {
+                    active = false;
+                    main.removeCallbacks(checkRenderer);
+                    stopSources();
+                }
+            } else if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
                 if (active) showCharge();
             } else if (Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
                 clearCharge.run();
@@ -129,6 +142,7 @@ public final class IslandListener extends NotificationListenerService {
     private IslandItem ringer;
     private SharedPreferences preferences;
     private boolean active;
+    private long alertStart;
     private boolean observingSessions;
 
     public static void refreshIfConnected() {
@@ -203,6 +217,7 @@ public final class IslandListener extends NotificationListenerService {
             stopSources();
             return;
         }
+        alertStart = System.currentTimeMillis();
         // Give a restarting accessibility service a moment to reconnect before prompting.
         main.postDelayed(checkRenderer, 6_000L);
         try {
@@ -350,8 +365,12 @@ public final class IslandListener extends NotificationListenerService {
                             !IslandConfig.activityEnabled(preferences, pkg, item.kind) ? Reason.DISABLED :
                             IslandHub.previewing() ? Reason.PREVIEW : Reason.SHOWN);
                 }
-            } else if (initial) {
+            } else if (initial || posted && sbn.getPostTime() < alertStart) {
+                // A post can be in flight during unlock or a listener rebind. Android
+                // may deliver it after the initial snapshot even though it predates
+                // this session. Only persistent activities should be restored.
                 alerts.remember(key, signature(n));
+                if (posted) Diagnostics.record(pkg, Reason.EXPIRED);
             } else if (posted) {
                 if (!showAlert(sbn, map)) {
                     alerts.silence(key);
@@ -501,7 +520,7 @@ public final class IslandListener extends NotificationListenerService {
         }
         Diagnostics.record(pkg, !alerts.contains(slot[0]) ? Reason.REPOST :
                 !preview ? Reason.REDACTED : IslandHub.previewing() ? Reason.PREVIEW :
-                alerts.waiting() > 0 ? Reason.QUEUED : Reason.SHOWN);
+                alerts.isWaiting(slot[0]) ? Reason.QUEUED : Reason.SHOWN);
         return true;
     }
 
@@ -1167,7 +1186,7 @@ public final class IslandListener extends NotificationListenerService {
         items.removeIf(item -> item.expiresAt > 0 && item.expiresAt <= wall
                 || !IslandConfig.activityEnabled(preferences, item.packageName, item.kind));
         items.sort((a, b) -> Integer.compare(priority(a.kind), priority(b.kind)));
-        IslandHub.publish(items, true);
+        IslandHub.publish(items, true, alerts.waiting());
         main.removeCallbacks(expire);
         if (expiry != Long.MAX_VALUE) main.postDelayed(expire, expiry + 50L);
     }

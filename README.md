@@ -1,29 +1,45 @@
-# Andronymic 6.5.2
+# Andronymic 7.0.0
 
-An Android 12+ Dynamic Island based on `island/all-app-support`. This build uses
-`dev.island.astra`, so you can keep the original Island installed. Run one overlay at a time.
+An Android 12+ notification and live activity overlay. This branch, `gpt-persistent`, starts
+from `astra-6.3` at `b76a52c`. The standard package is `dev.island.astra` (build 70000).
 
 ## Install
 
-1. **Andronymic-Preview-6.5.2.apk** installs alongside the original app. Turn off the original
-   overlay before enabling Preview. Select **Andronymic Preview** for both Android permissions.
-   The two installations have independent settings. Keep the old installation to retain its data.
-   A standard build can update an existing installation only when their signing keys match.
+1. Install **Andronymic-7.0.0.apk** for testing. An update to an existing installation requires
+   the same signing key. To keep a differently signed installation, use the separate
+   **Andronymic-Preview-7.0.0.apk** build and grant access to **Andronymic Preview**.
+   Each installation has its own settings. Run only one overlay at a time.
 2. Enable the app. Follow the highlighted **Enable Accessibility** button, select the
    matching installation in Android settings and return.
    Repeat for **Allow notification access**. The guide collapses when complete.
    Andronymic cannot read window contents. Notification access supplies messages and live activities.
    Recovery alerts are optional under **Manage permissions**.
-3. Auto-fit uses Android's screen dimensions and camera outline. It falls back to reported bounds
-   when no outline is available and moves below broad notches. It needs no camera permission.
-4. Open **Customize**. Select **Notifications**, **Size and position**, **Live activities**,
-   **Privacy** or **Controls and haptics**. Each button opens its own page. Changes save immediately.
+3. Tap **Try sample activities** to open **Preview studio**. Choose one of 20 examples,
+   including a call, player, message or three simultaneous activities. Use the sizing links to
+   adjust the fit while the preview runs. Restart or stop it from the studio. A real incoming
+   call ends the preview. Samples time out after two minutes.
+4. Open **Customize Andronymic** for notification rules, live activities, privacy,
+   controls, appearance, diagnostics and profiles. Changes save immediately.
 
-## Andronymic 6.5.2
+## Automatic sizing
 
-Expanded notifications and activities use about 84% of the phone width by default, up to
-352 dp. The contents are 8% smaller and controls keep their tap areas. Compact alerts and
-the music player retain their previous sizes. Long messages can still wrap to two lines.
+Auto uses the shorter screen dimension in dp, the status bar and the camera outline or its
+reported bounds. Broad or tall notches move the pill below the camera. A large screen or a
+tall status bar won't make it grow indefinitely. **Balanced** is the default.
+
+| Surface | Balanced Auto |
+| --- | --- |
+| Idle pill | 50–68 dp wide, 24–28 dp tall |
+| Compact player | Up to 124 dp wide |
+| Compact alerts and activities | Up to 156 dp wide, allowing for camera clearance |
+| Charging and headphones | Up to 210 dp wide |
+| Expanded cards | About 73% of the short side, up to 288 dp |
+| Expanded player | About 76% of the short side, up to 300 dp |
+
+Very narrow screens reserve space for controls and clamp widths to the available space.
+For a smaller or larger starting point, open **Appearance → Auto appearance** and choose
+**Compact** or **Immersive**. Saved manual widths take priority. Tap a width value to
+return it to Auto, or use **Size and position → Reset size and position** to reset all sizing.
 
 Tap **About** for the installed version, build number, Android version and a summary of
 how Andronymic uses permissions.
@@ -53,11 +69,38 @@ how Andronymic uses permissions.
   No GPS or network connection is used. Ordinary status posts expire after two hours at most.
   Ongoing items follow the source notification. Availability depends on the source app.
 - **Player content size** sits below **Expanded player** in **Size and position → Music player**.
-  Leave it at **Auto · 50%** for the earlier screen-based proportions. Slide left for a
+  Leave it at **Auto · 50%** for screen-based proportions. Slide left for a
   smaller player or right for a larger one. This scales the artwork, text, timeline and
   controls together while keeping the chosen width and full button tap areas.
 
-## Controls
+## New controls and activities
+
+- **Activity stack** counts additional activities in the side bubble when three or more
+  are running. Swipe between sessions or use the arrows on an expanded activity to switch.
+  Pin the one to return to after an interruption. Calls take priority. TalkBack has named
+  actions for the available controls, including seek, switch, pin and reply.
+- **Music player** offers shuffle, repeat and favorite when the session supplies those actions.
+  You can display the audio route, set a paused-player timeout, adjust artwork corners and
+  tint, or enable the battery-saving waveform. This mode stops waveform motion and updates
+  the expanded timeline once a second. It also activates in Android power-saving mode.
+- **Live activities → Activity rules by app** lets you keep one app's music while hiding
+  its downloads or turning off English status recognition. App exclusions and global switches
+  take priority. Calendar countdowns, scores, flight and train updates, and Bluetooth battery
+  cards depend on compatible notifications. Hotspot and recording cards require a recognized
+  ongoing system notification. Charging estimates appear only when Android supplies one.
+- **Diagnostics** shows both service connections and links to Android settings. Opt in to see
+  the latest decision per app, held in memory for up to 64 apps without message text or
+  artwork. Locking the screen, turning the feature off or clearing decisions erases them.
+- **Privacy** adds a daily schedule that can span midnight. Manual Privacy mode stays in
+  effect when the schedule ends. **Controls and haptics** includes Game mode, optional
+  landscape display, full-screen behavior, configurable tap, double-tap and hold gestures.
+- **Appearance** controls animation speed, spring intensity, glow and shadow.
+  **Profiles and transfer** saves up to 20 named setups or transfers settings in a JSON file
+  using Android's file picker. Files can contain package names and per-app preferences.
+  Applying one replaces customization settings after confirmation. It leaves Android grants,
+  the master switch, manual Privacy mode, Game mode and diagnostics unchanged.
+
+## Everyday use
 
 - Tap a live activity to open it. Hold or pull down to expand. Swipe up to close.
 - Swipe horizontally to switch activities. Drag a supported player's timeline to seek.
@@ -65,12 +108,14 @@ how Andronymic uses permissions.
 - Choose **Off**, **Important**, **Smart** or **All** for message cards. Smart is the fresh-install default. It keeps regular alerts
   compact and expands high-importance alerts. All still filters quiet, suspended, secret and
   DND-suppressed alerts. Android can show its own heads-up banner independently.
-- One card is shown at a time with up to three waiting. Matching conversation shortcuts or
-  notification keys update in place. Repeated content does not extend the timer.
+- One card is shown at a time with up to three waiting. **+2** before a title means two
+  other conversations are waiting. Matching shortcuts or notification keys update in place.
+  Repeated content does not extend the timer. After unlock or a listener reconnection,
+  ongoing activities can return without replaying earlier messages.
 - Exclude individual launcher apps, hide sender and message previews, or turn off individual
   live activities and system events. Alert duration and panel auto-collapse are separate.
 - The lock-screen option defaults to off. When enabled it draws only an empty pill with no
-  touch target. Live content is cleared while locked. Landscape and screen-off remain hidden.
+  touch target. Live content is cleared while locked. The island hides when the screen is off.
 - Screenshots and screen recordings can include the visible Island. Turn off **Show sender and
   message** under **Customize → Notifications** to hide chat text and sender details before sharing.
 
@@ -80,7 +125,7 @@ how Andronymic uses permissions.
   A busy built-in camera takes priority in green. A green phone icon represents a call.
   Choose a square microphone indicator or disable both indicators under **Customize Andronymic → Privacy**.
 - Andronymic uses Android audio status and camera availability callbacks while the overlay is enabled,
-  unlocked and in portrait. It never opens a microphone or camera. Availability can change for
+  unlocked and visible. It never opens a microphone or camera. Availability can change for
   other reasons and some phones restrict recording status. Rely on Android’s own privacy indicators.
 - Under **Controls and haptics**, test the long-press effect or turn off all Andronymic feedback. System event
   vibrations have a separate switch and are suppressed in Silent and Do Not Disturb.
@@ -88,7 +133,7 @@ how Andronymic uses permissions.
 
 ## Build and check
 
-Use a JDK 21, Android SDK Platform 36, Build Tools 36.0.0 and Linux with Bash and zip.
+Use JDK 21, Android SDK Platform 37.0, Build Tools 37.0.0 and Linux with Bash and zip.
 Set `ANDROID_HOME` to the SDK directory. The local script runs the regression tests, compiles
 the app with AAPT2, javac and D8, aligns and signs it, and checks the package and permissions.
 It needs no network. The APK and SHA-256 checksum are in `app/build/outputs/local/`.
@@ -109,10 +154,11 @@ bash scripts/test-core.sh
 bash gradlew :app:lintPhoneTest :app:assemblePhoneTest :smoke:assembleDebug
 ```
 
+Pull requests targeting `astra-6.3` or `gpt-persistent` run the core regression tests.
 Ordinary pushes skip hosted jobs. Include `[build-apk]` in the head commit message only
 when you want Actions to build and lint. The hosted runner uses a temporary test signing key.
 
-For the device smoke test, use an unlocked phone with both grants, default settings, no demo playing
+For the device smoke test, use an unlocked test phone with both grants, **All** notification mode, no demo playing
 and Do Not Disturb off. The fixture posts a timer and message, checks swipe, duplicate and tap
 behavior, then temporarily changes and restores the ringer. Use a test device.
 
@@ -122,8 +168,9 @@ adb install -r -g smoke/build/outputs/apk/debug/smoke-debug.apk
 adb shell am instrument -w dev.island.fixture/dev.island.fixture.IslandSmoke
 ```
 
-Manual checks should include locking during an expanded card, unlocking without replaying old
-alerts, a music session interrupted by several chats, and a corner cutout with two activities.
+Manual checks should include real player and messaging apps, unusual camera outlines,
+large fonts and OEM full-screen behavior. The emulator fixture uses synthetic notifications
+and a local reply receiver.
 
 Include `[device-test]` in a push commit message to run the smoke test on a fresh Android 14
 emulator in Actions after building. The test job also checks that the home and customization

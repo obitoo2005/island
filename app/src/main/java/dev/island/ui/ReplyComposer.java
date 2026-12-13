@@ -101,7 +101,7 @@ final class ReplyComposer extends LinearLayout {
         int width = Math.min(dp(450), windows.getCurrentWindowMetrics().getBounds().width() - dp(24));
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(width, -2,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_SECURE,
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         params.y = dp(12);
@@ -121,6 +121,16 @@ final class ReplyComposer extends LinearLayout {
         });
         main.postDelayed(timeout, 120_000);
         return true;
+    }
+
+    @Override public void onScreenStateChanged(int state) {
+        super.onScreenStateChanged(state);
+        if (state == SCREEN_STATE_OFF && open) main.post(this::close);
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused && open && !IslandConfig.unlocked(getContext())) main.post(this::close);
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {

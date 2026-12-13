@@ -65,9 +65,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private final WindowManager.LayoutParams canvasParams;
     /** Owned by the touch thread after construction. */
     private final WindowManager.LayoutParams touchParams;
-    private int touchX = Integer.MIN_VALUE;
-    private int touchWidth;
-    private int touchHeight;
+    private final Rect placedTouch = new Rect();
     private final Rect requestedTouch = new Rect();
     private int placement;
     /** Owned only by the touch thread, independent of pending UI requests. */
@@ -94,6 +92,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private String selectedId;
     private String pinnedId;
     private StackControls stack;
+    private int waitingAlerts;
     private IslandItem pendingTap;
     private final Runnable singleTap = this::fireSingleTap;
 
@@ -199,7 +198,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     // ---------------------------------------------------------------- inputs
 
     @Override
-    public void render(List<IslandItem> next, boolean isPresent) {
+    public void render(List<IslandItem> next, boolean isPresent, int waiting) {
         if (closed) {
             return;
         }
@@ -225,6 +224,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if ((!present || privateMode || !isPresent) && composer != null) composer.close();
         IslandItem old = primary();
         items = next == null || privateMode || !present || !isPresent ? Collections.emptyList() : next;
+        waitingAlerts = items.isEmpty() ? 0 : waiting;
         String arrived = null;
         HashSet<String> ids = new HashSet<>();
         for (IslandItem item : items) {
@@ -332,6 +332,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         update();
     }
 
+    /** Clear the editor even if the phone woke before the off event was dispatched. */
+    public void screenOff() {
+        if (composer != null) composer.close();
+        render(Collections.emptyList(), false, 0);
+    }
+
     public void close() {
         closed = true;
         if (composer != null) composer.close();
@@ -398,6 +404,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         mode = next;
         stack = stackFor(primary);
         canvas.setStack(preferences.getBoolean("stack", true) ? stack : null);
+        canvas.setWaitingAlerts(primary != null && IslandItem.ALERT.equals(primary.kind) ? waitingAlerts : 0);
         String extra = next == IslandView.EXPANDED && canReply(primary) ? context.getString(R.string.reply) : null;
         canvas.setReply(extra, this::startReply);
         touch.describe(primary, secondary, next, dot, extra);
@@ -523,6 +530,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             return;
         }
         int left;
+        int top;
         int width;
         int height;
         if (mode == IslandView.EXPANDED && expanded) {
@@ -531,6 +539,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             // that sit below this one. A touch there still collapses the island through
             // ACTION_OUTSIDE.
             left = shield.left;
+            top = 0;
             width = Math.max(1, shield.width());
             height = Math.max(1, shield.bottom);
         } else {
@@ -540,23 +549,26 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             }
             left = (int) Math.floor(area.left);
             width = Math.max(1, (int) Math.ceil(area.right) - left);
-            height = Math.max(1, (int) Math.ceil(area.bottom + 4f * density));
+            // Don't cover the status bar above a pill placed below a notch.
+            // Keep the invisible touch area usable when Auto shrinks the drawing.
+            float padding = PillBounds.touchPadding(area.height(), density);
+            top = Math.max(0, (int) Math.floor(area.top - padding));
+            height = Math.max(1, (int) Math.ceil(area.bottom + padding) - top);
         }
-        if (!requestedTouch.isEmpty()) {
-            if (requestedTouch.left == left && requestedTouch.width() == width
-                    && requestedTouch.height() == height) return;
-        } else if (touchAttached && left == touchX && width == touchWidth && height == touchHeight) return;
+        Rect target = new Rect(left, top, left + width, top + height);
+        if (!requestedTouch.isEmpty() ? requestedTouch.equals(target)
+                : touchAttached && placedTouch.equals(target)) return;
         int request = ++placement;
-        requestedTouch.set(left, 0, left + width, height);
-        touchHandler.post(() -> placeTouch(request, left, width, height));
+        requestedTouch.set(target);
+        touchHandler.post(() -> placeTouch(request, target));
     }
 
     /** Runs on the touch thread. */
-    private void placeTouch(int request, int x, int width, int height) {
-        touchParams.x = x;
-        touchParams.y = 0;
-        touchParams.width = width;
-        touchParams.height = height;
+    private void placeTouch(int request, Rect target) {
+        touchParams.x = target.left;
+        touchParams.y = target.top;
+        touchParams.width = target.width();
+        touchParams.height = target.height();
         try {
             if (windowAdded) windows.updateViewLayout(touch, touchParams);
             else windows.addView(touch, touchParams);
@@ -575,9 +587,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 retryPlacement();
                 return;
             }
-            touchX = x;
-            touchWidth = width;
-            touchHeight = height;
+            placedTouch.set(target);
             retries = 0;
             main.removeCallbacks(retryWindow);
         });
@@ -614,7 +624,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             placement++;
             requestedTouch.setEmpty();
             touchAttached = false;
-            touchX = Integer.MIN_VALUE;
+            placedTouch.setEmpty();
             touchHandler.post(this::dropTouchWindow);
         }
     }
@@ -775,7 +785,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                     canvas.setPressedPart(onBubble ? IslandView.PART_BUBBLE : IslandView.PART_ISLAND);
                 }
                 if (mode == IslandView.COMPACT || mode == IslandView.WIDE) {
-                    main.postDelayed(longPress, LONG_PRESS_MS);
+                    main.postAtTime(longPress, event.getDownTime() + LONG_PRESS_MS);
                 }
                 return true;
             case MotionEvent.ACTION_MOVE: {
@@ -809,6 +819,14 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                     cancelGesture();
                     scheduleClose();
                     return true;
+                }
+                // Both events can reach the main thread together on a busy phone.
+                // Classify a stationary hold by its input timestamps in that case.
+                if (!longFired && !swiping && !scrubbing
+                        && (mode == IslandView.COMPACT || mode == IslandView.WIDE)
+                        && event.getEventTime() - event.getDownTime() >= LONG_PRESS_MS
+                        && Math.hypot(x - downX, y - downY) <= slop) {
+                    onLongPress();
                 }
                 scheduleClose();
                 if (scrubbing) {
@@ -975,7 +993,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if (item == null) {
             return;
         }
-        if (IslandItem.ALERT.equals(item.kind) && dy < -PillBounds.dismissDistance(downY, density)
+        if (IslandItem.ALERT.equals(item.kind) && dy <= -PillBounds.dismissDistance(downY, density)
                 && -dy > Math.abs(dx)) {
             if (item.dismiss != null) {
                 haptics.tick(canvas);
@@ -1146,6 +1164,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 if (secondary != null && state != IslandView.EXPANDED)
                     text.append(". ").append(context.getString(R.string.a11y_also, secondary.title));
                 if (extra != null) text.append(". ").append(context.getString(R.string.a11y_reply));
+                if (waitingAlerts > 0 && IslandItem.ALERT.equals(primary.kind)) {
+                    text.append(". ").append(context.getResources().getQuantityString(
+                            R.plurals.waiting_alerts, waitingAlerts, waitingAlerts));
+                }
                 if (stack != null && stack.count > 1)
                     text.append(". ").append(context.getString(R.string.stack_position, stack.position, stack.count));
                 options.addAll(primary.supported());

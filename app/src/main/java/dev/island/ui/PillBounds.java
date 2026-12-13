@@ -51,6 +51,10 @@ final class PillBounds {
         }
     }
 
+    static float touchPadding(float height, float density) {
+        return Math.max(4f * density, (48f * density - height) / 2f);
+    }
+
     /** A short island can start closer to the screen edge than a normal swipe distance. */
     static float dismissDistance(float downY, float density) {
         return Math.min(24f * density, Math.max(9f * density, downY * .55f));

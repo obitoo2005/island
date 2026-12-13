@@ -43,6 +43,13 @@ public final class LayoutTest {
             }
         }
         checkAutoFit();
+        for (float density : new float[]{1, 1.5f, 2.75f, 4}) {
+            for (int h : new int[]{22, 24, 26, 28, 48, 95}) {
+                float pad = PillBounds.touchPadding(h * density, density);
+                assert h * density + 2 * pad >= 48 * density;
+                assert pad >= 4 * density && pad <= 13 * density;
+            }
+        }
         checkPhoneMatrix();
         checkPlayer();
         checkMessageCards();
