@@ -93,7 +93,8 @@ public final class IslandConfig {
         Rect bounds = context.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
         int portrait = (int) Math.floor(Math.min(bounds.width(), bounds.height()) / density);
         int width = hole == null || IslandFit.needsClearance(portrait, hole.width() / density,
-                hole.height() / density) ? 0 : (int) Math.ceil(hole.width() / density);
+                hole.height() / density, hole.exactCenterX() / bounds.width())
+                ? 0 : (int) Math.ceil(hole.width() / density);
         return new IslandWidths(portrait, width, prefs(context).getInt(PRESET, 0));
     }
 

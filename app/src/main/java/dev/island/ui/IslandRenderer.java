@@ -697,7 +697,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 hole == null ? 0 : hole.width() / density, hole == null ? 0 : hole.top / density,
                 hole == null ? 0 : hole.height() / density,
                 classic ? 0 : IslandConfig.offset(preferences, "shape_h", -8, 14),
-                IslandConfig.offset(preferences, "shape_y", -16, 32), preferences.getInt(IslandConfig.PRESET, 0));
+                IslandConfig.offset(preferences, "shape_y", -16, 32), preferences.getInt(IslandConfig.PRESET, 0),
+                hole == null ? .5f : hole.exactCenterX() / screenWidth);
         if (fit.below) hole = null;
         float h = fit.height * density;
         float top = fit.top * density;

@@ -24,7 +24,8 @@ from `astra-6.3` at `b76a52c`. The standard package is `dev.island.astra` (build
 ## Automatic sizing
 
 Auto uses the shorter screen dimension in dp, the status bar and the camera outline or its
-reported bounds. Broad or tall notches move the pill below the camera. A large screen or a
+reported bounds. On corner-camera phones and phones with broad or tall notches, the pill
+sits below the status bar to leave the clock and system icons clear. A large screen or a
 tall status bar won't make it grow indefinitely. **Balanced** is the default.
 
 | Surface | Balanced Auto |

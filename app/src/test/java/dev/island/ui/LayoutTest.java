@@ -107,6 +107,14 @@ public final class LayoutTest {
     }
 
     private static void checkAutoFit() {
+        // 720 x 1600 at 360 dpi. The 24 dp lens itself fits, but a pill around
+        // that corner would erase the first digit of the clock in the status bar.
+        for (float position : new float[]{.075f, .925f}) {
+            IslandFit corner = new IslandFit(320, 41, 24, 11, 24, 0, 0, 0, position);
+            assert corner.below && corner.top == 41 && corner.height == 24;
+        }
+        IslandFit middle = new IslandFit(320, 41, 24, 11, 24, 0, 0, 0, .5f);
+        assert !middle.below && middle.top == 10 && middle.height == 26;
         for (int[] limits : new int[][]{{-8, 14}, {-48, 48}, {-16, 32}, {-18, 12}}) {
             int min = limits[0], max = limits[1];
             assert IslandFit.offset(1, min, max) == min;
@@ -159,6 +167,11 @@ public final class LayoutTest {
                                 }
                             }
                             for (float pos : new float[]{0, .13f, .48f, .5f, .87f, 1}) {
+                                IslandFit aligned = new IslandFit(screen, 40, lens, 4, height, 0, 0, preset, pos);
+                                if (lens > 0 && (pos < .25f || pos > .75f)) {
+                                    assert aligned.below && aligned.top >= 40 && aligned.top >= 4 + height;
+                                }
+                                if (lens == 0 || pos == .5f) assert aligned.below == fit.below;
                                 float hl = (screen - hole) * pos, hr = hl + hole;
                                 float center = PillBounds.center((hl + hr) / 2f, w.banner.auto, screen, 4);
                                 float half = w.banner.auto / 2f;
