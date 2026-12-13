@@ -126,6 +126,17 @@ public final class IslandItem {
         return null;
     }
 
+    /** Controls exposed by the source. Disabled transport slots are omitted from TalkBack. */
+    List<Action> supported() {
+        if (!MEDIA.equals(kind)) return actions;
+        List<Action> supported = new ArrayList<>(6);
+        if (previous != null) supported.add(previous);
+        if (toggle != null) supported.add(toggle);
+        if (next != null) supported.add(next);
+        supported.addAll(actions);
+        return supported;
+    }
+
     static boolean same(IslandItem first, IslandItem second) {
         return first == second || first != null && second != null && first.id.equals(second.id);
     }

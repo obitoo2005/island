@@ -20,19 +20,38 @@ public final class IslandHub {
     private static List<IslandItem> live = Collections.emptyList();
     private static boolean livePresent;
     private static List<IslandItem> preview;
+    private static final java.util.Set<Runnable> previewObservers = new java.util.HashSet<>();
 
     private IslandHub() {}
 
     public static void publish(List<IslandItem> items, boolean present) {
         live = items;
         livePresent = present;
+        if (preview != null && calling()) {
+            Samples.stop();
+            return;
+        }
         push();
     }
 
     /** Shows sample activities instead of live ones. Pass null to return to live activities. */
     public static void preview(List<IslandItem> items) {
+        if (items != null && calling()) {
+            Samples.stop();
+            return;
+        }
         preview = items;
         push();
+        for (Runnable observer : new java.util.ArrayList<>(previewObservers)) observer.run();
+    }
+
+    public static boolean calling() {
+        return livePresent && !live.isEmpty() && IslandItem.CALL.equals(live.get(0).kind);
+    }
+
+    static void observePreview(Runnable observer, boolean on) {
+        if (on) previewObservers.add(observer);
+        else previewObservers.remove(observer);
     }
 
     public static void stopPreview() {

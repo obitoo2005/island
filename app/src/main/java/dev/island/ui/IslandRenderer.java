@@ -89,6 +89,16 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private List<IslandItem> items = Collections.emptyList();
     private boolean present;
     private String selectedId;
+    private String pinnedId;
+    private StackControls stack;
+    private IslandItem pendingTap;
+    private final Runnable singleTap = this::fireSingleTap;
+
+    private void fireSingleTap() {
+        IslandItem expected = pendingTap;
+        pendingTap = null;
+        if (expected != null && expected.sameOpen(primary())) gesture(primary(), preferences.getInt("tap", 0));
+    }
     private boolean expanded;
     private int mode = IslandView.HIDDEN;
 
@@ -109,7 +119,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             if (composer != null) composer.close();
         } else if (IslandConfig.geometry(key)) refreshConfiguration();
         else if ("auto_close".equals(key)) scheduleClose();
-        else if ("privacy_dots".equals(key) || "mic_square".equals(key)
+        else if ("privacy_dots".equals(key) || "mic_square".equals(key) || "stack".equals(key)
                 || "lockscreen".equals(key) || "enabled".equals(key) || "idle".equals(key)) IslandHub.refresh();
     };
     private boolean swiping;
@@ -184,6 +194,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             focus.clear();
             known.clear();
             selectedId = null;
+            pinnedId = null;
+            cancelPendingTap();
             expanded = false;
             canvas.blank();
             removeWindows();
@@ -202,7 +214,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         known.clear();
         known.addAll(ids);
-        if (composer != null && !items.isEmpty() && IslandItem.CALL.equals(items.get(0).kind)) composer.close();
+        if (indexOf(pinnedId) < 0) pinnedId = null;
+        boolean calling = !items.isEmpty() && IslandItem.CALL.equals(items.get(0).kind);
+        if (composer != null && calling) composer.close();
         int at = indexOf(arrived);
         int selected = indexOf(selectedId);
         if (selected < 0 && indexOf(focus.previous()) >= 0
@@ -213,7 +227,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             selected = indexOf(selectedId);
             scheduleClose();
         }
-        if (at >= 0 && (selected < 0 || at < selected)) {
+        if (at >= 0 && (selected < 0 || at < selected) && (pinnedId == null
+                || temporary(items.get(at)) || IslandItem.CALL.equals(items.get(at).kind))) {
             IslandItem incoming = items.get(at);
             if (temporary(incoming) && old != null && !temporary(old)) {
                 focus.interrupt(old.id, expanded);
@@ -231,6 +246,17 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             expanded = false;
             if (items.isEmpty() || !temporary(items.get(0))) focus.clear();
         }
+        if (calling && !IslandItem.CALL.equals(primary().kind)) {
+            if (old != null && !temporary(old)) focus.interrupt(old.id, expanded);
+            selectedId = items.get(0).id;
+            expanded = false;
+        } else if (!calling && pinnedId != null && old != null
+                && (temporary(old) || IslandItem.CALL.equals(old.kind))
+                && !items.isEmpty() && !temporary(items.get(0))) {
+            selectedId = pinnedId;
+            focus.clear();
+        }
+        if (pendingTap != null && !pendingTap.sameOpen(primary())) cancelPendingTap();
         if (!expanded) main.removeCallbacks(closePanel);
         if (tracking && !sameTouchTarget()) {
             cancelGesture();
@@ -344,7 +370,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             expanded = false;
         }
         mode = next;
-        String extra = next == IslandView.EXPANDED && canReply(primary) ? "Reply" : null;
+        stack = stackFor(primary);
+        canvas.setStack(preferences.getBoolean("stack", true) ? stack : null);
+        String extra = next == IslandView.EXPANDED && canReply(primary) ? context.getString(R.string.reply) : null;
         canvas.setReply(extra, this::startReply);
         touch.describe(primary, secondary, next, dot, extra);
 
@@ -376,6 +404,38 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private IslandItem primary() {
         int index = indexOf(selectedId);
         return index < 0 ? null : items.get(index);
+    }
+
+    private StackControls stackFor(IslandItem item) {
+        if (item == null || IslandItem.CALL.equals(item.kind)) return null;
+        int at = indexOf(item.id), count = items.size();
+        String prev = items.get(Math.floorMod(at - 1, count)).id;
+        String next = items.get((at + 1) % count).id;
+        return new StackControls(context, count, at + 1, item.id.equals(pinnedId), prev, next,
+                count < 2 ? null : () -> switchBy(-1),
+                temporary(item) ? null : () -> togglePin(primary()),
+                count < 2 ? null : () -> switchBy(1));
+    }
+
+    private void switchBy(int direction) {
+        int at = indexOf(selectedId);
+        if (at < 0 || items.size() < 2 || IslandItem.CALL.equals(items.get(0).kind)) return;
+        focus.clear();
+        selectedId = items.get(Math.floorMod(at + direction, items.size())).id;
+        canvas.slide(direction);
+        scheduleClose();
+        update();
+    }
+
+    private void togglePin(IslandItem item) {
+        if (item == null || temporary(item) || IslandItem.CALL.equals(item.kind)) return;
+        pinnedId = item.id.equals(pinnedId) ? null : item.id;
+        selectedId = item.id;
+        focus.clear();
+        android.widget.Toast.makeText(context, context.getString(
+                pinnedId == null ? R.string.unpinned : R.string.pinned, item.title),
+                android.widget.Toast.LENGTH_SHORT).show();
+        update();
     }
 
     private IslandItem secondaryFor(IslandItem primary) {
@@ -612,6 +672,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.compactScale = Math.min(s, h / 33f);
         next.cx = cx;
         next.top = top;
+        next.availableHeight = shield.bottom - top;
         next.h = h;
         next.cutoutLeft = hole == null ? 0f : hole.left;
         next.cutoutRight = hole == null ? 0f : hole.right;
@@ -752,7 +813,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         canvas.setPressedPart(IslandView.PART_NONE);
         IslandItem target = onBubble ? secondaryFor(primary()) : primary();
         if (target != null) {
-            expand(target);
+            cancelPendingTap();
+            gesture(target, preferences.getInt("hold_action", 1));
         }
     }
 
@@ -770,6 +832,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             return;
         }
         if (onBubble) {
+            if (items.size() > 2 && preferences.getBoolean("stack", true)) {
+                switchBy(1);
+                return;
+            }
             IslandItem item = secondaryFor(primary());
             if (item != null) {
                 open(item);
@@ -777,8 +843,54 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             return;
         }
         if (mode != IslandView.IDLE) {
-            clickPrimary();
+            IslandItem item = primary();
+            int twice = preferences.getInt("double_tap", 0);
+            if (twice == 0 || item == null) {
+                gesture(item, preferences.getInt("tap", 0));
+            } else if (pendingTap != null && pendingTap.sameOpen(item)
+                    && Math.hypot(x - lastTapX, y - lastTapY) < 36f * density) {
+                cancelPendingTap();
+                gesture(item, twice);
+            } else {
+                cancelPendingTap();
+                pendingTap = item;
+                lastTapX = x;
+                lastTapY = y;
+                main.postDelayed(singleTap, ViewConfiguration.getDoubleTapTimeout());
+            }
         }
+    }
+
+    private float lastTapX, lastTapY;
+
+    private void cancelPendingTap() {
+        pendingTap = null;
+        main.removeCallbacks(singleTap);
+    }
+
+    private void gesture(IslandItem item, int action) {
+        if (item == null || !interactive()) return;
+        switch (action) {
+            case 1 -> expand(item);
+            case 2 -> {
+                if (items.size() > 1 && !IslandItem.CALL.equals(item.kind)) switchBy(1);
+                else expand(item);
+            }
+            case 3 -> {
+                if (temporary(item) || IslandItem.CALL.equals(item.kind)) expand(item);
+                else togglePin(item);
+            }
+            case 4 -> {
+                if (item.toggle != null) run(item.toggle);
+                else expand(item);
+            }
+            default -> open(item);
+        }
+    }
+
+    private boolean interactive() {
+        return !closed && present && !privateMode && composer == null && mode != IslandView.HIDDEN
+                && IslandConfig.unlocked(context) && !IslandConfig.privateSharing(context);
     }
 
     private void clickPrimary() {
@@ -801,7 +913,14 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void swipe(float dx, float dy) {
+        cancelPendingTap();
         float threshold = 24f * density;
+        if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) && items.size() > 1) {
+            int direction = dx < 0 ? 1 : -1;
+            switchBy(preferences.getBoolean("reverse_swipe", false) ? -direction : direction);
+            haptics.tick(canvas);
+            return;
+        }
         if (mode == IslandView.EXPANDED) {
             if (dy < -threshold && -dy > Math.abs(dx)) {
                 haptics.tick(canvas);
@@ -821,14 +940,6 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             }
         } else if (dy > threshold && dy > Math.abs(dx)) {
             expand(item);
-        } else if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) && items.size() > 1) {
-            int index = indexOf(selectedId);
-            if (index >= 0) {
-                focus.clear();
-                selectedId = items.get(Math.floorMod(index + (dx < 0 ? 1 : -1), items.size())).id;
-                haptics.tick(canvas);
-                update();
-            }
         }
     }
 
@@ -875,11 +986,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 if (!closed) main.post(IslandHub::refresh);
             });
         } catch (RuntimeException unavailable) {
-            android.widget.Toast.makeText(context, "Open the app to reply", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(context, R.string.open_to_reply, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         if (!editor.showEditor()) {
-            android.widget.Toast.makeText(context, "Open the app to reply", android.widget.Toast.LENGTH_SHORT).show();
+            android.widget.Toast.makeText(context, R.string.open_to_reply, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         composer = editor;
@@ -956,9 +1067,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
      * runs on the touch thread and hands every event to the main thread.
      */
     private final class Touch extends View {
-        private String described = "";
-        private volatile IslandItem extraItem;
-        private volatile String extraName;
+        // Published on this window's thread. Retain IDs only for identical targets, so
+        // a delayed accessibility request cannot pick up a replacement action.
+        private IslandItem describedItem;
+        private int describedState;
+        private int nextId = 0x03000000;
+        private final android.util.SparseArray<IslandItem.Action> commands = new android.util.SparseArray<>();
 
         Touch(Context context) {
             super(context);
@@ -971,41 +1085,73 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
 
         void describe(IslandItem primary, IslandItem secondary, int state, int dot, String extra) {
-            extraItem = extra == null ? null : primary;
-            extraName = extra;
-            String text;
+            StringBuilder text = new StringBuilder();
+            java.util.ArrayList<IslandItem.Action> options = new java.util.ArrayList<>();
             if (primary == null) {
-                text = getContext().getString(R.string.app_name);
+                text.append(context.getString(R.string.app_name));
             } else {
-                StringBuilder builder = new StringBuilder(primary.title);
-                if (!primary.subtitle.isEmpty()) {
-                    builder.append(", ").append(primary.subtitle);
+                text.append(primary.title);
+                if (!primary.subtitle.isEmpty()) text.append(", ").append(primary.subtitle);
+                if (IslandItem.TRIP.equals(primary.kind) && text.indexOf(primary.compactTitle) < 0) {
+                    text.append(", ").append(primary.compactTitle);
                 }
-                if (IslandItem.TRIP.equals(primary.kind) && builder.indexOf(primary.compactTitle) < 0) {
-                    builder.append(", ").append(primary.compactTitle);
+                if (primary.indeterminate) text.append(", ").append(context.getString(R.string.a11y_progress));
+                else if (primary.progress >= 0 && text.indexOf(primary.progress + "%") < 0)
+                    text.append(", ").append(primary.progress).append('%');
+                if (state == IslandView.EXPANDED) text.append(", ").append(context.getString(R.string.a11y_expanded));
+                if (secondary != null && state != IslandView.EXPANDED)
+                    text.append(". ").append(context.getString(R.string.a11y_also, secondary.title));
+                if (extra != null) text.append(". ").append(context.getString(R.string.a11y_reply));
+                if (stack != null && stack.count > 1)
+                    text.append(". ").append(context.getString(R.string.stack_position, stack.position, stack.count));
+                options.addAll(primary.supported());
+                if (primary.seek != null && primary.duration > 0) {
+                    options.add(local(R.string.seek_back, "seekBack", () -> seekBy(-10000)));
+                    options.add(local(R.string.seek_forward, "seekForward", () -> seekBy(10000)));
                 }
-                if (primary.indeterminate) builder.append(", in progress");
-                else if (primary.progress >= 0 && builder.indexOf(primary.progress + "%") < 0) {
-                    builder.append(", ").append(primary.progress).append('%');
-                }
-                if (state == IslandView.EXPANDED) {
-                    builder.append(", expanded");
-                }
-                if (secondary != null && state != IslandView.EXPANDED) {
-                    builder.append(". Also ").append(secondary.title);
-                }
-                text = builder.toString();
+                if (extra != null) options.add(local(R.string.reply, "reply", IslandRenderer.this::startReply));
+                if (primary.dismiss != null) options.add(local(R.string.dismiss, "dismiss", primary.dismiss));
+                if (stack != null) options.addAll(stack.actions());
             }
-            if (extra != null) text += ". " + extra + " available";
-            if (dot == PrivacyDot.MIC) text += ". Microphone active";
-            if (dot == PrivacyDot.CAMERA) text += ". Camera busy";
-            if (!text.equals(described)) {
-                String description = text;
-                described = description;
-                touchHandler.post(() -> setContentDescription(description));
-            }
+            if (dot == PrivacyDot.MIC) text.append(". ").append(context.getString(R.string.a11y_microphone));
+            if (dot == PrivacyDot.CAMERA) text.append(". ").append(context.getString(R.string.a11y_camera));
+            String description = text.toString();
+            touchHandler.post(() -> {
+                boolean same = describedItem != null && describedItem.sameTarget(primary)
+                        && describedState == state && commands.size() == options.size();
+                for (int i = 0; same && i < options.size(); i++) {
+                    same = IslandItem.Action.same(commands.valueAt(i), options.get(i));
+                }
+                describedItem = primary;
+                describedState = state;
+                if (!same) commands.clear();
+                for (int i = 0; i < options.size(); i++) {
+                    if (same) commands.setValueAt(i, options.get(i));
+                    else commands.put(++nextId, options.get(i));
+                }
+                if (!description.contentEquals(getContentDescription() == null ? "" : getContentDescription())) {
+                    setContentDescription(description);
+                } else if (!same && isAttachedToWindow()) {
+                    sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+                }
+            });
         }
 
+        private IslandItem.Action local(int name, String id, Runnable task) {
+            return new IslandItem.Action(context.getString(name), 0, null, task, "island:" + id);
+        }
+
+        private void seekBy(long offset) {
+            IslandItem current = primary();
+            if (current == null || current.seek == null) return;
+            long at = PlaybackTimeline.position(current.position, current.positionTime,
+                    android.os.SystemClock.elapsedRealtime(), current.playing ? current.speed : 0f, current.duration);
+            current.seek.accept(Math.max(0, Math.min(current.duration, at + offset)));
+        }
+
+        // Raw touch is resolved against the visible sub-control on the main thread.
+        // Accessibility clicks instead use performClick and the named actions below.
+        @android.annotation.SuppressLint("ClickableViewAccessibility")
         @Override
         public boolean onTouchEvent(MotionEvent event) {
             MotionEvent copy = MotionEvent.obtain(event);
@@ -1022,23 +1168,47 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         @Override
         public boolean performClick() {
             super.performClick();
-            main.post(IslandRenderer.this::clickPrimary);
+            IslandItem expected = describedItem;
+            main.post(() -> {
+                if (interactive() && expected != null && expected.sameOpen(primary())) clickPrimary();
+            });
             return true;
         }
 
         @Override
         public boolean performLongClick() {
-            main.post(IslandRenderer.this::togglePrimary);
+            IslandItem expected = describedItem;
+            main.post(() -> {
+                if (interactive() && expected != null && expected.sameTarget(primary())) togglePrimary();
+            });
             return true;
         }
 
         @Override
         public boolean performAccessibilityAction(int action, Bundle args) {
-            if (action != R.id.island_action) return super.performAccessibilityAction(action, args);
-            IslandItem expected = extraItem;
-            if (expected == null) return false;
+            IslandItem.Action selected = commands.get(action);
+            if (selected == null) return super.performAccessibilityAction(action, args);
+            IslandItem expected = describedItem;
+            int expectedState = describedState;
             main.post(() -> {
-                if (expected == primary()) startReply();
+                IslandItem current = primary();
+                if (!interactive() || expected == null || !expected.sameTarget(current) || expectedState != mode) return;
+                if ("island:reply".equals(selected.command)) {
+                    if (expected.reply == current.reply) startReply();
+                } else if ("island:dismiss".equals(selected.command)) {
+                    if (expected.dismiss == current.dismiss) run(selected);
+                } else if ("island:seekBack".equals(selected.command) || "island:seekForward".equals(selected.command)) {
+                    if (expected.sameSeek(current)) run(selected);
+                } else {
+                    java.util.ArrayList<IslandItem.Action> valid = new java.util.ArrayList<>(current.supported());
+                    if (stack != null) valid.addAll(stack.actions());
+                    for (IslandItem.Action option : valid) {
+                        if (IslandItem.Action.same(selected, option)) {
+                            run(option);
+                            break;
+                        }
+                    }
+                }
             });
             return true;
         }
@@ -1047,11 +1217,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             info.setClassName("android.widget.Button");
-            String label = extraName;
-            if (label != null) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.island_action, label));
+            for (int i = 0; i < commands.size(); i++) {
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                        commands.keyAt(i), commands.valueAt(i).label));
+            }
             info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
-                    AccessibilityNodeInfo.ACTION_LONG_CLICK,
-                    mode == IslandView.EXPANDED ? "Collapse" : "Show details"));
+                    AccessibilityNodeInfo.ACTION_LONG_CLICK, context.getString(
+                    describedState == IslandView.EXPANDED ? R.string.collapse : R.string.show_details)));
         }
     }
 }
