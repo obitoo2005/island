@@ -188,6 +188,11 @@ public final class IslandSmoke extends Instrumentation {
                         .getDisplayMetrics().heightPixels / 4;
             });
             int x = pill.centerX(), y = pill.centerY();
+            // This player deliberately has no MediaSession activity, just like some music apps.
+            shell("input keyevent KEYCODE_HOME");
+            await("the launcher before tapping music", () -> find("Opened from Island") == null);
+            shell("input tap " + x + " " + y);
+            await("the music app to open without a session activity", () -> find("Opened from Island") != null);
             shell("input swipe " + x + " " + y + " " + x + " " + y + " 650");
             await("the player to expand", () -> island("Test song, expanded") != null);
             SystemClock.sleep(900);
@@ -295,12 +300,11 @@ public final class IslandSmoke extends Instrumentation {
             playback(second, false);
             await("first player taking over again", () -> primaryPlayer("First song", "Pause"));
 
-            // The centre of the 48 dp footer is a label. A tap must neither pin nor open.
+            // Off by default. A tap where the old footer used to be must land outside the card.
             SystemClock.sleep(700);
+            if (island("First song, expanded") == null) throw new AssertionError("Player collapsed early");
             shell("input tap " + center + " " + (bottom + Math.round(24 * dp)));
-            SystemClock.sleep(300);
-            if (island("First song, expanded") == null || action("First song", "Unpin", false))
-                throw new AssertionError("Counter acted like a button");
+            await("no empty space for a hidden switcher", () -> island("First song, expanded") == null);
 
             TimerActivity.message(getContext(), "Switch during alert", false);
             await("an interruption with two players", () -> island("Switch during alert") != null);
@@ -484,12 +488,30 @@ public final class IslandSmoke extends Instrumentation {
 
     private void verifyReply() throws Exception {
         TimerActivity.ReplySink.received = null;
+        shell("am start -W --activity-clear-top -n " + islandPackage + "/dev.island.MainActivity");
+        click("Customize Andronymic");
+        click("Replies and switcher, Quick replies");
+        if (find("Activity switcher").isChecked()) throw new AssertionError("Unexpected switcher default");
+        click("Quick replies");
+        try {
+            TimerActivity.message(getContext(), "Replies disabled", false);
+            expandMessage("Replies disabled");
+            await("expanded message with replies off", () -> island("Replies disabled, expanded") != null);
+            if (island("Reply available") != null || action("Replies disabled", "Reply", false))
+                throw new AssertionError("Disabled reply action remained available");
+        } finally {
+            TimerActivity.clearMessage(getContext());
+            click("Quick replies");
+        }
+        shell("input keyevent KEYCODE_HOME");
         TimerActivity.message(getContext(), "Local reply check", false);
         expandMessage("Local reply check");
         await("the fixture reply button", () -> island("Reply available") != null);
         extra("Reply");
         await("an open reply editor", () -> replyEditor() != null);
         SystemClock.sleep(400);
+        if (find("Send") == null || find("Send").isEnabled())
+            throw new AssertionError("Empty reply can be submitted");
         shell("input text LocalOnly");
         await("text in the editor", () -> hasDraft("LocalOnly"));
         if (TimerActivity.ReplySink.received != null) throw new AssertionError("Sent before confirmation");

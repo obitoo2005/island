@@ -21,6 +21,10 @@ public final class ProfileTest {
         assert !ProfileSchema.allowed("shape_width_music_percent", 101);
         assert !ProfileSchema.allowed("mode", "2");
         assert !ProfileSchema.allowed("previews", 1);
+        for (String option : new String[]{"quick_replies", "activity_switcher", "stack"}) {
+            assert ProfileSchema.allowed(option, false) && ProfileSchema.allowed(option, true);
+            assert !ProfileSchema.allowed(option, "true");
+        }
         assert ProfileSchema.allowed("excluded", Set.of("org.test", "android"));
         assert !ProfileSchema.allowed("excluded", Set.of("org.test", 10));
         assert ProfileSchema.allowed("alert_style:org.test", "PRIVATE");

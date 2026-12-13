@@ -35,7 +35,7 @@ public final class SettingsActivity extends Activity {
 
     private enum Screen {
         HOME, NOTIFICATIONS, SIZING, ACTIVITIES, PRIVACY, CONTROLS, PILL, PLAYER, CARDS, STUDIO,
-        DIAGNOSTICS, APPEARANCE, PROFILES
+        DIAGNOSTICS, APPEARANCE, PROFILES, REPLIES
     }
 
     private String title(Screen screen) { return getResources().getStringArray(R.array.screen_titles)[screen.ordinal()]; }
@@ -75,6 +75,7 @@ public final class SettingsActivity extends Activity {
         switch (screen) {
             case HOME:
                 link(Screen.NOTIFICATIONS, R.drawable.ic_messages);
+                link(Screen.REPLIES, R.drawable.ic_reply);
                 link(Screen.SIZING, R.drawable.ic_size);
                 link(Screen.ACTIVITIES, R.drawable.ic_activity);
                 link(Screen.PRIVACY, R.drawable.ic_privacy);
@@ -87,6 +88,7 @@ public final class SettingsActivity extends Activity {
                 link(Screen.DIAGNOSTICS, R.drawable.ic_privacy);
                 break;
             case NOTIFICATIONS: notifications(); break;
+            case REPLIES: replyControls(); break;
             case SIZING: sizeMenu(); break;
             case ACTIVITIES: activities(); break;
             case PRIVACY: privacyOptions(); break;
@@ -183,6 +185,22 @@ public final class SettingsActivity extends Activity {
         updateExcluded();
         card.addView(excluded);
         note(getString(R.string.exclude_help));
+    }
+
+    private void replyControls() {
+        Switch replies = toggle(getString(R.string.quick_reply), "quick_replies", true);
+        note(getString(R.string.quick_reply_help));
+        Button example = action(getString(R.string.try_reply), () -> dev.island.ui.ReplyComposer.preview(this));
+        example.setEnabled(replies.isChecked());
+        replies.setOnCheckedChangeListener((button, on) -> {
+            prefs.edit().putBoolean("quick_replies", on).apply();
+            example.setEnabled(on);
+        });
+        card.addView(example);
+        divider();
+        toggle(getString(R.string.switcher), "activity_switcher", false);
+        note(getString(R.string.switcher_help));
+        card.addView(action(getString(R.string.try_switcher), () -> Samples.start(this)));
     }
 
     private void privacyOptions() {

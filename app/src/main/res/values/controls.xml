@@ -4,7 +4,10 @@
     <string name="card_duration">Card duration</string>
     <string name="styles_help">Override the card style for individual apps. Global filters still apply.</string>
     <string name="quick_reply">Quick replies</string>
-    <string name="quick_reply_help">Reply from an expanded message when the app supports it. Only Send submits your text.</string>
+    <string name="quick_reply_help">Show a reply arrow on supported messages. Only the send arrow submits your text.</string>
+    <string name="try_reply">Try a sample reply</string>
+    <string name="sample_reply_app">Sample</string>
+    <string name="sample_reply_done">Sample only. Nothing was sent.</string>
     <string name="exclude_help">Excluded apps stay out of alerts, media and live activities.</string>
     <string name="private_mode">Privacy mode</string>
     <string name="indicators">Microphone and camera indicators</string>
@@ -49,4 +52,6 @@
     <string name="reply_sent">Reply passed to app</string>
     <string name="reply_failed">Couldn’t reply. Open the latest message.</string>
     <string name="build_code">%1$d</string>
+    <string name="sample_reply_hint">Try typing here</string>
+    <string name="player_unavailable">This player can’t be opened right now.</string>
 </resources>

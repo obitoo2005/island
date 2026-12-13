@@ -1,13 +1,13 @@
-# Andronymic 7.0.1
+# Andronymic 7.0.2
 
 An Android 12+ notification and live activity overlay. This branch, `gpt-persistent`, starts
-from `astra-6.3` at `b76a52c`. The standard package is `dev.island.astra` (build 70001).
+from `astra-6.3` at `b76a52c`. The standard package is `dev.island.astra` (build 70002).
 
 ## Install
 
-1. Install **Andronymic-7.0.1.apk** for testing. An update to an existing installation requires
+1. Install **Andronymic-7.0.2.apk** for testing. An update to an existing installation requires
    the same signing key. To keep a differently signed installation, use the separate
-   **Andronymic-Preview-7.0.1.apk** build and grant access to **Andronymic Preview**.
+   **Andronymic-Preview-7.0.2.apk** build and grant access to **Andronymic Preview**.
    Each installation has its own settings. Run only one overlay at a time.
 2. Enable the app. Follow the highlighted **Enable Accessibility** button, select the
    matching installation in Android settings and return.
@@ -59,12 +59,15 @@ how Andronymic uses permissions.
   Add **Andronymic privacy** from the Android Quick Settings tile editor for one-tap access.
   Turn it on before sharing your screen and off when finished. It only affects Andronymic.
   Android's own banners and other apps stay visible.
-- **Quick replies** appear on expanded cards when the originating app supplies a compatible
-  free-text reply action. Hold a compact message, tap the **reply arrow** on the right, check the recipient and app,
-  then tap **Send**. The app receives the response through Android RemoteInput. Andronymic does
-  not store drafts. Cancel, screen lock, privacy mode or a two-minute timeout closes the editor.
-  A changed or missing message requires reopening the conversation. Turn off **Quick replies**
-  to hide the button.
+- **Customize Andronymic → Replies and switcher** has independent switches for quick replies
+  and the activity arrows. **Try a sample reply** opens the editor without contacting anyone.
+  **Try two activities** shows a timer and a player so you can try switching.
+- **Quick replies** appear when the originating app supports a free-text response and message
+  previews are allowed. Expand a message and tap the reply arrow. Check the sender, app and
+  message, then type. The up arrow enables when there is text. Only tapping that arrow submits
+  a response to the originating app through Android RemoteInput. The close button, screen lock,
+  privacy mode or a two-minute timeout discards the draft. Reopen a changed conversation before
+  replying. You can also turn off **Quick replies** under **Notifications**.
 - **Deliveries and rides** use status updates in notifications. The English fallback recognizes
   common delivery and ride phrases. Numeric progress and milestones come from the source app.
   No GPS or network connection is used. Ordinary status posts expire after two hours at most.
@@ -76,13 +79,14 @@ how Andronymic uses permissions.
 
 ## New controls and activities
 
-- **Activity stack** counts additional activities in the side bubble when three or more
-  are running. Swipe between sessions or use the arrows on an expanded activity to switch.
-  The count between the arrows is a label. A single player needs no extra row.
-  Pinning remains available through an optional pill gesture and TalkBack. Calls take priority.
+- **Activity switcher** is off by default. Turn it on for the ‹ 1 / 2 › row under expanded
+  cards when multiple activities are running. The count is a label. You can always swipe
+  sideways or use TalkBack. **Live activities → Activity count bubble** controls the compact
+  count separately. Pinning remains available through a gesture or TalkBack. Calls take priority.
 - **Music player** offers shuffle, repeat and favorite when the session supplies those actions.
   When you switch music apps, the island follows the playing session as the old one pauses.
   You can still select a paused player without a track update switching it back.
+  Tapping a player like Spotify that provides no session shortcut opens its launcher entry.
   You can display the audio route, set a paused-player timeout, adjust artwork corners and
   tint, or enable the battery-saving waveform. This mode stops waveform motion and updates
   the expanded timeline once a second. It also activates in Android power-saving mode.
@@ -163,8 +167,8 @@ Pull requests targeting `astra-6.3` or `gpt-persistent` run the core regression 
 Ordinary pushes skip hosted jobs. Include `[build-apk]` in the head commit message only
 when you want Actions to build and lint. The hosted runner uses a temporary test signing key.
 
-For the device smoke test, use an unlocked test phone with both grants, **All** notification mode, no demo playing
-and Do Not Disturb off. The fixture posts a timer and message, checks swipe, duplicate and tap
+For the device smoke test, use an unlocked test phone with both grants, **All** notification mode,
+quick replies on, the activity switcher off, no demo playing and Do Not Disturb off. The fixture posts a timer and message, checks swipe, duplicate and tap
 behavior, then temporarily changes and restores the ringer. Use a test device.
 
 ```sh

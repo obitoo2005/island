@@ -55,7 +55,7 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell wm dismiss-keyguard
 adb shell svc power stayon true
-adb install Andronymic-7.0.1.apk
+adb install Andronymic-7.0.2.apk
 fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
 # Android 14 exercises the full onboarding flow. Other images run the same signed APK
@@ -106,11 +106,11 @@ PY
   adb shell input tap "$x" "$y"
 }
 wait_for_screen "Customize Andronymic" setup
-if grep -Fq 'text="7.0.1"' view.xml; then echo "Unexpected version on home screen"; exit 1; fi
+if grep -Fq 'text="7.0.2"' view.xml; then echo "Unexpected version on home screen"; exit 1; fi
 tap about
 wait_for_screen "About Andronymic" about
-grep -Fq 'text="7.0.1"' view.xml
-grep -Fq 'text="70001"' view.xml
+grep -Fq 'text="7.0.2"' view.xml
+grep -Fq 'text="70002"' view.xml
 tap about_back
 wait_for_screen "Customize Andronymic"
 tap customize

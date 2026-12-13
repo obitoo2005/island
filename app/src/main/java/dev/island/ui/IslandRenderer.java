@@ -3,6 +3,7 @@ package dev.island.ui;
 import android.app.ActivityOptions;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.graphics.Insets;
@@ -128,7 +129,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         } else if (IslandConfig.geometry(key) || "landscape".equals(key) || "fullscreen".equals(key)
                 || key != null && key.startsWith("look_")) refreshConfiguration();
         else if ("auto_close".equals(key)) scheduleClose();
-        else if ("privacy_dots".equals(key) || "mic_square".equals(key) || "stack".equals(key)
+        else if ("privacy_dots".equals(key) || "mic_square".equals(key) || "stack".equals(key) || "activity_switcher".equals(key)
                 || "lockscreen".equals(key) || "enabled".equals(key) || "idle".equals(key)) IslandHub.refresh();
     }
     private boolean swiping;
@@ -414,7 +415,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         mode = next;
         stack = stackFor(primary);
-        canvas.setStack(preferences.getBoolean("stack", true) ? stack : null);
+        canvas.setStack(stack);
         canvas.setWaitingAlerts(primary != null && IslandItem.ALERT.equals(primary.kind) ? waitingAlerts : 0);
         String extra = next == IslandView.EXPANDED && canReply(primary) ? context.getString(R.string.reply) : null;
         canvas.setReply(extra, this::startReply);
@@ -463,6 +464,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         String prev = items.get(Math.floorMod(at - 1, count)).id;
         String next = items.get((at + 1) % count).id;
         return new StackControls(context, count, at + 1, item.id.equals(pinnedId), prev, next,
+                preferences.getBoolean("stack", true), preferences.getBoolean("activity_switcher", false),
                 count < 2 ? null : () -> switchBy(-1),
                 temporary(item) ? null : () -> togglePin(primary()),
                 count < 2 ? null : () -> switchBy(1));
@@ -1081,9 +1083,25 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             expanded = false;
             update();
         }
-        if (item.openIntent != null && !send(item.openIntent, from)) {
+        boolean launched = item.openIntent != null && send(item.openIntent, from);
+        if (!launched && IslandItem.MEDIA.equals(item.kind)
+                && item.source instanceof android.media.session.MediaSession.Token) {
+            // Some controllers (including Spotify) have no session activity. Resolve the
+            // selected session's own launcher at tap time, never a notification or URL.
+            try {
+                Intent app = context.getPackageManager().getLaunchIntentForPackage(item.packageName);
+                if (app != null && app.getComponent() != null
+                        && item.packageName.equals(app.getComponent().getPackageName())) {
+                    context.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), launchOptions(from).toBundle());
+                    return;
+                }
+            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                // The source app can disappear after the last playback callback.
+            }
+            android.widget.Toast.makeText(context, R.string.player_unavailable, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
+        if (item.openIntent != null && !launched) return;
         if (item.openAction != null) {
             item.openAction.run();
         }
@@ -1106,19 +1124,17 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
     }
 
+    private ActivityOptions launchOptions(RectF from) {
+        if (from == null || !canvasAttached || from.isEmpty()) return ActivityOptions.makeBasic();
+        return ActivityOptions.makeScaleUpAnimation(canvas, Math.round(from.left),
+                Math.round(from.top), Math.max(1, Math.round(from.width())),
+                Math.max(1, Math.round(from.height())));
+    }
+
     private boolean send(PendingIntent intent, RectF from) {
         Bundle options = null;
         if (intent.isActivity()) {
-            ActivityOptions launch;
-            if (from != null && canvasAttached && !from.isEmpty()) {
-                // The app grows out of the island, like an iPhone opening a Live Activity. The
-                // canvas window sits at the screen origin, so island coordinates need no offset.
-                launch = ActivityOptions.makeScaleUpAnimation(canvas, Math.round(from.left),
-                        Math.round(from.top), Math.max(1, Math.round(from.width())),
-                        Math.max(1, Math.round(from.height())));
-            } else {
-                launch = ActivityOptions.makeBasic();
-            }
+            ActivityOptions launch = launchOptions(from);
             if (Build.VERSION.SDK_INT >= 34) {
                 launch.setPendingIntentBackgroundActivityStartMode(Build.VERSION.SDK_INT >= 36
                         ? ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
