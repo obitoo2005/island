@@ -4,58 +4,41 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowInsets;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.CheckedTextView;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.text.Collator;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 
 /** Framework-only settings. Changes are published immediately to both services. */
 public final class SettingsActivity extends Activity {
     private static final int WHITE = 0xfff6f7f4, MUTED = 0xffb8bfbd, MINT = 0xffc1ed9d;
     private SharedPreferences prefs;
     private LinearLayout page, card;
-    private Button preview, excluded, styles;
+    private Button preview, excluded, stop, reset, sampleChoice;
+    private TextView previewState, overlayState, listenerState, scheduleState;
     private Switch privacy;
-    private final Runnable updatePreview = () -> preview.setText(
-            IslandHub.previewing() ? "Stop preview" : "Preview music");
+    private final Runnable updatePreview = this::updateSample;
+    private final Runnable updateStatus = this::updateStatus;
+    private ProfileManager profiles;
 
     private enum Screen {
-        HOME("Customize"), NOTIFICATIONS("Notifications"), SIZING("Size and position"),
-        ACTIVITIES("Live activities"), PRIVACY("Privacy"), CONTROLS("Controls and haptics"),
-        PILL("Pill and position"), PLAYER("Music player"), CARDS("Activity cards");
-
-        final String title;
-        Screen(String title) { this.title = title; }
+        HOME, NOTIFICATIONS, SIZING, ACTIVITIES, PRIVACY, CONTROLS, PILL, PLAYER, CARDS, STUDIO,
+        DIAGNOSTICS, APPEARANCE, PROFILES
     }
+
+    private String title(Screen screen) { return getResources().getStringArray(R.array.screen_titles)[screen.ordinal()]; }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -79,23 +62,29 @@ public final class SettingsActivity extends Activity {
         for (Screen candidate : Screen.values()) {
             if (candidate.name().equals(target)) screen = candidate;
         }
-        setTitle(screen.title);
+        setTitle(title(screen));
         Button back = action(getString(R.string.back), this::finish);
         back.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_back, 0, 0, 0);
         back.setCompoundDrawablePadding(dp(4));
         page.addView(back);
-        TextView title = text(screen.title, 30, WHITE, true);
+        TextView title = text(title(screen), 30, WHITE, true);
         title.setAccessibilityHeading(true);
         title.setPadding(0, dp(6), 0, dp(20));
         page.addView(title);
         newCard();
         switch (screen) {
             case HOME:
-                link(Screen.NOTIFICATIONS, "Message style, replies and apps", R.drawable.ic_messages);
-                link(Screen.SIZING, "Pill, player and pop-ups", R.drawable.ic_size);
-                link(Screen.ACTIVITIES, "Calls, music and system events", R.drawable.ic_activity);
-                link(Screen.PRIVACY, "Indicators and lock screen", R.drawable.ic_privacy);
-                link(Screen.CONTROLS, "Vibration and auto-collapse", R.drawable.ic_controls);
+                link(Screen.NOTIFICATIONS, R.drawable.ic_messages);
+                link(Screen.SIZING, R.drawable.ic_size);
+                link(Screen.ACTIVITIES, R.drawable.ic_activity);
+                link(Screen.PRIVACY, R.drawable.ic_privacy);
+                link(Screen.CONTROLS, R.drawable.ic_controls);
+                section(getString(R.string.configuration));
+                link(Screen.APPEARANCE, R.drawable.ic_size);
+                link(Screen.PROFILES, R.drawable.ic_controls);
+                section(getString(R.string.tools));
+                link(Screen.STUDIO, R.drawable.ic_activity);
+                link(Screen.DIAGNOSTICS, R.drawable.ic_privacy);
                 break;
             case NOTIFICATIONS: notifications(); break;
             case SIZING: sizeMenu(); break;
@@ -105,10 +94,18 @@ public final class SettingsActivity extends Activity {
             case PILL: pillOptions(); break;
             case PLAYER: playerOptions(); break;
             case CARDS: cardOptions(); break;
+            case STUDIO: studio(); break;
+            case DIAGNOSTICS: diagnostics(); break;
+            case APPEARANCE: appearance(); break;
+            case PROFILES:
+                profiles = new ProfileManager(this, card, prefs);
+                profiles.show();
+                break;
         }
     }
 
-    private void link(Screen target, String detail, int icon) {
+    private void link(Screen target, int icon) {
+        String detail = getResources().getStringArray(R.array.screen_details)[target.ordinal()];
         if (card.getChildCount() != 0) {
             View rule = new View(this);
             rule.setBackgroundColor(0xff303436);
@@ -124,7 +121,7 @@ public final class SettingsActivity extends Activity {
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
         row.setBackgroundResource(ripple.resourceId);
         row.setFocusable(true);
-        row.setContentDescription(target.title + ", " + detail);
+        row.setContentDescription(title(target) + ", " + detail);
         row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View v,
                     android.view.accessibility.AccessibilityNodeInfo info) {
@@ -140,7 +137,7 @@ public final class SettingsActivity extends Activity {
         row.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
         LinearLayout labels = column();
         labels.setPaddingRelative(dp(16), 0, dp(8), 0);
-        labels.addView(text(target.title, 17, WHITE, true));
+        labels.addView(text(title(target), 17, WHITE, true));
         labels.addView(text(detail, 14, MUTED, false));
         labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
@@ -153,23 +150,20 @@ public final class SettingsActivity extends Activity {
     }
 
     private void notifications() {
-        String[] modes = {"Off", "Important", "Smart", "All"};
-        String[] hints = {"Live activities stay on. Message cards are hidden.",
-                "Only high-importance alerts open a card.",
-                "High-importance alerts open a card. Regular alerts stay compact.",
-                "Show a card for every eligible alert. Silent channels and Do Not Disturb stay quiet."};
+        String[] modes = getResources().getStringArray(R.array.notification_modes);
+        String[] hints = getResources().getStringArray(R.array.notification_hints);
         Button mode = new Button(this, null, 0, R.style.AccessButton);
         card.addView(mode);
         TextView hint = text("", 14, MUTED, false);
         card.addView(hint);
         Runnable refresh = () -> {
             int selected = IslandConfig.mode(prefs);
-            mode.setText("Notification mode · " + modes[selected] + "  ›");
+            mode.setText(getString(R.string.choice_label, getString(R.string.notification_mode), modes[selected]));
             hint.setText(hints[selected]);
         };
         refresh.run();
         mode.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("Notification mode")
+                .setTitle(R.string.notification_mode)
                 .setSingleChoiceItems(modes, IslandConfig.mode(prefs), (dialog, index) -> {
                     prefs.edit().putInt("mode", index).apply();
                     refresh.run();
@@ -179,12 +173,13 @@ public final class SettingsActivity extends Activity {
         toggle("Show sender and message", "previews", true);
         note("Screenshots and recordings include the Island. Turn this off to hide message previews.");
         slider("Card duration", "hold", 2, 10, 5, false);
-        styles = action("Notification styles by app  ›", () -> chooseApps(true));
-        card.addView(styles);
+        toggle(getString(R.string.group_count), "group_count", true);
+        note(getString(R.string.group_help));
+        card.addView(action(getString(R.string.style_title), () -> apps(AppPicker.Mode.STYLE)));
         note("Override the card style for individual apps. Global filters still apply.");
         toggle("Quick replies", "quick_replies", true);
         note("Reply from an expanded message when the app supports it. Only Send submits your text.");
-        excluded = action("", () -> chooseApps(false));
+        excluded = action("", () -> apps(AppPicker.Mode.EXCLUDE));
         updateExcluded();
         card.addView(excluded);
         note("Excluded apps stay out of alerts, media and live activities.");
@@ -193,6 +188,12 @@ public final class SettingsActivity extends Activity {
     private void privacyOptions() {
         privacy = toggle("Privacy mode", IslandConfig.PRIVACY, false);
         note(getString(R.string.privacy_help));
+        scheduleState = text("", 15, MINT, true);
+        card.addView(scheduleState);
+        toggle(getString(R.string.schedule_label), PrivacySchedule.ENABLED, false);
+        timeButton(R.string.from, PrivacySchedule.START, PrivacySchedule.NIGHT);
+        timeButton(R.string.until, PrivacySchedule.END, PrivacySchedule.MORNING);
+        note(getString(R.string.schedule_help));
         divider();
         toggle("Microphone and camera indicators", "privacy_dots", true);
         note(getString(R.string.indicators_help));
@@ -204,9 +205,11 @@ public final class SettingsActivity extends Activity {
     }
 
     private void sizeMenu() {
-        link(Screen.PILL, "Width, height and alignment", R.drawable.ic_size);
-        link(Screen.PLAYER, "Artwork, playback controls and width", R.drawable.ic_music);
-        link(Screen.CARDS, "Messages, calls and alerts", R.drawable.ic_messages);
+        link(Screen.PILL, R.drawable.ic_size);
+        link(Screen.PLAYER, R.drawable.ic_music);
+        link(Screen.CARDS, R.drawable.ic_messages);
+        link(Screen.APPEARANCE, R.drawable.ic_size);
+        link(Screen.STUDIO, R.drawable.ic_activity);
         section("Reset");
         card.addView(action("Reset all widths", () -> resetGeometry(true)));
         card.addView(action("Reset size and position", () -> resetGeometry(false)));
@@ -230,6 +233,16 @@ public final class SettingsActivity extends Activity {
         widthSlider(card, "Expanded player", widths.player);
         slider("Player content size", IslandConfig.PLAYER_SIZE, -1, 1, 0, true);
         note("Hold the music pill to see the player. The size slider changes artwork, text and controls together. 50% is Auto.");
+        section(getString(R.string.playback));
+        choice(R.string.linger, "linger", R.array.linger_options, 3, 0);
+        toggle(getString(R.string.media_actions), "media_actions", true);
+        note(getString(R.string.media_help));
+        toggle(getString(R.string.output), "output", false);
+        note(getString(R.string.output_hint));
+        toggle(getString(R.string.economy), "look_economy", false);
+        note(getString(R.string.economy_help));
+        toggle(getString(R.string.music_tint), "look_tint", true);
+        choice(R.string.rounding, "look_corners", R.array.corners, 2, 0);
     }
 
     private void cardOptions() {
@@ -244,18 +257,83 @@ public final class SettingsActivity extends Activity {
     }
 
     private void activities() {
-        toggle("Calls", "show_call", true);
-        toggle("Music and video", "show_media", true);
-        toggle("Timers and alarms", "show_timer", true);
-        toggle("Navigation", "show_navigation", true);
-        toggle("Deliveries and rides", "show_trip", true);
-        note("Show status, arrival estimates and progress supplied by supported apps.");
-        toggle("Downloads and progress", "show_progress", true);
-        toggle("Other ongoing activities", "show_activity", true);
-        section("System events");
-        toggle("Charging", "show_charging", true);
+        toggle(getString(R.string.stack), "stack", true);
+        note(getString(R.string.stack_help));
+        card.addView(action(getString(R.string.per_app), () -> apps(AppPicker.Mode.RULES)));
+        note(getString(R.string.rule_detail));
+        divider();
+        String[] names = getResources().getStringArray(R.array.kinds);
+        for (int i = 0; i < ActivityRules.KINDS.length; i++) {
+            if (i == 7) {
+                section(getString(R.string.live_updates));
+                note(getString(R.string.event_hint));
+            }
+            toggle(names[i], "show_" + ActivityRules.KINDS[i], true);
+        }
+        note(getString(R.string.rule_footnote));
+        section(getString(R.string.system_events));
+        toggle(getString(R.string.charging), "show_charging", true);
+        toggle(getString(R.string.charge_estimate), "charge_estimate", true);
+        note(getString(R.string.charge_hint));
         toggle("Ringer changes", "show_ringer", true);
-        toggle("Headphones", "show_headphones", true);
+        toggle(getString(R.string.headphones), "show_headphones", true);
+    }
+
+    private void appearance() {
+        choice(R.string.presets, IslandConfig.PRESET, R.array.preset_names, 0, -1);
+        note(getString(R.string.preset_help));
+        link(Screen.STUDIO, R.drawable.ic_activity);
+        section(getString(R.string.motion));
+        choice(R.string.speed, "look_speed", R.array.speed_names, 1, 0);
+        choice(R.string.bounce, "look_bounce", R.array.bounce_names, 2, 0);
+        section(getString(R.string.effects));
+        toggle(getString(R.string.glow), "look_glow", false);
+        toggle(getString(R.string.shadow), "look_shadow", false);
+        toggle(getString(R.string.music_tint), "look_tint", true);
+        choice(R.string.rounding, "look_corners", R.array.corners, 2, 0);
+    }
+
+    private void choice(int label, String key, int options, int fallback, int offset) {
+        Button button = action("", () -> {});
+        String[] labels = getResources().getStringArray(options);
+        Runnable update = () -> button.setText(getString(R.string.choice_label, getString(label),
+                labels[prefs.getInt(key, fallback) - offset]));
+        button.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(label)
+                .setSingleChoiceItems(labels, prefs.getInt(key, fallback) - offset, (dialog, i) -> {
+                    prefs.edit().putInt(key, i + offset).apply();
+                    update.run();
+                    dialog.dismiss();
+                }).setNegativeButton(android.R.string.cancel, null).show());
+        update.run();
+        card.addView(button);
+    }
+
+    private void timeButton(int title, String key, int fallback) {
+        Button button = action("", () -> {});
+        Runnable update = () -> {
+            int minute = prefs.getInt(key, fallback);
+            java.util.Calendar clock = java.util.Calendar.getInstance();
+            clock.set(java.util.Calendar.HOUR_OF_DAY, minute / 60);
+            clock.set(java.util.Calendar.MINUTE, minute % 60);
+            button.setText(getString(R.string.time_choice, getString(title),
+                    android.text.format.DateFormat.getTimeFormat(this).format(clock.getTime())));
+        };
+        update.run();
+        button.setOnClickListener(v -> {
+            int minute = prefs.getInt(key, fallback);
+            new android.app.TimePickerDialog(this, (picker, hour, min) -> {
+                boolean start = PrivacySchedule.START.equals(key);
+                int other = prefs.getInt(start ? PrivacySchedule.END : PrivacySchedule.START,
+                        start ? PrivacySchedule.MORNING : PrivacySchedule.NIGHT);
+                if (hour * 60 + min == other) {
+                    Toast.makeText(this, R.string.time_invalid, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                prefs.edit().putInt(key, hour * 60 + min).apply();
+                update.run();
+            }, minute / 60, minute % 60, android.text.format.DateFormat.is24HourFormat(this)).show();
+        });
+        card.addView(button);
     }
 
     private void controls() {
@@ -279,43 +357,160 @@ public final class SettingsActivity extends Activity {
         note("Feel a firm tap when expanding and a light tick for controls and swipes. Privacy indicators stay silent.");
         slider("Auto-collapse", "auto_close", 0, 20, 8, false);
         note("Set to Off to keep manually expanded panels open. Drag the music timeline to seek when your player supports it.");
+        section(getString(R.string.gesture_title));
+        choice(R.string.gesture_tap, "tap", R.array.gesture_options, 0, 0);
+        choice(R.string.gesture_hold, "hold_action", R.array.gesture_options, 1, 0);
+        choice(R.string.gesture_double, "double_tap", R.array.double_options, 0, 0);
+        toggle(getString(R.string.reverse), "reverse_swipe", false);
+        note(getString(R.string.gesture_help));
+        section(getString(R.string.display));
+        toggle(getString(R.string.landscape), "landscape", false);
+        choice(R.string.fullscreen, "fullscreen", R.array.fullscreen_modes, 0, 0);
+        note(getString(R.string.fullscreen_help));
+        toggle(getString(R.string.game_mode), "game_mode", false);
+        note(getString(R.string.game_help));
+    }
+
+    private void studio() {
+        previewState = text("", 18, WHITE, true);
+        previewState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        card.addView(previewState);
+        note(getString(R.string.studio_hint));
+        String[] names = getResources().getStringArray(R.array.preview_names);
+        sampleChoice = action(getString(R.string.preview_none), () -> new AlertDialog.Builder(this)
+                .setTitle(R.string.studio).setSingleChoiceItems(names,
+                        Samples.current() == null ? -1 : Samples.current().ordinal(), (dialog, index) -> {
+                            dialog.dismiss();
+                            Samples.start(this, Samples.Kind.values()[index]);
+                        }).setNegativeButton(android.R.string.cancel, null).show());
+        card.addView(sampleChoice);
+        reset = action(getString(R.string.reset_preview), () -> {
+            if (Samples.current() != null) {
+                Samples.Kind sample = Samples.current();
+                Samples.stop();
+                Samples.start(this, sample);
+            }
+        });
+        stop = action(getString(R.string.stop_preview), Samples::stop);
+        card.addView(reset);
+        card.addView(stop);
+        note(getString(R.string.sample_no_close));
+        section(getString(R.string.studio_fit));
+        link(Screen.PILL, R.drawable.ic_size);
+        link(Screen.CARDS, R.drawable.ic_messages);
+        link(Screen.PLAYER, R.drawable.ic_music);
+        link(Screen.APPEARANCE, R.drawable.ic_controls);
+        link(Screen.NOTIFICATIONS, R.drawable.ic_messages);
+    }
+
+    private void updateSample() {
+        if (preview != null) preview.setText(IslandHub.previewing() ? R.string.stop_preview : R.string.preview_music);
+        if (previewState == null) return;
+        Samples.Kind sample = Samples.current();
+        reset.setEnabled(sample != null);
+        stop.setEnabled(sample != null);
+        if (IslandConfig.privateSharing(this)) {
+            previewState.setText(R.string.preview_private);
+        } else if (sample == null) {
+            previewState.setText(IslandHub.calling() ? R.string.preview_call : R.string.studio);
+        } else {
+            previewState.setText(getString(R.string.preview_active,
+                    getResources().getStringArray(R.array.preview_names)[sample.ordinal()]));
+        }
+    }
+
+    private void diagnostics() {
+        overlayState = text("", 16, WHITE, true);
+        listenerState = text("", 16, WHITE, true);
+        card.addView(overlayState);
+        card.addView(listenerState);
+        card.addView(action(getString(R.string.fix_access), () -> {
+            String destination = !IslandService.isEnabled(this) || !IslandHub.connected()
+                    ? android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
+                    : android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS;
+            try { startActivity(new Intent(destination)); }
+            catch (RuntimeException unavailable) {
+                Toast.makeText(this, R.string.settings_unavailable, Toast.LENGTH_SHORT).show();
+            }
+        }));
+        card.addView(action(getString(R.string.retry_connection),
+                () -> dev.island.events.IslandListener.reconnect(this)));
+        section(getString(R.string.why));
+        toggle(getString(R.string.decisions), Diagnostics.KEY, false);
+        note(getString(R.string.diagnostic_help));
+        card.addView(action(getString(R.string.choose_app), () -> apps(AppPicker.Mode.DIAGNOSE)));
+        card.addView(action(getString(R.string.clear_decisions), () -> {
+            Diagnostics.clear();
+            Toast.makeText(this, R.string.cleared, Toast.LENGTH_SHORT).show();
+        }));
+        link(Screen.NOTIFICATIONS, R.drawable.ic_messages);
+        link(Screen.ACTIVITIES, R.drawable.ic_activity);
+        link(Screen.PRIVACY, R.drawable.ic_privacy);
+    }
+
+    private void updateStatus() {
+        if (overlayState != null) {
+            boolean listenerGranted = getSystemService(android.app.NotificationManager.class)
+                    .isNotificationListenerAccessGranted(new android.content.ComponentName(this,
+                            dev.island.events.IslandListener.class));
+            displayStatus(overlayState, R.string.overlay_status, IslandService.isEnabled(this), IslandHub.connected());
+            displayStatus(listenerState, R.string.listener_status, listenerGranted, dev.island.events.IslandListener.connected());
+        }
+        syncPrivacy();
+        if (overlayState != null || scheduleState != null || previewState != null) {
+            page.removeCallbacks(updateStatus);
+            page.postDelayed(updateStatus, 2000L);
+        }
+    }
+
+    private void displayStatus(TextView view, int label, boolean granted, boolean connected) {
+        view.setText(getString(R.string.diagnostic_status, getString(label),
+                getString(connected ? R.string.service_ready : granted ? R.string.service_waiting : R.string.service_missing)));
+        view.setTextColor(connected ? MINT : WHITE);
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (preview != null) updatePreview.run();
-        syncPrivacy();
+        IslandHub.observePreview(updatePreview, true);
+        updateStatus();
         prefs.registerOnSharedPreferenceChangeListener(privacyChange);
     }
 
     private final SharedPreferences.OnSharedPreferenceChangeListener privacyChange = (p, key) -> {
-        if (IslandConfig.PRIVACY.equals(key)) syncPrivacy();
+        if (PrivacySchedule.affects(key)) syncPrivacy();
+        if (Diagnostics.KEY.equals(key)) Diagnostics.setEnabled(p.getBoolean(key, false));
     };
 
     private void syncPrivacy() {
         boolean hidden = IslandConfig.privateSharing(this);
-        if (privacy != null) privacy.setChecked(hidden);
+        if (privacy != null) privacy.setChecked(prefs.getBoolean(IslandConfig.PRIVACY, false));
+        if (scheduleState != null) {
+            scheduleState.setVisibility(IslandConfig.scheduled(prefs) ? View.VISIBLE : View.GONE);
+            scheduleState.setText(R.string.active_schedule);
+        }
         if (preview != null) preview.setEnabled(!hidden);
+        if (sampleChoice != null) sampleChoice.setEnabled(!hidden);
+        updateSample();
     }
 
     @Override protected void onPause() {
         prefs.unregisterOnSharedPreferenceChangeListener(privacyChange);
+        IslandHub.observePreview(updatePreview, false);
+        page.removeCallbacks(updateStatus);
         super.onPause();
     }
 
-    @Override protected void onDestroy() {
-        if (preview != null) preview.removeCallbacks(updatePreview);
-        super.onDestroy();
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (profiles != null && result == RESULT_OK && data != null && data.getData() != null) {
+            profiles.transfer(request, data.getData());
+        }
     }
 
     private void togglePreview() {
-        preview.removeCallbacks(updatePreview);
         if (IslandHub.previewing()) Samples.stop();
-        else if (prefs.getBoolean("enabled", false) && IslandHub.connected()) {
-            Samples.startMusic(this);
-            preview.postDelayed(updatePreview, 120_100);
-        } else Toast.makeText(this, R.string.preview_setup, Toast.LENGTH_SHORT).show();
-        updatePreview.run();
+        else Samples.startMusic(this);
+        updateSample();
     }
 
     private Switch toggle(String title, String key, boolean def) {
@@ -434,123 +629,13 @@ public final class SettingsActivity extends Activity {
         card.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
     }
 
-    private Set<String> blocked() {
-        return new HashSet<>(prefs.getStringSet("excluded", Collections.emptySet()));
+    private void apps(AppPicker.Mode mode) {
+        new AppPicker(this, prefs, this::updateExcluded).open(mode);
     }
 
     private void updateExcluded() {
-        excluded.setText(getString(R.string.excluded_count, blocked().size()));
-    }
-
-    private void chooseApps(boolean editStyles) {
-        Button launch = editStyles ? styles : excluded;
-        launch.setEnabled(false);
-        Set<String> selected = blocked();
-        if (editStyles) {
-            for (String key : prefs.getAll().keySet()) {
-                if (key.startsWith(AlertStyle.PREFIX)) selected.add(key.substring(AlertStyle.PREFIX.length()));
-            }
-        }
-        new Thread(() -> {
-            PackageManager pm = getPackageManager();
-            Map<String,String> labels = new HashMap<>();
-            Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-            try {
-                for (ResolveInfo info : pm.queryIntentActivities(query, 0)) {
-                    String pkg = info.activityInfo.packageName;
-                    if (!pkg.equals(getPackageName())) labels.put(pkg, info.loadLabel(pm).toString());
-                }
-            } catch (RuntimeException unavailable) { /* retain any previously excluded packages */ }
-            for (String pkg : selected) labels.putIfAbsent(pkg, pkg);
-            List<String> packages = new ArrayList<>(labels.keySet());
-            Collator order = Collator.getInstance();
-            packages.sort((a, b) -> order.compare(labels.get(a), labels.get(b)));
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                launch.setEnabled(true);
-                showApps(packages, labels, selected, editStyles);
-            });
-        }, "app-list").start();
-    }
-
-    private void showApps(List<String> packages, Map<String,String> labels, Set<String> selected, boolean editStyles) {
-        LinearLayout holder = column();
-        holder.setPadding(dp(16), dp(8), dp(16), 0);
-        EditText search = new EditText(this);
-        search.setSingleLine();
-        search.setHint("Search apps");
-        holder.addView(search);
-        ListView list = new ListView(this);
-        List<String> visible = new ArrayList<>(packages);
-        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this,
-                editStyles ? android.R.layout.simple_list_item_1 : android.R.layout.simple_list_item_multiple_choice, visible) {
-            @Override public View getView(int i, View recycled, ViewGroup parent) {
-                String pkg = getItem(i);
-                if (editStyles) {
-                    LinearLayout row = recycled == null ? column() : (LinearLayout) recycled;
-                    if (recycled == null) {
-                        row.setPadding(dp(8), dp(10), dp(8), dp(10));
-                        row.addView(text("", 16, WHITE, true));
-                        row.addView(text("", 14, MINT, false));
-                    }
-                    ((TextView) row.getChildAt(0)).setText(labels.get(pkg));
-                    ((TextView) row.getChildAt(1)).setText(IslandConfig.blocked(prefs, pkg)
-                            ? getString(R.string.excluded_label) : IslandConfig.style(prefs, pkg).label);
-                    return row;
-                }
-                CheckedTextView row = (CheckedTextView) super.getView(i, recycled, parent);
-                row.setText(labels.get(pkg));
-                row.setChecked(selected.contains(pkg));
-                return row;
-            }
-        };
-        list.setAdapter(adapter);
-        list.setOnItemClickListener((parent, view, index, id) -> {
-            String pkg = visible.get(index);
-            if (editStyles) {
-                if (IslandConfig.blocked(prefs, pkg)) {
-                    Toast.makeText(this, "Remove this app from Excluded apps first", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                AlertStyle[] values = AlertStyle.values();
-                String[] options = new String[values.length];
-                for (int i = 0; i < values.length; i++) options[i] = values[i].label;
-                new AlertDialog.Builder(this).setTitle(labels.get(pkg))
-                        .setSingleChoiceItems(options, IslandConfig.style(prefs, pkg).ordinal(), (dialog, which) -> {
-                            String key = AlertStyle.PREFIX + pkg;
-                            if (values[which] == AlertStyle.DEFAULT) prefs.edit().remove(key).apply();
-                            else prefs.edit().putString(key, values[which].name()).apply();
-                            adapter.notifyDataSetChanged();
-                            dialog.dismiss();
-                        }).setNegativeButton("Cancel", null).show();
-                return;
-            }
-            if (!selected.add(pkg)) selected.remove(pkg);
-            adapter.notifyDataSetChanged();
-        });
-        holder.addView(list, new LinearLayout.LayoutParams(-1, dp(320)));
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable input) {
-                String query = input.toString().trim().toLowerCase(Locale.ROOT);
-                visible.clear();
-                for (String pkg : packages) {
-                    if ((labels.get(pkg) + " " + pkg).toLowerCase(Locale.ROOT).contains(query)) visible.add(pkg);
-                }
-                adapter.notifyDataSetChanged();
-            }
-        });
-        if (editStyles) {
-            new AlertDialog.Builder(this).setTitle("Notification styles").setView(holder)
-                    .setPositiveButton("Done", null).show();
-            return;
-        }
-        new AlertDialog.Builder(this).setTitle(R.string.exclude_title).setView(holder)
-                .setPositiveButton("Save", (dialog, button) -> {
-                    prefs.edit().putStringSet("excluded", selected).apply();
-                    updateExcluded();
-                }).setNegativeButton("Cancel", null).show();
+        if (excluded != null) excluded.setText(getString(R.string.excluded_count,
+                prefs.getStringSet("excluded", Collections.emptySet()).size()));
     }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }

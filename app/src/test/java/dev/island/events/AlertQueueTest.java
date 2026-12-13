@@ -74,6 +74,9 @@ public final class AlertQueueTest {
         assert q.countAfter("b","chat","2",false) == 2;
         assert q.countAfter("b","chat","3",true) == 2;
         assert q.current(100,5000).equals("second");
+        assert !q.replace("first", "stale");
+        assert q.replace("second", "thumbnail") && q.current(101,5000).equals("thumbnail");
+        assert q.deadline() == 5100;
         q.offer("c","other","3",false,"other",200);
         q.offer("b","chat","4",false,"latest",4900);
         assert q.current(5100,5000).equals("other");

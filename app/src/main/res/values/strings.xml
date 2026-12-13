@@ -1,5 +1,15 @@
 <resources>
     <string name="app_name">Andronymic</string>
+    <string name="local_output">This device</string>
+    <string name="remote_output">Remote playback</string>
+    <string name="unfavorite">Remove favorite</string>
+    <string name="like">Like</string>
+    <string name="unlike">Remove like</string>
+    <string name="charging">Charging</string>
+    <string name="charge_eta">Full by %1$s</string>
+    <string name="silent">Silent</string>
+    <string name="vibrate">Vibrate</string>
+    <string name="ring">Ring</string>
     <string name="new_notification">New notification</string>
     <string name="grouped_title">%1$d · %2$s</string>
     <string name="previous_activity">Previous activity</string>

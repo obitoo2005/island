@@ -34,6 +34,7 @@ import dev.island.IslandFit;
 import dev.island.IslandWidths;
 import dev.island.IslandConfig;
 import dev.island.ActivityRules;
+import dev.island.PrivacySchedule;
 import dev.island.R;
 
 /**
@@ -79,8 +80,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private final Runnable longPress = this::onLongPress;
 
     private IslandView.Metrics metrics;
-    private boolean portrait = true;
+    private boolean orientationAllowed = true;
     private boolean hasCutout;
+    private boolean fullscreen;
+    private boolean watchingInsets;
     /** Where the expanded island's touch window may reach, clear of system gesture edges. */
     private final Rect shield = new Rect();
     private boolean canvasAttached;
@@ -111,17 +114,24 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private IslandItem downItem;
     private IslandView.Hit downHit;
     private int downMode;
-    private final SharedPreferences.OnSharedPreferenceChangeListener changes = (prefs, key) -> {
-        if (IslandConfig.PRIVACY.equals(key)) {
-            if (prefs.getBoolean(IslandConfig.PRIVACY, false)) IslandHub.stopPreview();
+    private final SharedPreferences.OnSharedPreferenceChangeListener changes = this::settingsChanged;
+
+    private void settingsChanged(SharedPreferences prefs, String key) {
+        if (PrivacySchedule.affects(key)) {
+            if (IslandConfig.privateSharing(context)) IslandHub.stopPreview();
             IslandHub.refresh();
         } else if (ActivityRules.affectsCards(key)) {
             if (composer != null) composer.close();
-        } else if (IslandConfig.geometry(key)) refreshConfiguration();
+            if ("previews".equals(key)) IslandHub.refreshSamples();
+        } else if ("output".equals(key) || "media_actions".equals(key)) {
+            refreshConfiguration();
+            IslandHub.refreshSamples();
+        } else if (IslandConfig.geometry(key) || "landscape".equals(key) || "fullscreen".equals(key)
+                || key != null && key.startsWith("look_")) refreshConfiguration();
         else if ("auto_close".equals(key)) scheduleClose();
         else if ("privacy_dots".equals(key) || "mic_square".equals(key) || "stack".equals(key)
                 || "lockscreen".equals(key) || "enabled".equals(key) || "idle".equals(key)) IslandHub.refresh();
-    };
+    }
     private boolean swiping;
     private boolean longFired;
     private boolean onBubble;
@@ -137,6 +147,14 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         haptics = new Haptics(service);
         sensors = new SensorIndicators(service, main, IslandHub::refresh);
         canvas = new IslandView(service, this);
+        canvas.setOnApplyWindowInsetsListener((v, insets) -> {
+            boolean hiddenBars = !insets.isVisible(WindowInsets.Type.statusBars());
+            if (hiddenBars != fullscreen) {
+                fullscreen = hiddenBars;
+                main.post(this::update);
+            }
+            return insets;
+        });
         touch = new Touch(service);
         touchThread = new HandlerThread("island-touch", Process.THREAD_PRIORITY_DISPLAY);
         touchThread.start();
@@ -238,7 +256,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             selectedId = arrived;
             expanded = false;
             if (IslandItem.CHARGING.equals(incoming.kind) || IslandItem.RINGER.equals(incoming.kind)) {
-                if (portrait) haptics.notice(canvas);
+                if (orientationAllowed) haptics.notice(canvas);
             }
         }
         if (indexOf(selectedId) < 0) {
@@ -306,7 +324,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         if (tracking) cancelGesture();
         measure();
-        if (!portrait && composer != null) composer.close();
+        if ((!orientationAllowed || fullscreen && preferences.getInt("fullscreen", 0) == 2)
+                && composer != null) composer.close();
         update();
     }
 
@@ -324,8 +343,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     // ---------------------------------------------------------------- scene
 
     @Override public void welcome() {
-        if (closed || welcome != null || !items.isEmpty() || !portrait || !IslandConfig.unlocked(context)
-                || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
+        if (closed || welcome != null || !items.isEmpty() || !orientationAllowed || !IslandConfig.unlocked(context)
+                || preferences.getInt("look_speed", 1) == 3 || !android.animation.ValueAnimator.areAnimatorsEnabled()) return;
         welcome = android.animation.ValueAnimator.ofFloat(0f, 1f, 0f);
         welcome.setDuration(1500);
         welcome.addUpdateListener(a -> canvas.welcome((float) a.getAnimatedValue()));
@@ -341,8 +360,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void update() {
-        if (closed || composer != null) return;
-        boolean visible = present && portrait && !privateMode;
+        if (closed) return;
+        int behavior = fullscreen ? preferences.getInt("fullscreen", 0) : 0;
+        watchingInsets = present && orientationAllowed && !privateMode && behavior != 0;
+        if (composer != null && (behavior == 2 || !orientationAllowed)) composer.close();
+        if (composer != null) return;
+        boolean visible = present && orientationAllowed && !privateMode && behavior != 2;
         sensors.setWatching(visible && preferences.getBoolean("privacy_dots", true));
         int dot = sensors.current();
         boolean square = preferences.getBoolean("mic_square", false);
@@ -354,10 +377,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         IslandItem secondary = secondaryFor(primary);
         int next;
-        if (!present || !portrait || metrics == null) {
+        if (!present || !orientationAllowed || metrics == null || behavior == 2) {
             next = IslandView.HIDDEN;
         } else if (primary == null) {
-            next = (privateMode || dot != PrivacyDot.NONE || welcome != null || idleEnabled()) ? IslandView.IDLE : IslandView.HIDDEN;
+            next = (privateMode || dot != PrivacyDot.NONE || welcome != null || behavior == 0 && idleEnabled()) ? IslandView.IDLE : IslandView.HIDDEN;
         } else if (expanded || (IslandItem.ALERT.equals(primary.kind) && !primary.compactAlert)) {
             // A new notification shows as an expanded card, like a banner in the island.
             next = IslandView.EXPANDED;
@@ -376,6 +399,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         canvas.setReply(extra, this::startReply);
         touch.describe(primary, secondary, next, dot, extra);
 
+        if (next == IslandView.HIDDEN && watchingInsets && canvasAttached) {
+            // Keep a transparent, non-touchable surface to receive the status bar's return.
+            cancelPendingTap();
+            canvas.blank();
+            removeTouch();
+            return;
+        }
         if (next == IslandView.HIDDEN && (!present || !canvasAttached)) {
             // Screen off or locked: no one is watching, so drop the windows immediately.
             canvas.setScene(null, IslandView.HIDDEN, null);
@@ -479,7 +509,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     @Override
     public void onSettled() {
-        if (canvas.mode() == IslandView.HIDDEN) {
+        if (canvas.mode() == IslandView.HIDDEN && !watchingInsets) {
             removeWindows();
         }
     }
@@ -608,7 +638,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         WindowMetrics maximum = windows.getMaximumWindowMetrics();
         Rect bounds = maximum.getBounds();
         int screenWidth = bounds.width();
-        portrait = bounds.height() >= screenWidth;
+        orientationAllowed = bounds.height() >= screenWidth || preferences.getBoolean("landscape", false);
+        if (!canvasAttached) fullscreen = false;
 
         int status = 0;
         try {
@@ -669,6 +700,14 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.s = s;
         next.cardScale = PillBounds.cardScale(s);
         next.typeScale = PillBounds.typeScale(context.getResources().getConfiguration().fontScale);
+        next.speed = preferences.getInt("look_speed", 1);
+        next.bounce = preferences.getInt("look_bounce", 2);
+        next.glow = preferences.getBoolean("look_glow", false);
+        next.shadow = preferences.getBoolean("look_shadow", false);
+        next.tint = preferences.getBoolean("look_tint", true);
+        next.rounding = preferences.getInt("look_corners", 2);
+        next.economy = preferences.getBoolean("look_economy", false)
+                || context.getSystemService(android.os.PowerManager.class).isPowerSaveMode();
         next.compactScale = Math.min(s, h / 33f);
         next.cx = cx;
         next.top = top;
@@ -683,7 +722,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.playerW = density * IslandConfig.width(preferences, widths.player);
         next.player = new PlayerLayout(shortSide, s, next.playerW,
                 hole == null ? 0f : hole.bottom + 4f * density - top,
-                IslandConfig.offset(preferences, IslandConfig.PLAYER_SIZE, -1, 1));
+                IslandConfig.offset(preferences, IslandConfig.PLAYER_SIZE, -1, 1),
+                preferences.getBoolean("output", false));
         next.expandedW = density * (classic ? widths.expanded.auto : IslandConfig.width(preferences, widths.expanded));
         float radiusChange = classic ? 0f : IslandConfig.offset(preferences, "shape_r", -18, 12);
         next.expandedRadius = Math.max(16f * density, 44f * s + radiusChange * density);
@@ -1092,6 +1132,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             } else {
                 text.append(primary.title);
                 if (!primary.subtitle.isEmpty()) text.append(", ").append(primary.subtitle);
+                if (!primary.output.isEmpty()) text.append(", ").append(primary.output);
                 if (IslandItem.TRIP.equals(primary.kind) && text.indexOf(primary.compactTitle) < 0) {
                     text.append(", ").append(primary.compactTitle);
                 }

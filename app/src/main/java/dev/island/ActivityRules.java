@@ -1,6 +1,5 @@
 package dev.island;
 
-import android.content.SharedPreferences;
 
 /** A disabled global activity or an excluded app always takes precedence. */
 public final class ActivityRules {
@@ -13,9 +12,9 @@ public final class ActivityRules {
 
     public static String key(String pkg, String kind) { return PREFIX + kind + ":" + pkg; }
 
-    public static boolean enabled(SharedPreferences prefs, String pkg, String kind) {
-        return prefs.getBoolean("show_" + kind, true)
-                && (pkg == null || !IslandConfig.blocked(prefs, pkg) && prefs.getBoolean(key(pkg, kind), true));
+    public static boolean known(String kind) {
+        for (String k : KINDS) if (k.equals(kind)) return true;
+        return false;
     }
 
     public static boolean affectsCards(String key) {

@@ -7,11 +7,15 @@ final class PlayerLayout {
     final float buttonY, buttonHalfSize, spacing;
 
     PlayerLayout(float screenDp, float unit, float width, float cameraClearance, float adjustment) {
+        this(screenDp, unit, width, cameraClearance, adjustment, false);
+    }
+
+    PlayerLayout(float screenDp, float unit, float width, float cameraClearance, float adjustment, boolean output) {
         float auto = Math.max(.82f, Math.min(.86f, .84f * screenDp / 360f));
         float fraction = auto + adjustment * (adjustment < 0 ? auto - .80f : 1f - auto);
         scale = unit * fraction;
         headerInset = Math.max(0f, cameraClearance - 18f * scale);
-        seekY = 96f * scale;
+        seekY = (output ? 114f : 96f) * scale;
         seekInset = 64f * scale;
         seekHalfHeight = 15f * unit;
 

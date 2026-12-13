@@ -19,7 +19,13 @@ public final class IslandService extends AccessibilityService {
     private IslandRenderer renderer;
     private final android.content.BroadcastReceiver screen = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent intent) {
-            if (!IslandConfig.unlocked(c) && IslandHub.previewing()) Samples.stop();
+            if (android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(intent.getAction())) {
+                if (renderer != null) renderer.refreshConfiguration();
+                return;
+            }
+            if (Intent.ACTION_TIME_TICK.equals(intent.getAction())
+                    && !IslandConfig.prefs(c).getBoolean(PrivacySchedule.ENABLED, false)) return;
+            if ((!IslandConfig.unlocked(c) || IslandConfig.privateSharing(c)) && IslandHub.previewing()) Samples.stop();
             dev.island.events.IslandListener.refreshIfConnected();
             IslandHub.refresh();
         }
@@ -48,6 +54,10 @@ public final class IslandService extends AccessibilityService {
             android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
             filter.addAction(Intent.ACTION_SCREEN_ON);
             filter.addAction(Intent.ACTION_USER_PRESENT);
+            filter.addAction(Intent.ACTION_TIME_TICK);
+            filter.addAction(Intent.ACTION_TIME_CHANGED);
+            filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+            filter.addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(screen, filter, Context.RECEIVER_NOT_EXPORTED);
             } else registerReceiver(screen, filter);

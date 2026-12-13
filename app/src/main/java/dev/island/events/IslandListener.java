@@ -20,6 +20,8 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
+import android.media.MediaRouter;
+import android.media.Rating;
 import android.media.session.MediaController;
 import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
@@ -45,6 +47,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import dev.island.IslandConfig;
+import dev.island.PrivacySchedule;
 import dev.island.ActivityRules;
 import dev.island.Diagnostics;
 import dev.island.Diagnostics.Reason;
@@ -57,11 +60,11 @@ import dev.island.ui.IslandItem;
 
 /** Finds live activities in ongoing notifications, media sessions and system events. */
 public final class IslandListener extends NotificationListenerService {
-    private static final long PAUSED_LINGER = 180_000L;
     private static final long TRANSIENT = 3_000L;
     private static IslandListener connected;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final ArtworkLoader images = new ArtworkLoader(main);
     private final Map<String, IslandItem> notifications = new LinkedHashMap<>();
     private final Map<MediaSession.Token, Session> players = new LinkedHashMap<>();
     private long sessionNumber;
@@ -83,6 +86,9 @@ public final class IslandListener extends NotificationListenerService {
             (prefs, key) -> {
                 if (IslandConfig.geometry(key)) return;
                 if (Diagnostics.KEY.equals(key)) Diagnostics.setEnabled(prefs.getBoolean(key, false));
+                if ("media_actions".equals(key) || "output".equals(key) || ActivityRules.affectsCards(key)) {
+                    for (Session session : players.values()) session.invalidate();
+                }
                 if (ActivityRules.affectsCards(key)) {
                     // Dismiss visible cards without forgetting which posts were already seen.
                     alerts.clearCards();
@@ -102,6 +108,7 @@ public final class IslandListener extends NotificationListenerService {
         @Override
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
+            if (Intent.ACTION_TIME_TICK.equals(action) && !preferences.getBoolean(PrivacySchedule.ENABLED, false)) return;
             if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
                 if (active) showCharge();
             } else if (Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
@@ -142,10 +149,18 @@ public final class IslandListener extends NotificationListenerService {
         Diagnostics.setEnabled(preferences.getBoolean(Diagnostics.KEY, false));
         preferences.registerOnSharedPreferenceChangeListener(preferencesChanged);
         media = getSystemService(MediaSessionManager.class);
-        headphones = new HeadphoneConnections(this, this::scheduleRender);
+        headphones = new HeadphoneConnections(this, () -> {
+            if (preferences.getBoolean("output", false)) {
+                for (Session session : players.values()) session.invalidate();
+            }
+            scheduleRender();
+        });
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_USER_PRESENT);
+        filter.addAction(Intent.ACTION_TIME_TICK);
+        filter.addAction(Intent.ACTION_TIME_CHANGED);
+        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         filter.addAction(Intent.ACTION_POWER_CONNECTED);
         filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
         filter.addAction(AudioManager.RINGER_MODE_CHANGED_ACTION);
@@ -212,6 +227,8 @@ public final class IslandListener extends NotificationListenerService {
         lastRanks.clear();
         dirtyRanks.clear();
         Diagnostics.clear();
+        images.clear();
+        smallIcons.evictAll();
         alerts.clear();
         main.removeCallbacks(clearCharge);
         main.removeCallbacks(clearRinger);
@@ -330,7 +347,7 @@ public final class IslandListener extends NotificationListenerService {
                 if (posted) {
                     IslandItem item = notifications.get(key);
                     Diagnostics.record(pkg, item == null ? Reason.INELIGIBLE :
-                            !ActivityRules.enabled(preferences, pkg, item.kind) ? Reason.DISABLED :
+                            !IslandConfig.activityEnabled(preferences, pkg, item.kind) ? Reason.DISABLED :
                             IslandHub.previewing() ? Reason.PREVIEW : Reason.SHOWN);
                 }
             } else if (initial) {
@@ -377,6 +394,7 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     private void remove(String key) {
+        images.cancel(key);
         boolean changed = alerts.remove(key);
         if (notifications.remove(key) != null || changed) scheduleRender();
     }
@@ -456,19 +474,31 @@ public final class IslandListener extends NotificationListenerService {
         Runnable dismiss = () -> {
             if (alerts.dismiss(slot[0])) scheduleRender();
         };
-        slot[0] = new IslandItem.Builder("alert:" + thread, IslandItem.ALERT)
+        IslandItem.Builder card = new IslandItem.Builder("alert:" + thread, IslandItem.ALERT)
                 .title(title).subtitle(detail).compactAlert(compact)
                 .reply(preview && preferences.getBoolean("quick_replies", true)
                         ? replyFor(sbn, signature) : null)
                 .packageName(pkg).icon(appIcon(pkg)).glyph(preview ? smallIcon(sbn) : null)
-                .artwork(preview ? alertArtwork(n) : null).accent(accent(n.color))
+                .accent(accent(n.color))
                 .open(open).open(() -> {
                     if (autoCancel && alerts.contains(slot[0])) {
                         try { cancelNotification(key); } catch (SecurityException ignored) {}
                     }
                     dismiss.run();
-                }).dismiss(dismiss).build();
+                }).dismiss(dismiss);
+        slot[0] = card.build();
         alerts.offer(key, thread, signature, once, slot[0], SystemClock.elapsedRealtime());
+        if (preview && alerts.contains(slot[0])
+                && (n.getLargeIcon() != null || n.extras.containsKey(Notification.EXTRA_MESSAGES))) {
+            images.load(key, () -> alertArtwork(n), false, (image, ignored) -> {
+                if (!active || image == null || !alerts.contains(slot[0])) return;
+                IslandItem next = card.artwork(image).build();
+                if (alerts.replace(slot[0], next)) {
+                    slot[0] = next;
+                    scheduleRender();
+                }
+            });
+        }
         Diagnostics.record(pkg, !alerts.contains(slot[0]) ? Reason.REPOST :
                 !preview ? Reason.REDACTED : IslandHub.previewing() ? Reason.PREVIEW :
                 alerts.waiting() > 0 ? Reason.QUEUED : Reason.SHOWN);
@@ -573,7 +603,7 @@ public final class IslandListener extends NotificationListenerService {
                 && !Notification.CATEGORY_EVENT.equals(n.category) && !Notification.CATEGORY_NAVIGATION.equals(n.category)) {
             return null;
         }
-        if (!ActivityRules.enabled(preferences, sbn.getPackageName(), ActivityRules.TEXT)) return null;
+        if (!IslandConfig.activityEnabled(preferences, sbn.getPackageName(), ActivityRules.TEXT)) return null;
         if (!sbn.isOngoing() && (n.getGroup() != null
                 && n.getGroupAlertBehavior() == Notification.GROUP_ALERT_SUMMARY
                 || System.currentTimeMillis() - sbn.getPostTime() >= Journey.MAX_AGE
@@ -593,19 +623,41 @@ public final class IslandListener extends NotificationListenerService {
         boolean preview = style.previews(preferences.getBoolean("previews", true));
         boolean call = "android.app.Notification$CallStyle".equals(n.extras.getString(Notification.EXTRA_TEMPLATE))
                 || (sbn.isOngoing() && Notification.CATEGORY_CALL.equals(n.category));
-        Journey trip = call ? null : journey(sbn, n, map);
-        if (trip != null && (!ActivityRules.enabled(preferences, pkg, IslandItem.TRIP)
+        Bundle e = n.extras;
+        String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
+        String detail = text(e.getCharSequence(Notification.EXTRA_TEXT), "");
+        if (detail.isEmpty()) detail = text(e.getCharSequence(Notification.EXTRA_BIG_TEXT), "");
+        long now = System.currentTimeMillis();
+        boolean calendar = Notification.CATEGORY_EVENT.equals(n.category)
+                || Notification.CATEGORY_REMINDER.equals(n.category);
+        boolean source = "android".equals(pkg) || "com.android.systemui".equals(pkg)
+                || "com.android.settings".equals(pkg) || "com.android.networkstack.tethering".equals(pkg);
+        boolean candidate = !call && !e.containsKey(Notification.EXTRA_MEDIA_SESSION)
+                && !Notification.CATEGORY_TRANSPORT.equals(n.category) && !Notification.CATEGORY_ALARM.equals(n.category)
+                && !Notification.CATEGORY_STOPWATCH.equals(n.category) && !Notification.CATEGORY_NAVIGATION.equals(n.category)
+                && !Notification.CATEGORY_PROMO.equals(n.category) && !Notification.CATEGORY_RECOMMENDATION.equals(n.category)
+                && IslandConfig.activityEnabled(preferences, pkg, ActivityRules.TEXT);
+        LiveStatus status = !candidate ? null : LiveStatus.read(title, detail, sbn.isOngoing(), source, calendar,
+                n.when, sbn.getPostTime(), now);
+        if (status != null && (!preview || !IslandConfig.activityEnabled(preferences, pkg, status.kind)
+                || !sbn.isOngoing() && (style != AlertStyle.DEFAULT || !ranked(key, map, false)
+                || n.getGroup() != null && n.getGroupAlertBehavior() == Notification.GROUP_ALERT_SUMMARY))) {
+            return notifications.remove(key) != null;
+        }
+        Journey trip = call || status != null ? null : journey(sbn, n, map);
+        if (trip != null && (!IslandConfig.activityEnabled(preferences, pkg, IslandItem.TRIP)
                 || !preview || !sbn.isOngoing() && style != AlertStyle.DEFAULT)) {
             // Classify first, so a hidden trip never reappears as an unredacted progress card.
             return notifications.remove(key) != null;
         }
-        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || (!sbn.isOngoing() && !call && trip == null)) {
+        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0
+                || (!sbn.isOngoing() && !call && trip == null && status == null)) {
             return notifications.remove(key) != null;
         }
-        Bundle e = n.extras;
         boolean chronometer = e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
         String kind;
         if (call) kind = IslandItem.CALL;
+        else if (status != null) kind = status.kind;
         else if (trip != null) kind = IslandItem.TRIP;
         else if (Notification.CATEGORY_ALARM.equals(n.category)
                 || Notification.CATEGORY_STOPWATCH.equals(n.category)) kind = IslandItem.TIMER;
@@ -618,9 +670,6 @@ public final class IslandListener extends NotificationListenerService {
                 ? IslandItem.PROGRESS : IslandItem.ACTIVITY;
         else return notifications.remove(key) != null;
 
-        String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
-        String detail = text(e.getCharSequence(Notification.EXTRA_TEXT), "");
-        if (detail.isEmpty()) detail = text(e.getCharSequence(Notification.EXTRA_BIG_TEXT), "");
         // Some apps post uncategorized foreground services with chat text. Keep real
         // calls, navigation and timers independent while protecting ambiguous payloads.
         boolean ambiguous = IslandItem.ACTIVITY.equals(kind)
@@ -640,17 +689,20 @@ public final class IslandListener extends NotificationListenerService {
                 .open(n.contentIntent);
 
         String critical = !redact && Build.VERSION.SDK_INT >= 36 ? text(n.getShortCriticalText(), "") : "";
-        if (trip != null) {
+        if (status != null) {
+            String compact = status.compact.isEmpty() ? (title.isEmpty() ? appLabel(pkg) : title) : status.compact;
+            item.trip(critical.isEmpty() ? compact : critical, status.expires);
+            if (status.deadline > 0) item.clock(SystemClock.elapsedRealtime() + status.deadline - now, true);
+        } else if (trip != null) {
             String concise = trip.estimate.isEmpty() ? trip.stage : trip.estimate;
             item.trip(critical.isEmpty() ? concise : critical,
                     sbn.isOngoing() ? 0 : sbn.getPostTime() + Journey.MAX_AGE);
         } else if (IslandItem.PROGRESS.equals(kind) && !critical.isEmpty()) {
             item.trip(critical, 0);
         }
-        long now = System.currentTimeMillis();
         String timing = title + " " + detail;
         boolean pausedTimer = IslandItem.TIMER.equals(kind) && Durations.paused(timing);
-        if (!pausedTimer && trip == null && chronometer && n.when > 0) {
+        if (!pausedTimer && trip == null && (status == null || status.deadline == 0) && chronometer && n.when > 0) {
             item.clock(SystemClock.elapsedRealtime() + (n.when - now),
                     e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN));
         } else if (IslandItem.TIMER.equals(kind) && !pausedTimer) {
@@ -807,7 +859,10 @@ public final class IslandListener extends NotificationListenerService {
                 players.put(token, entry);
             }
         }
-        for (Session entry : stale.values()) entry.controller.unregisterCallback(entry);
+        for (Session entry : stale.values()) {
+            images.cancel(entry);
+            entry.controller.unregisterCallback(entry);
+        }
         scheduleRender();
     }
 
@@ -834,6 +889,9 @@ public final class IslandListener extends NotificationListenerService {
         MediaMetadata metadata;
         PlaybackState state;
         Bitmap art;
+        Bitmap sourceArt;
+        int artGeneration;
+        IslandItem cached;
         int tint;
         long pausedAt;
 
@@ -844,13 +902,27 @@ public final class IslandListener extends NotificationListenerService {
             long updated = state == null ? 0L : state.getLastPositionUpdateTime();
             pausedAt = playing(state) ? SystemClock.elapsedRealtime()
                     : updated > 0 ? updated : Long.MIN_VALUE / 2;
-            loadArt();
+        }
+
+        private void invalidate() {
+            cached = null;
+            if (!IslandConfig.activityEnabled(preferences, controller.getPackageName(), IslandItem.MEDIA)) {
+                images.cancel(this);
+                art = sourceArt = null;
+                tint = 0;
+            }
         }
 
         @Override
         public void onMetadataChanged(MediaMetadata next) {
             metadata = next;
-            loadArt();
+            invalidate();
+            scheduleRender();
+        }
+
+        @Override public void onAudioInfoChanged(MediaController.PlaybackInfo info) {
+            if (!preferences.getBoolean("output", false)) return;
+            invalidate();
             scheduleRender();
         }
 
@@ -858,12 +930,14 @@ public final class IslandListener extends NotificationListenerService {
         public void onPlaybackStateChanged(PlaybackState next) {
             if (playing(state) && !playing(next)) pausedAt = SystemClock.elapsedRealtime();
             state = next;
+            invalidate();
             scheduleRender();
         }
 
         @Override
         public void onSessionDestroyed() {
             players.remove(controller.getSessionToken(), this);
+            images.cancel(this);
             controller.unregisterCallback(this);
             scheduleRender();
         }
@@ -875,20 +949,40 @@ public final class IslandListener extends NotificationListenerService {
                 if (source == null) source = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
                 if (source == null) source = metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
             }
-            art = source == null ? null : Artwork.thumbnail(source, 160);
-            tint = art == null ? 0 : Artwork.accent(art);
+            int gen = source == null ? 0 : source.getGenerationId();
+            if (sourceArt == source && artGeneration == gen) return;
+            sourceArt = source;
+            artGeneration = gen;
+            art = null;
+            tint = 0;
+            images.cancel(this);
+            if (source == null) return;
+            Bitmap expected = source;
+            images.load(this, () -> Artwork.thumbnail(expected, 160), true, (result, color) -> {
+                if (sourceArt != expected || artGeneration != gen || !active
+                        || players.get(controller.getSessionToken()) != this) return;
+                art = result;
+                tint = color;
+                cached = null;
+                scheduleRender();
+            });
         }
 
         /** Milliseconds until a paused session leaves the island, or -1. */
         long lingers() {
             if (state == null || playing(state) || state.getState() != PlaybackState.STATE_PAUSED) return -1L;
-            return PAUSED_LINGER - (SystemClock.elapsedRealtime() - pausedAt);
+            return MediaOptions.lingerMillis(preferences.getInt("linger", 3))
+                    - Math.max(0, SystemClock.elapsedRealtime() - pausedAt);
         }
 
         IslandItem item() {
-            if (state == null) return null;
+            if (state == null || !IslandConfig.activityEnabled(preferences, controller.getPackageName(), IslandItem.MEDIA)) {
+                return null;
+            }
             boolean isPlaying = playing(state);
             if (!isPlaying && lingers() <= 0) return null;
+            if (cached != null) return cached;
+            loadArt();
             String title = metadata == null ? "" : text(metadata.getText(MediaMetadata.METADATA_KEY_TITLE), "");
             String artist = "";
             if (metadata != null) {
@@ -904,22 +998,22 @@ public final class IslandListener extends NotificationListenerService {
             long toggleMask = PlaybackState.ACTION_PLAY_PAUSE
                     | (isPlaying ? PlaybackState.ACTION_PAUSE : PlaybackState.ACTION_PLAY);
             IslandItem.Action toggle = (actions & toggleMask) == 0 ? null
-                    : new IslandItem.Action(isPlaying ? "Pause" : "Play",
+                    : new IslandItem.Action(getString(isPlaying ? R.string.pause : R.string.play),
                     isPlaying ? IslandItem.Action.PAUSE : IslandItem.Action.RESUME, null, () -> {
                         if (isPlaying) controls.pause();
                         else controls.play();
                     }, isPlaying ? "pause" : "play");
             IslandItem.Action back = (actions & PlaybackState.ACTION_SKIP_TO_PREVIOUS) == 0 ? null
-                    : new IslandItem.Action("Previous", IslandItem.Action.DEFAULT, null, controls::skipToPrevious, "previous");
+                    : new IslandItem.Action(getString(R.string.skip_previous), IslandItem.Action.DEFAULT, null, controls::skipToPrevious, "previous");
             IslandItem.Action forward = (actions & PlaybackState.ACTION_SKIP_TO_NEXT) == 0 ? null
-                    : new IslandItem.Action("Next", IslandItem.Action.DEFAULT, null, controls::skipToNext, "next");
+                    : new IslandItem.Action(getString(R.string.skip_next), IslandItem.Action.DEFAULT, null, controls::skipToNext, "next");
             float rate = switch (state.getState()) {
                 case PlaybackState.STATE_PLAYING, PlaybackState.STATE_FAST_FORWARDING,
                         PlaybackState.STATE_REWINDING -> state.getPlaybackSpeed();
                 default -> 0f;
             };
             PendingIntent open = controller.getSessionActivity();
-            return new IslandItem.Builder("media:" + pkg + ":" + number,
+            IslandItem.Builder item = new IslandItem.Builder("media:" + pkg + ":" + number,
                     IslandItem.MEDIA)
                     .source(controller.getSessionToken())
                     .title(title)
@@ -931,18 +1025,71 @@ public final class IslandListener extends NotificationListenerService {
                     .open(open)
                     .seek((actions & PlaybackState.ACTION_SEEK_TO) != 0 && duration > 0 ? controls::seekTo : null)
                     .media(isPlaying, duration, state.getPosition(), state.getLastPositionUpdateTime(), rate)
-                    .controls(back, toggle, forward)
-                    .build();
+                    .controls(back, toggle, forward);
+            if (preferences.getBoolean("output", false)) item.output(route());
+            if (preferences.getBoolean("media_actions", true)) extras(item, controls, title);
+            cached = item.build();
+            return cached;
+        }
+
+        private String route() {
+            try {
+                MediaController.PlaybackInfo info = controller.getPlaybackInfo();
+                if (info != null && info.getPlaybackType() == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) {
+                    return getString(R.string.remote_output);
+                }
+                MediaRouter router = getSystemService(MediaRouter.class);
+                if (router != null) {
+                    MediaRouter.RouteInfo route = router.getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO);
+                    if (route != null) return text(route.getName(), getString(R.string.local_output));
+                }
+            } catch (RuntimeException ignored) { /* Local route names are optional. */ }
+            return getString(R.string.local_output);
+        }
+
+        private void extras(IslandItem.Builder builder, MediaController.TransportControls controls, String title) {
+            HashSet<String> supported = new HashSet<>();
+            String track = metadata == null ? title : text(metadata.getText(MediaMetadata.METADATA_KEY_MEDIA_ID), title);
+            for (PlaybackState.CustomAction action : state.getCustomActions()) {
+                if (action == null) continue;
+                String label = text(action.getName(), "");
+                String type = MediaOptions.type(action.getAction(), label);
+                if (type.isEmpty() || label.isEmpty() || !supported.add(type)) continue;
+                builder.action(new IslandItem.Action(label, 0, null,
+                        () -> controls.sendCustomAction(action, action.getExtras()), "custom:" + action.getAction() + ":" + track));
+            }
+            if (supported.contains("favorite") || (state.getActions() & PlaybackState.ACTION_SET_RATING) == 0) return;
+            int type = controller.getRatingType();
+            if (type != Rating.RATING_HEART && type != Rating.RATING_THUMB_UP_DOWN) return;
+            Rating current = metadata == null ? null : metadata.getRating(MediaMetadata.METADATA_KEY_USER_RATING);
+            boolean heart = type == Rating.RATING_HEART;
+            boolean activeRating = current != null && (heart ? current.hasHeart() : current.isThumbUp());
+            Rating next = activeRating ? Rating.newUnratedRating(type)
+                    : heart ? Rating.newHeartRating(true) : Rating.newThumbRating(true);
+            int name = heart ? activeRating ? R.string.unfavorite : R.string.favorite
+                    : activeRating ? R.string.unlike : R.string.like;
+            builder.action(new IslandItem.Action(getString(name), 0, null, () -> controls.setRating(next),
+                    "rate:" + type + ":" + activeRating + ":" + track));
         }
     }
 
     // ---------------------------------------------------------------- system events
 
     private void showCharge() {
-        int level = getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        BatteryManager battery = getSystemService(BatteryManager.class);
+        int level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        long left = -1;
+        if (preferences.getBoolean("charge_estimate", true)) {
+            try { left = battery.computeChargeTimeRemaining(); }
+            catch (RuntimeException ignored) { /* OEM may not provide an estimate */ }
+        }
+        String estimate = left > 0 && left <= 86_400_000L ? getString(R.string.charge_eta,
+                android.text.format.DateFormat.getTimeFormat(this).format(
+                        new java.util.Date(System.currentTimeMillis() + left))) : "";
         charge = new IslandItem.Builder("charging", IslandItem.CHARGING)
-                .title("Charging")
-                .subtitle(level >= 0 && level <= 100 ? level + "%" : "")
+                .title(getString(R.string.charging))
+                .compactTitle(estimate.isEmpty() ? getString(R.string.charging) : estimate)
+                .subtitle(estimate.isEmpty() && level >= 0 && level <= 100 ? level + "%" : estimate)
                 .level(level >= 0 && level <= 100 ? level : -1)
                 .build();
         main.removeCallbacks(clearCharge);
@@ -954,13 +1101,13 @@ public final class IslandListener extends NotificationListenerService {
         String title;
         int color;
         if (mode == AudioManager.RINGER_MODE_SILENT) {
-            title = "Silent";
+            title = getString(R.string.silent);
             color = 0xffff453a;
         } else if (mode == AudioManager.RINGER_MODE_VIBRATE) {
-            title = "Vibrate";
+            title = getString(R.string.vibrate);
             color = 0xffff9f0a;
         } else if (mode == AudioManager.RINGER_MODE_NORMAL) {
-            title = "Ring";
+            title = getString(R.string.ring);
             color = 0xffffffff;
         } else {
             return;
@@ -1005,7 +1152,9 @@ public final class IslandListener extends NotificationListenerService {
         if (headphone != null) items.add(headphone);
         long expiry = Long.MAX_VALUE;
         for (Session session : players.values()) {
-            IslandItem item = session.item();
+            IslandItem item;
+            try { item = session.item(); }
+            catch (RuntimeException unavailable) { continue; }
             if (item == null) continue;
             items.add(item);
             long lingers = session.lingers();
@@ -1016,7 +1165,7 @@ public final class IslandListener extends NotificationListenerService {
             if (item.expiresAt > wall) expiry = Math.min(expiry, item.expiresAt - wall);
         }
         items.removeIf(item -> item.expiresAt > 0 && item.expiresAt <= wall
-                || !ActivityRules.enabled(preferences, item.packageName, item.kind));
+                || !IslandConfig.activityEnabled(preferences, item.packageName, item.kind));
         items.sort((a, b) -> Integer.compare(priority(a.kind), priority(b.kind)));
         IslandHub.publish(items, true);
         main.removeCallbacks(expire);
@@ -1031,6 +1180,8 @@ public final class IslandListener extends NotificationListenerService {
             case IslandItem.CHARGING:
             case IslandItem.HEADPHONES: return 1;
             case IslandItem.TRIP:
+            case "calendar":
+            case "travel":
             case IslandItem.NAVIGATION: return 2;
             case IslandItem.TIMER: return 3;
             case IslandItem.MEDIA: return 4;
@@ -1058,6 +1209,7 @@ public final class IslandListener extends NotificationListenerService {
     @Override
     public void onDestroy() {
         detach();
+        images.close();
         super.onDestroy();
     }
 }

@@ -1,0 +1,30 @@
+<resources>
+    <string name="profiles_hint">A profile captures appearance, gestures, schedules and app rules. Loading one replaces those settings. The master switch, Game mode, manual privacy, diagnostics and Android access stay as they are.</string>
+    <string name="profiles_local">Saved on this phone</string>
+    <string name="profiles_empty">No profiles saved yet.</string>
+    <string name="profile_save">Save current setup</string>
+    <string name="profile_name">Profile name</string>
+    <string name="profile_limit">Use a new name or delete an existing profile. You can keep up to 20 profiles.</string>
+    <string name="profile_load">Load</string>
+    <string name="profile_saved">Profile saved</string>
+    <string name="profile_loaded">Settings applied</string>
+    <string name="profile_delete">Delete</string>
+    <string name="profile_delete_prompt">Delete %1$s from this phone?</string>
+    <string name="profile_overwrite">Replace %1$s with your current settings?</string>
+    <string name="profile_replace">Replace</string>
+    <string name="profile_apply">Apply these settings?</string>
+    <string name="profile_confirm">This replaces your appearance, schedules, message privacy preferences and app rules. Save your current setup first if you want to switch back.</string>
+    <string name="profile_apply_action">Apply</string>
+    <string name="profile_export">Export settings</string>
+    <string name="profile_import">Import settings</string>
+    <string name="profile_help">A JSON file includes the names of apps in your rules. No message content, artwork or grants are exported. Choose a private location.</string>
+    <string name="profile_exported">Settings exported</string>
+    <string name="profile_error">Couldn’t read or write this settings file. Check the file and try again.</string>
+    <string name="profile_invalid">Unsupported or invalid settings file. Your settings are unchanged.</string>
+    <string name="profile_transfer">Move settings</string>
+    <string-array name="profile_actions">
+        <item>Load</item>
+        <item>Replace with current setup</item>
+        <item>Delete</item>
+    </string-array>
+</resources>

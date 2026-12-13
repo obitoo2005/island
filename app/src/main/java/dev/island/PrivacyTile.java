@@ -18,12 +18,19 @@ public final class PrivacyTile extends TileService implements SharedPreferences.
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
-        if (IslandConfig.PRIVACY.equals(key)) refresh();
+        if (PrivacySchedule.affects(key)) refresh();
     }
 
     @Override public void onClick() {
         super.onClick();
-        boolean next = !IslandConfig.privateSharing(this);
+        SharedPreferences prefs = IslandConfig.prefs(this);
+        if (IslandConfig.scheduled(prefs) || prefs.getBoolean("game_mode", false)) {
+            android.widget.Toast.makeText(this, prefs.getBoolean("game_mode", false)
+                    ? R.string.why_game : R.string.active_schedule, android.widget.Toast.LENGTH_SHORT).show();
+            refresh();
+            return;
+        }
+        boolean next = !prefs.getBoolean(IslandConfig.PRIVACY, false);
         if (!next && isLocked()) unlockAndRun(() -> {
             if (IslandConfig.unlocked(this)) setPrivacy(false);
         });
@@ -41,7 +48,10 @@ public final class PrivacyTile extends TileService implements SharedPreferences.
         boolean hidden = IslandConfig.privateSharing(this);
         tile.setState(hidden ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
         String label = getString(R.string.privacy_tile);
-        String status = getString(hidden ? R.string.privacy_hidden : R.string.privacy_off);
+        SharedPreferences prefs = IslandConfig.prefs(this);
+        String status = getString(prefs.getBoolean("game_mode", false) ? R.string.privacy_game_tile
+                : IslandConfig.scheduled(prefs) ? R.string.privacy_schedule_tile
+                : hidden ? R.string.privacy_hidden : R.string.privacy_off);
         tile.setLabel(label);
         tile.setSubtitle(status);
         tile.setContentDescription(getString(R.string.privacy_description, label, status));

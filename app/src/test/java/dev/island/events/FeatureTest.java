@@ -2,6 +2,7 @@ package dev.island.events;
 
 import java.util.Arrays;
 import dev.island.AlertStyle;
+import dev.island.PrivacySchedule;
 
 public final class FeatureTest {
     public static void main(String[] args) {
@@ -61,6 +62,38 @@ public final class FeatureTest {
                 new int[]{Integer.MAX_VALUE, Integer.MAX_VALUE}).length == 0;
         assert Journey.milestones(100, new int[]{1,2,3,4,5,6,7,8,9,10,11}, new int[0]).length == 0;
         System.out.println("Delivery and ride stages, ETA extraction and native progress milestones passed");
+        checkStatus();
+        assert MediaOptions.lingerMillis(0) == 0 && MediaOptions.lingerMillis(3) == 180000;
+        assert MediaOptions.lingerMillis(6) == 1800000;
+        assert MediaOptions.type("service.toggle_shuffle", "Shuffle").equals("shuffle");
+        assert MediaOptions.type("service.REPEAT_MODE", "Repeat").equals("repeat");
+        assert MediaOptions.type("action.LIKE", "Favorite").equals("favorite");
+        assert MediaOptions.type("action.DISLIKE", "Dislike").isEmpty();
+        assert MediaOptions.type("action.ADD", "Add to playlist").isEmpty();
+        for (int minute = 0; minute < 1440; minute++) {
+            assert PrivacySchedule.active(1320, 420, minute) == (minute >= 1320 || minute < 420);
+            assert PrivacySchedule.active(420, 1320, minute) == (minute >= 420 && minute < 1320);
+            assert !PrivacySchedule.active(420, 420, minute);
+        }
+    }
+
+    private static void checkStatus() {
+        long t = 10_000_000;
+        assert LiveStatus.read("Wi-Fi hotspot active", "", true, true, false, 0, t, t).kind.equals("hotspot");
+        assert LiveStatus.read("Hotspot", "", true, false, false, 0, t, t) == null;
+        assert LiveStatus.read("Screen recording", "", true, true, false, 0, t, t).kind.equals("recording");
+        assert LiveStatus.read("Screen recording saved", "", true, true, false, 0, t, t) == null;
+        assert LiveStatus.read("Earbuds", "Battery 76%", true, false, false, 0, t, t).compact.equals("76%");
+        assert LiveStatus.read("Headset", "Battery 176%", false, false, false, 0, t, t) == null;
+        assert LiveStatus.read("Cricket", "144/4 after 16 overs", false, false, false, 0, t, t).compact.equals("144/4");
+        assert LiveStatus.read("Flight AB12", "Boarding at gate C", false, false, false, 0, t, t).kind.equals("travel");
+        assert LiveStatus.read("Train 2", "Platform 4", false, false, false, 0, t, t).kind.equals("travel");
+        assert LiveStatus.read("Train 2", "Platform 4", false, false, false, 0, t, t + 12_000_000) == null;
+        assert LiveStatus.read("Meeting", "Starts in 10 minutes", false, false, true, 0, t, t).deadline == t + 600_000;
+        assert LiveStatus.read("Meeting", "", false, false, true, t + 300_000, t, t).deadline == t + 300_000;
+        assert LiveStatus.read("Meeting", "", false, false, true, t, t, t) == null;
+        assert LiveStatus.read("Meeting", "", false, false, false, t + 300_000, t, t) == null;
+        System.out.println("Compatible system notices, accessory battery, sports, travel and calendar events passed");
     }
 
     private static void journey(String title, String body, String stage, String eta) {

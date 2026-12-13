@@ -18,13 +18,17 @@ import java.util.List;
 
 import dev.island.ui.IslandItem;
 
-/** Sample music and timer activities, so the island can be tried without a real one. */
+/** Synthetic activities. No sample ever forwards a control or a message to another app. */
 final class Samples {
-    private static final String[][] TRACKS = {
-            {"Evening Walk", "Andronymic Sample"},
-            {"Golden Hour", "Andronymic Sample"},
-            {"Night Drive", "Andronymic Sample"},
-    };
+    enum Kind {
+        COMPACT, EXPANDED, CALL, TIMER, MUSIC, NAVIGATION, DELIVERY, DOWNLOAD, CHARGING,
+        HEADPHONES, RINGER, CALENDAR, SCORE, FLIGHT, TRAIN, BATTERY, HOTSPOT, RECORDING, TWO, STACK
+    }
+
+    private static Kind kind;
+    private static Context app;
+    private static boolean answered, shuffle, repeat, favorite;
+    private static long sampleStart;
     private static final int[][] COLORS = {
             {0xffff7a59, 0xff7b2ff7, 0xffffb38a},
             {0xfff9d423, 0xffff4e50, 0xfffff0a0},
@@ -35,7 +39,7 @@ final class Samples {
     private static final Runnable END = Samples::stop;
 
     private static PendingIntent openApp;
-    private static final Bitmap[] ARTWORK = new Bitmap[TRACKS.length];
+    private static final Bitmap[] ARTWORK = new Bitmap[COLORS.length];
     private static int track;
     private static boolean playing;
     private static long position;
@@ -47,16 +51,25 @@ final class Samples {
 
     private Samples() {}
 
-    static void start(Context context) {
-        start(context, true);
-    }
+    static void start(Context context) { start(context, Kind.TWO); }
 
-    static void startMusic(Context context) {
-        start(context, false);
-    }
+    static void startMusic(Context context) { start(context, Kind.MUSIC); }
 
-    private static void start(Context context, boolean includeTimer) {
-        Context app = context.getApplicationContext();
+    static Kind current() { return kind; }
+
+    static void start(Context context, Kind selected) {
+        int error = IslandHub.calling() ? R.string.preview_call
+                : IslandConfig.privateSharing(context) ? R.string.preview_private
+                : !IslandConfig.prefs(context).getBoolean("enabled", false)
+                || !IslandHub.connected() || !IslandConfig.unlocked(context) ? R.string.preview_setup : 0;
+        if (error != 0) {
+            android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        app = context.getApplicationContext();
+        kind = selected;
+        answered = shuffle = repeat = favorite = false;
+        sampleStart = SystemClock.elapsedRealtime();
         openApp = PendingIntent.getActivity(app, 7, new Intent(app, MainActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -64,7 +77,7 @@ final class Samples {
         playing = true;
         position = 41_000L;
         positionTime = SystemClock.elapsedRealtime();
-        timerVisible = includeTimer;
+        timerVisible = kind == Kind.TIMER || kind == Kind.TWO || kind == Kind.STACK;
         timerRunning = true;
         timerBase = SystemClock.elapsedRealtime() + 180_000L;
         MAIN.removeCallbacks(END);
@@ -74,48 +87,123 @@ final class Samples {
 
     static void stop() {
         MAIN.removeCallbacks(END);
+        kind = null;
         IslandHub.preview(null);
     }
 
-    private static void publish() {
-        long now = SystemClock.elapsedRealtime();
-        List<IslandItem> items = new ArrayList<>(2);
-        if (timerVisible) {
-            IslandItem.Builder timer = new IslandItem.Builder("sample:timer", IslandItem.TIMER)
-                    .title("Tea")
-                    .subtitle(timerRunning ? "3 min" : "Paused")
-                    .open(openApp)
-                    .action(new IslandItem.Action(timerRunning ? "Pause" : "Resume",
-                            timerRunning ? IslandItem.Action.PAUSE : IslandItem.Action.RESUME, null,
-                            Samples::toggleTimer))
-                    .action(new IslandItem.Action("Cancel", IslandItem.Action.CANCEL, null,
-                            Samples::cancelTimer));
-            if (timerRunning) {
-                timer.clock(timerBase, true);
+    static void refresh() {
+        if (kind != null) publish();
+    }
+
+    private static String string(int id) { return app.getString(id); }
+
+    private static IslandItem.Action command(int label, int role, Runnable run) {
+        return new IslandItem.Action(string(label), role, null, run, "sample:" + label);
+    }
+
+    private static IslandItem.Builder sample(Kind type, String category) {
+        String title = app.getResources().getStringArray(R.array.sample_titles)[type.ordinal()];
+        String detail = app.getResources().getStringArray(R.array.sample_bodies)[type.ordinal()];
+        return new IslandItem.Builder("sample:" + type, category).title(title).subtitle(detail)
+                .open(openApp).packageName(app.getPackageName());
+    }
+
+    private static IslandItem card(Kind type) {
+        return switch (type) {
+            case COMPACT, EXPANDED -> {
+                IslandItem.Builder alert = sample(type, IslandItem.ALERT).compactAlert(type == Kind.COMPACT)
+                        .dismiss(Samples::stop);
+                if (IslandConfig.prefs(app).getBoolean("previews", true)) alert.artwork(artwork(1));
+                else alert.title(string(R.string.app_name)).subtitle(string(R.string.new_notification));
+                yield alert.build();
             }
+            case CALL -> {
+                IslandItem.Builder call = sample(type, IslandItem.CALL);
+                if (answered) {
+                    call.clock(sampleStart, false).subtitle(string(R.string.sample_call))
+                            .action(command(R.string.end_call, IslandItem.Action.END_CALL, Samples::stop));
+                } else {
+                    call.action(command(R.string.decline, IslandItem.Action.END_CALL, Samples::stop))
+                            .action(command(R.string.answer, IslandItem.Action.ANSWER, () -> {
+                                answered = true;
+                                sampleStart = SystemClock.elapsedRealtime();
+                                publish();
+                            }));
+                }
+                yield call.build();
+            }
+            case NAVIGATION -> sample(type, IslandItem.NAVIGATION).accent(0xff74c6ff).build();
+            case DELIVERY -> sample(type, IslandItem.TRIP).trip(string(R.string.sample_minutes), 0)
+                    .progress(65, false).milestones(new int[]{20, 50, 80}).build();
+            case DOWNLOAD -> sample(type, IslandItem.PROGRESS).progress(42, false).build();
+            case CHARGING -> sample(type, IslandItem.CHARGING).level(64).build();
+            case HEADPHONES -> sample(type, IslandItem.HEADPHONES).build();
+            case RINGER -> sample(type, IslandItem.RINGER).level(1).accent(0xffff9f0a).build();
+            case CALENDAR -> sample(type, "calendar").clock(sampleStart + 900_000L, true).build();
+            case SCORE -> sample(type, "sports").compactTitle("2–1").build();
+            case FLIGHT, TRAIN -> sample(type, "travel").build();
+            case BATTERY -> sample(type, "bluetooth").compactTitle("76%").build();
+            case HOTSPOT -> sample(type, "hotspot").build();
+            case RECORDING -> sample(type, "recording").clock(sampleStart, false).accent(0xffff5757).build();
+            default -> throw new IllegalArgumentException(type.name());
+        };
+    }
+
+    private static void publish() {
+        if (kind == null) return;
+        if (IslandHub.calling() || IslandConfig.privateSharing(app) || !IslandConfig.unlocked(app)) {
+            stop();
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        List<IslandItem> items = new ArrayList<>(3);
+        if (timerVisible) {
+            IslandItem.Builder timer = sample(Kind.TIMER, IslandItem.TIMER)
+                    .action(command(timerRunning ? R.string.pause : R.string.resume,
+                            timerRunning ? IslandItem.Action.PAUSE : IslandItem.Action.RESUME, Samples::toggleTimer))
+                    .action(command(R.string.cancel, IslandItem.Action.CANCEL, Samples::cancelTimer));
+            if (timerRunning) timer.clock(timerBase, true);
+            else timer.subtitle(string(R.string.paused));
             items.add(timer.build());
         }
-        long at = playing ? position + (now - positionTime) : position;
-        items.add(new IslandItem.Builder("sample:music", IslandItem.MEDIA)
-                .title(TRACKS[track][0])
-                .subtitle(TRACKS[track][1])
-                .artwork(artwork(track))
-                .accent(COLORS[track][2])
-                .open(openApp)
-                .seek(ms -> {
-                    position = ms;
-                    positionTime = SystemClock.elapsedRealtime();
-                    publish();
-                })
-                .media(playing, DURATION, Math.min(DURATION, at), now, 1f)
-                .controls(new IslandItem.Action("Previous", IslandItem.Action.DEFAULT, null, () -> skip(-1)),
-                        new IslandItem.Action(playing ? "Pause" : "Play", playing
-                                ? IslandItem.Action.PAUSE : IslandItem.Action.RESUME, null, Samples::togglePlay),
-                        new IslandItem.Action("Next", IslandItem.Action.DEFAULT, null, () -> skip(1)))
-                .build());
-        position = Math.min(DURATION, at);
-        positionTime = now;
+        if (kind == Kind.MUSIC || kind == Kind.TWO || kind == Kind.STACK) {
+            long at = playing ? position + (now - positionTime) : position;
+            IslandItem.Builder player = sample(Kind.MUSIC, IslandItem.MEDIA)
+                    .title(app.getResources().getStringArray(R.array.sample_tracks)[track])
+                    .artwork(artwork(track)).accent(COLORS[track][2])
+                    .seek(ms -> {
+                        position = ms;
+                        positionTime = SystemClock.elapsedRealtime();
+                        publish();
+                    })
+                    .media(playing, DURATION, Math.min(DURATION, at), now, 1f)
+                    .controls(command(R.string.skip_previous, 0, () -> skip(-1)),
+                            command(playing ? R.string.pause : R.string.play,
+                                    playing ? IslandItem.Action.PAUSE : IslandItem.Action.RESUME, Samples::togglePlay),
+                            command(R.string.skip_next, 0, () -> skip(1)));
+            if (IslandConfig.prefs(app).getBoolean("media_actions", true)) {
+                player.action(option(R.string.shuffle, shuffle, () -> shuffle = !shuffle))
+                        .action(option(R.string.repeat, repeat, () -> repeat = !repeat))
+                        .action(option(R.string.favorite, favorite, () -> favorite = !favorite));
+            }
+            if (IslandConfig.prefs(app).getBoolean("output", false)) player.output(string(R.string.sample_earbuds));
+            items.add(player.build());
+            position = Math.min(DURATION, at);
+            positionTime = now;
+        }
+        if (kind == Kind.STACK) items.add(card(Kind.NAVIGATION));
+        if (items.isEmpty()) {
+            if (kind == Kind.TIMER) { stop(); return; }
+            items.add(card(kind));
+        }
         IslandHub.preview(items);
+    }
+
+    private static IslandItem.Action option(int label, boolean selected, Runnable toggle) {
+        return new IslandItem.Action((selected ? "✓ " : "") + string(label), 0, null, () -> {
+            toggle.run();
+            publish();
+        }, "sample:" + label);
     }
 
     private static void togglePlay() {
@@ -129,8 +217,9 @@ final class Samples {
     }
 
     private static void skip(int direction) {
-        track = Math.floorMod(track + direction, TRACKS.length);
+        track = Math.floorMod(track + direction, COLORS.length);
         position = 0L;
+        positionTime = SystemClock.elapsedRealtime();
         playing = true;
         publish();
     }

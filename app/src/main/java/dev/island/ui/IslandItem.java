@@ -31,6 +31,7 @@ public final class IslandItem {
     public final String kind;
     public final String title;
     public final String subtitle;
+    public final String output;
     public final String packageName;
     public final Object source;
     /** Full-color launcher or app icon. */
@@ -77,6 +78,7 @@ public final class IslandItem {
         kind = b.kind;
         title = b.title == null ? "" : b.title;
         subtitle = b.subtitle == null ? "" : b.subtitle;
+        output = b.output == null ? "" : b.output;
         packageName = b.packageName;
         source = b.source;
         icon = b.icon;
@@ -219,6 +221,7 @@ public final class IslandItem {
         private final String kind;
         private String title;
         private String subtitle;
+        private String output;
         private String packageName;
         private Object source;
         private Drawable icon;
@@ -255,7 +258,9 @@ public final class IslandItem {
         }
 
         public Builder title(String value) { title = value; return this; }
+        public Builder compactTitle(String value) { compactTitle = value; return this; }
         public Builder subtitle(String value) { subtitle = value; return this; }
+        public Builder output(String value) { output = value; return this; }
         public Builder packageName(String value) { packageName = value; return this; }
         public Builder source(Object value) { source = value; return this; }
         public Builder icon(Drawable value) { icon = value; return this; }

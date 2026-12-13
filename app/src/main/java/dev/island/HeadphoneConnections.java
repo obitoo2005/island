@@ -12,6 +12,7 @@ import dev.island.ui.IslandItem;
 /** Briefly presents a newly attached listening device while Island is active. */
 public final class HeadphoneConnections {
     private final AudioManager audio;
+    private final Context context;
     private final Runnable changed;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable expire = this::clear;
@@ -20,6 +21,7 @@ public final class HeadphoneConnections {
     private int deviceId;
 
     public HeadphoneConnections(Context context, Runnable changed) {
+        this.context = context;
         audio = context.getSystemService(AudioManager.class);
         this.changed = changed;
     }
@@ -52,13 +54,15 @@ public final class HeadphoneConnections {
                         return;
                     }
                 }
+                changed.run();
             }
 
             @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) {
-                if (callback != this || current == null) return;
+                if (callback != this) return;
                 for (AudioDeviceInfo device : devices) {
-                    if (device.getId() == deviceId) clear();
+                    if (device.getId() == deviceId && current != null) clear();
                 }
+                changed.run();
             }
         };
         audio.registerAudioDeviceCallback(callback, main);
@@ -74,8 +78,8 @@ public final class HeadphoneConnections {
         deviceId = device.getId();
         CharSequence name = device.getProductName();
         current = new IslandItem.Builder("audio-route:" + deviceId, IslandItem.HEADPHONES)
-                .title(name == null || name.length() == 0 ? "Headphones" : name.toString())
-                .subtitle("Connected")
+                .title(name == null || name.length() == 0 ? context.getString(R.string.headphones) : name.toString())
+                .subtitle(context.getString(R.string.connected))
                 .build();
         main.removeCallbacks(expire);
         main.postDelayed(expire, 3_500);

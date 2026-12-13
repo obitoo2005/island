@@ -42,6 +42,8 @@ public final class MainActivity extends Activity {
     private int retries;
     private ValueAnimator pulse;
     private final Runnable refreshState = this::refresh;
+    private final Runnable previewState = () -> ((Button) findViewById(R.id.sample))
+            .setText(IslandHub.previewing() ? R.string.stop_preview : R.string.try_sample);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -108,7 +110,10 @@ public final class MainActivity extends Activity {
             if (lastStep == 2) openDrawing.onClick(view);
             else if (lastStep == 3) openListener.onClick(view);
         });
-        findViewById(R.id.sample).setOnClickListener(view -> startPreview());
+        findViewById(R.id.sample).setOnClickListener(view -> {
+            if (IslandHub.previewing()) Samples.stop();
+            else startActivity(new Intent(this, SettingsActivity.class).putExtra("screen", "STUDIO"));
+        });
         findViewById(R.id.about).setOnClickListener(view ->
                 startActivity(new Intent(this, AboutActivity.class)));
         customize.setOnClickListener(view ->
@@ -150,15 +155,18 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         retries = 0;
+        IslandHub.observePreview(previewState, true);
+        previewState.run();
         preferences.registerOnSharedPreferenceChangeListener(privacyChange);
         refresh();
     }
 
     private final SharedPreferences.OnSharedPreferenceChangeListener privacyChange = (prefs, key) -> {
-        if (IslandConfig.PRIVACY.equals(key)) refresh();
+        if (PrivacySchedule.affects(key)) refresh();
     };
 
     @Override protected void onPause() {
+        IslandHub.observePreview(previewState, false);
         preferences.unregisterOnSharedPreferenceChangeListener(privacyChange);
         state.removeCallbacks(refreshState);
         if (pulse != null) pulse.cancel();
@@ -190,6 +198,8 @@ public final class MainActivity extends Activity {
             if (canRead && !IslandListener.connected() && retries == 0) IslandListener.reconnect(this);
             if (step == 2) message = R.string.state_draw;
             else if (step == 3) message = R.string.state_listen;
+            else if (ready && preferences.getBoolean("game_mode", false)) message = R.string.why_game;
+            else if (ready && IslandConfig.scheduled(preferences)) message = R.string.active_schedule;
             else if (ready && IslandConfig.privateSharing(this)) message = R.string.sharing_private;
             else if (ready) message = idle.isChecked() ? R.string.state_ready : R.string.state_hidden;
             else message = retries < 12 ? R.string.state_connecting : R.string.state_paused;
@@ -262,7 +272,7 @@ public final class MainActivity extends Activity {
 
     private void startPreview() {
         if (IslandConfig.privateSharing(this)) {
-            Toast.makeText(this, "Turn off Privacy mode to preview activities", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, R.string.preview_private, Toast.LENGTH_SHORT).show();
             return;
         }
         if (!enabled.isChecked()) {
@@ -275,6 +285,6 @@ public final class MainActivity extends Activity {
             return;
         }
         Samples.start(this);
-        Toast.makeText(this, R.string.sample_started, Toast.LENGTH_SHORT).show();
+        if (IslandHub.previewing()) Toast.makeText(this, R.string.sample_started, Toast.LENGTH_SHORT).show();
     }
 }

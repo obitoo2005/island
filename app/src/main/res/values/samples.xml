@@ -1,0 +1,103 @@
+<resources>
+    <string name="studio">Preview studio</string>
+    <string name="studio_hint">Choose a sample to try on the island for two minutes. Hold the pill to expand it. A real call ends the preview.</string>
+    <string-array name="preview_names">
+        <item>Compact message</item>
+        <item>Expanded message</item>
+        <item>Incoming call</item>
+        <item>Timer</item>
+        <item>Music</item>
+        <item>Navigation</item>
+        <item>Food delivery</item>
+        <item>Download</item>
+        <item>Charging</item>
+        <item>Headphones</item>
+        <item>Ringer</item>
+        <item>Calendar</item>
+        <item>Live score</item>
+        <item>Flight</item>
+        <item>Train</item>
+        <item>Bluetooth battery</item>
+        <item>Hotspot</item>
+        <item>Screen recording</item>
+        <item>Two activities</item>
+        <item>Activity stack</item>
+    </string-array>
+    <string-array name="sample_titles">
+        <item>Maya</item>
+        <item>Family chat</item>
+        <item>Alex Morgan</item>
+        <item>Tea</item>
+        <item>Evening Walk</item>
+        <item>Turn right in 300 m</item>
+        <item>On the way</item>
+        <item>Map download</item>
+        <item>Charging</item>
+        <item>Studio Buds</item>
+        <item>Vibrate</item>
+        <item>Design review</item>
+        <item>Harbor vs City</item>
+        <item>Flight AB 218</item>
+        <item>Train 42</item>
+        <item>Studio Buds</item>
+        <item>Mobile hotspot</item>
+        <item>Screen recording</item>
+        <item>Two activities</item>
+        <item>Activity stack</item>
+    </string-array>
+    <string-array name="sample_bodies">
+        <item>See you soon</item>
+        <item>Meet us by the café at six. I saved you a seat.</item>
+        <item>Incoming call</item>
+        <item>3 min</item>
+        <item>Andronymic sample</item>
+        <item>Toward Park Avenue</item>
+        <item>Your order arrives in 12 min</item>
+        <item>42% · Downloading</item>
+        <item>Full in 35 min</item>
+        <item>Connected</item>
+        <item>Vibrate</item>
+        <item>Starts in 15 min</item>
+        <item>2–1 · Second half</item>
+        <item>Boarding · Gate C8</item>
+        <item>Platform 4 · On time</item>
+        <item>Battery 76%</item>
+        <item>2 connected devices</item>
+        <item>Recording in progress</item>
+        <item></item>
+        <item></item>
+    </string-array>
+    <string-array name="sample_tracks">
+        <item>Evening Walk</item>
+        <item>Golden Hour</item>
+        <item>Night Drive</item>
+    </string-array>
+    <string name="sample_artist">Andronymic sample</string>
+    <string name="preview_music">Preview music</string>
+    <string name="stop_preview">Stop preview</string>
+    <string name="reset_preview">Reset preview</string>
+    <string name="preview_call">Finish the call before starting a preview.</string>
+    <string name="preview_none">Pick a sample</string>
+    <string name="preview_active">Previewing %1$s</string>
+    <string name="preview_private">Turn off Privacy mode to preview activities.</string>
+    <string name="sample_no_close">The controls here only change sample data.</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="skip_previous">Previous</string>
+    <string name="skip_next">Next</string>
+    <string name="cancel">Cancel</string>
+    <string name="paused">Paused</string>
+    <string name="decline">Decline</string>
+    <string name="answer">Answer</string>
+    <string name="sample_call">Sample call</string>
+    <string name="end_call">End call</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="repeat">Repeat</string>
+    <string name="favorite">Favorite</string>
+    <string name="timer">Timer</string>
+    <string name="headphones">Headphones</string>
+    <string name="connected">Connected</string>
+    <string name="sample_earbuds">Studio Buds</string>
+    <string name="sample_minutes">12 min</string>
+</resources>

@@ -100,6 +100,17 @@ final class AlertQueue<T> {
         return false;
     }
 
+    /** A completed thumbnail may update only the original, still-live card. */
+    boolean replace(T expected, T next) {
+        for (Entry<T> entry : cards.values()) {
+            if (entry.item == expected) {
+                entry.item = next;
+                return true;
+            }
+        }
+        return false;
+    }
+
     boolean remove(String key) {
         seen.remove(key);
         return silence(key);

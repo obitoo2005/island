@@ -1,0 +1,229 @@
+<resources>
+    <string-array name="screen_titles">
+        <item>Customize</item>
+        <item>Notifications</item>
+        <item>Size and position</item>
+        <item>Live activities</item>
+        <item>Privacy</item>
+        <item>Controls and haptics</item>
+        <item>Pill and position</item>
+        <item>Music player</item>
+        <item>Activity cards</item>
+        <item>Preview studio</item>
+        <item>Diagnostics</item>
+        <item>Appearance</item>
+        <item>Profiles and transfer</item>
+    </string-array>
+    <string-array name="screen_details">
+        <item>Customize</item>
+        <item>Message style, replies and apps</item>
+        <item>Pill, player and pop-ups</item>
+        <item>Calls, music and system events</item>
+        <item>Indicators, schedules and lock screen</item>
+        <item>Gestures, vibration and auto-collapse</item>
+        <item>Width, height and alignment</item>
+        <item>Artwork, playback controls and width</item>
+        <item>Messages, calls and alerts</item>
+        <item>Try a sample and adjust the fit</item>
+        <item>Check connections and card decisions</item>
+        <item>Presets, motion and effects</item>
+        <item>Save a setup or move it to another phone</item>
+    </string-array>
+    <string name="tools">Try and troubleshoot</string>
+    <string name="configuration">Personalize</string>
+    <string name="studio_fit">Adjust while previewing</string>
+    <string-array name="notification_modes">
+        <item>Off</item>
+        <item>Important</item>
+        <item>Smart</item>
+        <item>All</item>
+    </string-array>
+    <string-array name="notification_hints">
+        <item>Live activities stay on. Message cards are hidden.</item>
+        <item>Only high-importance alerts open a card.</item>
+        <item>High-importance alerts open a card. Regular alerts stay compact.</item>
+        <item>Show a card for every eligible alert. Silent channels and Do Not Disturb stay quiet.</item>
+    </string-array>
+    <string name="notification_mode">Notification mode</string>
+    <string name="choice_label">%1$s  ·  %2$s  ›</string>
+    <string-array name="style_options">
+        <item>Use global settings</item>
+        <item>Always compact</item>
+        <item>Expanded card</item>
+        <item>App name only</item>
+        <item>Mute message cards</item>
+    </string-array>
+    <string name="group_count">Count messages in a conversation</string>
+    <string name="group_help">Updates share one card. Repeated text does not increase the count.</string>
+    <string-array name="kinds">
+        <item>Calls</item>
+        <item>Music and video</item>
+        <item>Timers and alarms</item>
+        <item>Navigation</item>
+        <item>Deliveries and rides</item>
+        <item>Downloads and progress</item>
+        <item>Other ongoing activities</item>
+        <item>Calendar countdowns</item>
+        <item>Live scores</item>
+        <item>Flights and trains</item>
+        <item>Hotspot</item>
+        <item>Screen recording</item>
+        <item>Bluetooth battery</item>
+        <item>Recognize status text</item>
+    </string-array>
+    <string name="system_events">System events</string>
+    <string name="live_updates">Notification updates</string>
+    <string name="per_app">Activity rules by app</string>
+    <string name="rule_detail">An excluded app or a global switch that is off always wins. Clear a box to hide just that activity from this app.</string>
+    <string name="global_off">%1$s  ·  Off globally</string>
+    <string name="rule_count">%1$d hidden here</string>
+    <string name="follow_global">Follow global settings</string>
+    <string name="rule_footnote">Text recognition looks for status phrases in English. Turning it off leaves regular notifications and structured activities available.</string>
+    <string name="event_hint">These cards use compatible notifications. Flight and train status, battery levels and scores depend on the app. Hotspot and screen recording need an ongoing system notification. Calendar alerts need a future time.</string>
+    <string name="charge_estimate">Show estimated full charge time</string>
+    <string name="charge_hint">Only appears when Android supplies an estimate.</string>
+    <string name="stack">Activity stack</string>
+    <string name="stack_help">Swipe sideways to switch. Expand an activity to pin it while it runs. Calls take priority. With three or more activities the side bubble counts the others.</string>
+    <string name="gesture_title">Pill gestures</string>
+    <string-array name="gesture_options">
+        <item>Open app</item>
+        <item>Expand</item>
+        <item>Next activity</item>
+        <item>Pin or unpin</item>
+        <item>Play or pause</item>
+    </string-array>
+    <string-array name="double_options">
+        <item>Off</item>
+        <item>Expand</item>
+        <item>Next activity</item>
+        <item>Pin or unpin</item>
+        <item>Play or pause</item>
+        <item>Open app</item>
+    </string-array>
+    <string name="gesture_tap">Tap</string>
+    <string name="gesture_hold">Touch and hold</string>
+    <string name="gesture_double">Double tap</string>
+    <string name="reverse">Reverse horizontal swipes</string>
+    <string name="gesture_help">Pull down for details at any time. With double tap on, a single tap waits briefly for the second tap.</string>
+    <string name="display">Display</string>
+    <string name="landscape">Show in landscape</string>
+    <string name="fullscreen">Full-screen apps and games</string>
+    <string-array name="fullscreen_modes">
+        <item>Keep visible</item>
+        <item>Hide the idle pill</item>
+        <item>Hide the island</item>
+    </string-array>
+    <string name="fullscreen_help">Uses status bar visibility reported by Android. Some phones keep the status bar visible to overlays. Use Game mode to hide the island manually.</string>
+    <string name="game_mode">Game mode</string>
+    <string name="game_help">Pause the entire island until you turn this off. Android notifications are unchanged.</string>
+    <string name="presets">Auto appearance</string>
+    <string-array name="preset_names">
+        <item>Compact</item>
+        <item>Balanced</item>
+        <item>Immersive</item>
+    </string-array>
+    <string name="preset_help">Adjust automatic widths and height. Manual widths stay unchanged. Balanced is the default.</string>
+    <string name="motion">Motion</string>
+    <string name="speed">Animation speed</string>
+    <string-array name="speed_names">
+        <item>Relaxed</item>
+        <item>Standard</item>
+        <item>Quick</item>
+        <item>Instant</item>
+    </string-array>
+    <string name="bounce">Spring intensity</string>
+    <string-array name="bounce_names">
+        <item>None</item>
+        <item>Gentle</item>
+        <item>Standard</item>
+        <item>Lively</item>
+    </string-array>
+    <string name="effects">Effects</string>
+    <string name="glow">Accent glow</string>
+    <string name="shadow">Soft shadow</string>
+    <string name="music_tint">Tint player with album colors</string>
+    <string name="rounding">Artwork corners</string>
+    <string-array name="corners">
+        <item>Square</item>
+        <item>Soft</item>
+        <item>Rounded</item>
+        <item>Circle</item>
+    </string-array>
+    <string name="economy">Battery-saving waveform</string>
+    <string name="economy_help">Keep the waveform still and update the expanded timeline once a second. Android power saving also enables this.</string>
+    <string name="playback">Playback</string>
+    <string name="linger">Keep paused players</string>
+    <string-array name="linger_options">
+        <item>Hide immediately</item>
+        <item>30 seconds</item>
+        <item>1 minute</item>
+        <item>3 minutes</item>
+        <item>5 minutes</item>
+        <item>15 minutes</item>
+        <item>30 minutes</item>
+    </string-array>
+    <string name="media_actions">Show extra player controls</string>
+    <string name="media_help">Shuffle, repeat and favorite appear only when the current player supplies those actions.</string>
+    <string name="output">Show audio output</string>
+    <string name="output_hint">Shows the route reported by Android, or a local or remote playback label when a device name is unavailable.</string>
+    <string name="choose_app">Choose an app</string>
+    <string name="why">Why didn’t it show?</string>
+    <string name="decisions">Remember recent decisions</string>
+    <string name="diagnostic_help">Only the latest reason for each app is kept in memory. No messages, people, artwork or history are saved. Turning this off or locking clears the list.</string>
+    <string name="clear_decisions">Clear decisions</string>
+    <string name="cleared">Decisions cleared</string>
+    <string name="diagnostic_none">No recent decision. Enable decisions and wait for a new notification.</string>
+    <string name="diagnostic_status">%1$s  ·  %2$s</string>
+    <string name="diagnostic_age">%1$s\n%2$s</string>
+    <string name="service_ready">Connected</string>
+    <string name="service_missing">Permission needed</string>
+    <string name="service_waiting">Waiting for Android</string>
+    <string name="overlay_status">Accessibility overlay</string>
+    <string name="listener_status">Notification listener</string>
+    <string name="why_preview">Samples are currently covering live cards.</string>
+    <string name="why_game">Game mode is hiding the island.</string>
+    <string name="why_disabled">Andronymic is off.</string>
+    <string name="why_off">Recent decisions are off.</string>
+    <string name="settings_for_app">Activity rules</string>
+    <string name="review_settings">Review settings</string>
+    <string name="fix_access">Open Android settings</string>
+    <string name="retry_connection">Retry notification connection</string>
+    <string name="refresh">Refresh</string>
+    <string-array name="diagnostics_reasons">
+        <item>Eligible for display</item>
+        <item>Waiting behind another conversation</item>
+        <item>Repeated content</item>
+        <item>Message cards are muted</item>
+        <item>Quiet channel or below the importance threshold</item>
+        <item>Suppressed by Do Not Disturb</item>
+        <item>Excluded app</item>
+        <item>Hidden by Android privacy settings</item>
+        <item>No compatible card for this post</item>
+        <item>Activity disabled</item>
+        <item>Display time elapsed</item>
+        <item>Showing the app name only</item>
+        <item>Unreadable notification</item>
+        <item>Covered by sample activities</item>
+    </string-array>
+    <string name="schedule">Daily Privacy mode</string>
+    <string name="schedule_label">Hide on a schedule</string>
+    <string name="schedule_help">Uses local time. An overnight interval ends the next day. Manual Privacy mode keeps the island hidden outside these hours.</string>
+    <string name="from">From</string>
+    <string name="until">Until</string>
+    <string name="time_choice">%1$s  ·  %2$s</string>
+    <string name="time_invalid">Choose different start and end times.</string>
+    <string name="active_schedule">Hidden by your schedule</string>
+    <string name="privacy_schedule_tile">Scheduled</string>
+    <string name="privacy_game_tile">Game mode</string>
+    <string name="done">Done</string>
+    <string name="save">Save</string>
+    <string name="reset">Reset</string>
+    <string name="edit_apps">Edit apps</string>
+    <string name="exit">Close</string>
+    <string name="rules_label">%1$s  ·  %2$s</string>
+    <string name="style_title">Notification styles</string>
+    <string name="search">Search apps</string>
+    <string name="exclude_first">Remove this app from Excluded apps first</string>
+    <string name="rule_disabled">%1$s · Disabled</string>
+    <string name="always">Always</string>
+</resources>

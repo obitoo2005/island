@@ -28,7 +28,15 @@ public final class IslandConfig {
     }
 
     public static boolean privateSharing(Context context) {
-        return prefs(context).getBoolean(PRIVACY, false);
+        SharedPreferences p = prefs(context);
+        return p.getBoolean(PRIVACY, false) || p.getBoolean("game_mode", false) || scheduled(p);
+    }
+
+    public static boolean scheduled(SharedPreferences p) {
+        if (!p.getBoolean(PrivacySchedule.ENABLED, false)) return false;
+        java.time.LocalTime now = java.time.LocalTime.now();
+        return PrivacySchedule.active(p.getInt(PrivacySchedule.START, PrivacySchedule.NIGHT),
+                p.getInt(PrivacySchedule.END, PrivacySchedule.MORNING), now.getHour() * 60 + now.getMinute());
     }
 
     public static AlertStyle style(SharedPreferences prefs, String pkg) {
@@ -44,6 +52,11 @@ public final class IslandConfig {
         KeyguardManager guard = c.getSystemService(KeyguardManager.class);
         return power != null && power.isInteractive() && guard != null
                 && !guard.isKeyguardLocked() && !guard.isDeviceLocked();
+    }
+
+    public static boolean activityEnabled(SharedPreferences prefs, String pkg, String kind) {
+        return prefs.getBoolean("show_" + kind, true)
+                && (pkg == null || !IslandConfig.blocked(prefs, pkg) && prefs.getBoolean(ActivityRules.key(pkg, kind), true));
     }
 
     public static boolean blocked(SharedPreferences prefs, String pkg) {
