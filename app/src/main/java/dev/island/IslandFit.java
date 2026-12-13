@@ -7,21 +7,28 @@ public final class IslandFit {
 
     /** A broad notch or implausibly tall exclusion must not stretch the whole island. */
     public static boolean needsClearance(float screen, float width, float height) {
-        return width > Math.min(72f, screen * .20f) || height > 36f;
+        return width > Math.min(44f, screen * .14f) || height > 26f;
     }
 
     public IslandFit(float screen, float status, float holeWidth, float holeTop, float holeHeight,
                      float heightChange, float verticalShift) {
+        this(screen, status, holeWidth, holeTop, holeHeight, heightChange, verticalShift, 0);
+    }
+
+    public IslandFit(float screen, float status, float holeWidth, float holeTop, float holeHeight,
+                     float heightChange, float verticalShift, int preset) {
         boolean camera = holeWidth > 0 && holeHeight > 0;
         below = camera && needsClearance(screen, holeWidth, holeHeight);
-        float preferred = clamp(screen * .076f, 26f, 31f);
-        if (camera && !below) preferred = Math.max(preferred, Math.min(36f, holeHeight + 4f));
-        else if (!camera) preferred = Math.max(26f, Math.min(preferred, status - 4f));
-        height = clamp(preferred + heightChange, 24f, 54f);
+        // Screen is the short side in dp. Neither rotation nor a tall status inset should
+        // enlarge the pill. Only the actual lens can raise the floor in Auto.
+        float preferred = clamp(screen * .068f, 24f, 26f) + 2f * clamp(preset, -1f, 1f);
+        if (camera && !below) preferred = Math.max(preferred, holeHeight + 2f);
+        else if (!camera) preferred = Math.min(preferred, Math.max(24f, status - 4f));
+        height = clamp(preferred + heightChange, 22f, 48f);
         float y;
-        if (below) y = Math.min(80f, holeTop + holeHeight) + 2f;
-        else if (camera) y = Math.max(Math.min(2f, holeTop), holeTop + (holeHeight - height) / 2f);
-        else y = clamp((status - height) / 2f, 3f, 10f);
+        if (below) y = holeTop + holeHeight + 2f;
+        else if (camera) y = Math.max(0, holeTop + (holeHeight - height) / 2f);
+        else y = clamp((status - height) / 2f, 2f, 8f);
         top = Math.max(0f, y + verticalShift);
     }
 

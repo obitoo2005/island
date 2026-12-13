@@ -64,6 +64,11 @@ final class PillBounds {
         return .92f * unit;
     }
 
+    // Let larger fonts wrap without expanding compact controls or changing hit rectangles.
+    static float typeScale(float fontScale) {
+        return Math.max(1f, Math.min(1.24f, fontScale));
+    }
+
     static float messageWidth(float width, float unit, boolean canReply) {
         float s = cardScale(unit);
         float trailing = canReply ? (REPLY_INSET + REPLY_HALF) * unit + 4f * s : 18f * s;
@@ -103,6 +108,29 @@ final class PillBounds {
                 titleRight = useLeft ? before : end;
             }
             titleLeft = dotX + 7 * s;
+        }
+    }
+
+    /** Split wide labels at the lens, or put both in the larger unobstructed segment. */
+    static final class Banner {
+        final float left, split, right;
+        Banner(float start, float end, float s, float holeLeft, float holeRight, float tail) {
+            float lo = start + 12f * s, hi = end - 12f * s;
+            float a = Math.max(lo, Math.min(hi, holeLeft - 5f * s));
+            float b = Math.max(lo, Math.min(hi, holeRight + 5f * s));
+            if (holeLeft < holeRight && b > lo && a < hi) {
+                if (a - lo >= 42f * s && hi - b >= tail) {
+                    left = lo;
+                    split = a;
+                    right = hi;
+                    return;
+                }
+                if (hi - b >= a - lo) lo = b;
+                else hi = a;
+            }
+            left = lo;
+            split = Math.max(lo, hi - tail - 6f * s);
+            right = hi;
         }
     }
 

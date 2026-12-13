@@ -30,14 +30,25 @@ public final class IslandWidths {
     public final Range idle, music, compact, banner, player, expanded;
 
     public IslandWidths(int screen, int hole) {
+        this(screen, hole, 0);
+    }
+
+    /** Presets adjust automatic values only. Manual percentages use identical endpoints. */
+    public IslandWidths(int screen, int hole, int preset) {
         int max = Math.max(1, screen - 16);
-        // Limit automatic sizes on tablets. Manual widths can use the full safe area.
+        // Caller passes zero when the pill is placed below a notch.
+        float scale = 1f + .08f * Math.max(-1, Math.min(1, preset));
         idle = new Range("idle", Math.max(50, hole + 16), max,
-                Math.max(hole + 30, Math.min(90, Math.round(screen * .215f))));
-        music = new Range("music", Math.max(88, hole + 60), max, Math.min(152, Math.round(screen * .40f)));
-        compact = new Range("compact", Math.max(136, hole + 112), max, Math.min(172, Math.round(screen * .46f)));
-        banner = new Range("banner", Math.max(176, hole + 144), max, Math.min(264, Math.round(screen * .70f)));
-        player = new Range("player", 216, max, Math.min(360, Math.round(screen * .87f)));
-        expanded = new Range("expanded", 232, max, Math.min(352, Math.round(screen * .84f)));
+                Math.round(Math.min(68f, screen * .17f) * scale));
+        music = new Range("music", Math.max(88, hole + 60), max,
+                Math.max(hole + 64, Math.round(Math.min(124f, screen * .32f) * scale)));
+        compact = new Range("compact", Math.max(136, hole + 112), max,
+                Math.round(Math.min(154f, screen * .40f) * scale));
+        banner = new Range("banner", Math.max(176, hole + 144), max,
+                Math.round(Math.min(210f, screen * .55f) * scale));
+        player = new Range("player", 216, max,
+                Math.max(240, Math.round(Math.min(300f, screen * .76f) * scale)));
+        expanded = new Range("expanded", 232, max,
+                Math.round(Math.min(288f, screen * .73f) * scale));
     }
 }

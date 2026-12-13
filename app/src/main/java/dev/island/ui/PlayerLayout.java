@@ -7,8 +7,7 @@ final class PlayerLayout {
     final float buttonY, buttonHalfSize, spacing;
 
     PlayerLayout(float screenDp, float unit, float width, float cameraClearance, float adjustment) {
-        // Use the older screen-width proportions without coupling playback controls to the idle pill.
-        float auto = Math.max(.85f, Math.min(.90f, .94f * screenDp / 393f));
+        float auto = Math.max(.82f, Math.min(.86f, .84f * screenDp / 360f));
         float fraction = auto + adjustment * (adjustment < 0 ? auto - .80f : 1f - auto);
         scale = unit * fraction;
         headerInset = Math.max(0f, cameraClearance - 18f * scale);

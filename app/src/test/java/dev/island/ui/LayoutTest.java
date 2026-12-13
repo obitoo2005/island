@@ -43,6 +43,7 @@ public final class LayoutTest {
             }
         }
         checkAutoFit();
+        checkPhoneMatrix();
         checkPlayer();
         checkMessageCards();
         checkAlerts();
@@ -113,17 +114,63 @@ public final class LayoutTest {
             for (int hole : new int[]{0, 18, 25, 44, 72, 125, 240}) {
                 for (int h : new int[]{14, 20, 28, 35, 42, 57}) {
                     IslandFit fit = new IslandFit(screen, 36, hole, 4, h, 0, 0);
-                    assert fit.height >= 26 && fit.height <= 36 && fit.top >= 0;
+                    assert fit.height >= 24 && fit.height <= 28 && fit.top >= 0;
                     if (hole == 0) assert !fit.below;
                     else if (fit.below) assert fit.top >= h + 4;
                     else assert fit.top <= 4 && fit.top + fit.height >= 4 + h;
                     int width = new IslandWidths(screen, fit.below ? 0 : hole).idle.auto;
-                    assert width <= Math.min(102, screen * .32f);
-                    if (hole <= 25) assert width <= 90;
+                    assert width <= Math.min(68, screen * .23f);
                 }
             }
         }
         System.out.println("Auto-fit, manual offsets, legacy positions and percentage limits passed");
+    }
+
+    private static void checkPhoneMatrix() {
+        int cases = 0;
+        for (int px : new int[]{540, 720, 828, 1080, 1170, 1220, 1440, 1536, 1800, 2160, 2560}) {
+            for (int dpi = 120; dpi <= 720; dpi += 10) {
+                int screen = (int) Math.floor(px * 160.0 / dpi);
+                if (screen < 240) continue;
+                for (int lens : new int[]{0, 12, 20, 26, 34, 44, 65, 130, 220}) {
+                    for (int height : new int[]{10, 19, 26, 32, 55, 82}) {
+                        for (int preset = -1; preset <= 1; preset++) {
+                            IslandFit fit = new IslandFit(screen, 24, lens, 4, height, 0, 0, preset);
+                            int hole = fit.below ? 0 : lens;
+                            IslandWidths w = new IslandWidths(screen, hole, preset);
+                            assert fit.top >= 0 && fit.height <= 28;
+                            assert !fit.below || fit.top >= height + 4;
+                            assert w.idle.auto >= hole + 16;
+                            assert w.expanded.auto <= screen - 16 && w.player.auto <= screen - 16;
+                            if (preset == 0) {
+                                assert w.idle.auto <= 68 && w.music.auto <= 124;
+                                assert w.compact.auto <= 156 && w.banner.auto <= 210;
+                                assert w.expanded.auto <= 288 && w.player.auto <= 300;
+                                if (screen >= 320) {
+                                    assert w.expanded.auto <= .74f * screen;
+                                    assert w.player.auto <= .77f * screen;
+                                }
+                            }
+                            for (float pos : new float[]{0, .13f, .48f, .5f, .87f, 1}) {
+                                float hl = (screen - hole) * pos, hr = hl + hole;
+                                float center = PillBounds.center((hl + hr) / 2f, w.banner.auto, screen, 4);
+                                float half = w.banner.auto / 2f;
+                                float scale = fit.height / 33f;
+                                PillBounds.Banner b = new PillBounds.Banner(center - half, center + half,
+                                        scale, hl, hr, 72f * scale);
+                                assert b.left >= center - half && b.right <= center + half;
+                                assert b.split >= b.left && b.split <= b.right;
+                                assert hole == 0 || b.split <= hl || b.left >= hr;
+                                assert hole == 0 || b.right - 72f * scale >= hr - .001f || b.right <= hl;
+                            }
+                            cases++;
+                        }
+                    }
+                }
+            }
+        }
+        assert PillBounds.typeScale(.8f) == 1 && PillBounds.typeScale(2f) == 1.24f;
+        System.out.println(cases + " phone, density, cutout and preset combinations passed");
     }
 
     private static void checkPlayer() {
@@ -160,7 +207,7 @@ public final class LayoutTest {
             if (pct == 1) assert Math.abs(p.scale - .8f * unit) < eps;
             if (pct == 50) {
                 assert p.height < 156 * unit && p.scale < .95f * unit;
-                if (screen == 360) assert Math.abs(p.scale - .94f * 360 / 393 * unit) < eps;
+                if (screen == 360) assert Math.abs(p.scale - .84f * unit) < eps;
             }
             if (pct == 100) {
                 assert Math.abs(p.scale - unit) < eps && Math.abs(p.height - 168 * unit) < eps;
@@ -174,9 +221,8 @@ public final class LayoutTest {
         int checks = 0;
         for (int screen : new int[]{280, 320, 360, 393, 432, 600, 800}) {
             IslandWidths widths = new IslandWidths(screen, 0);
-            assert widths.expanded.auto == Math.min(352, Math.round(screen * .84f));
-            assert widths.expanded.auto < Math.min(382, Math.round(screen * .91f));
-            assert widths.player.auto == Math.min(360, Math.round(screen * .87f));
+            assert widths.expanded.auto == Math.max(232, Math.min(288, Math.round(screen * .73f)));
+            assert widths.player.auto == Math.max(240, Math.min(300, Math.round(screen * .76f)));
             for (float density : new float[]{1, 1.5f, 2, 2.75f, 3.5f, 4}) {
                 float unit = Math.min(density, screen * density / 320f);
                 float s = PillBounds.cardScale(unit);

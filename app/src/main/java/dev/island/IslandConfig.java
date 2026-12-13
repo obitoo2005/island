@@ -19,6 +19,7 @@ public final class IslandConfig {
     public static final String CUSTOM_CARDS = "shape_custom_cards";
     public static final String PLAYER_SIZE = "shape_player_size";
     public static final String PRIVACY = "privacy_mode";
+    public static final String PRESET = "shape_preset";
     private IslandConfig() {}
 
     public static boolean privateSharing(Context context) {
@@ -75,7 +76,7 @@ public final class IslandConfig {
         int portrait = (int) Math.floor(Math.min(bounds.width(), bounds.height()) / density);
         int width = hole == null || IslandFit.needsClearance(portrait, hole.width() / density,
                 hole.height() / density) ? 0 : (int) Math.ceil(hole.width() / density);
-        return new IslandWidths(portrait, width);
+        return new IslandWidths(portrait, width, prefs(context).getInt(PRESET, 0));
     }
 
     public static int width(SharedPreferences prefs, IslandWidths.Range range) {

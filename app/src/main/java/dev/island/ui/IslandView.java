@@ -56,6 +56,7 @@ final class IslandView extends View {
         float s;
         float compactScale;
         float cardScale;
+        float typeScale;
         float cx;
         float top;
         float h;
@@ -116,6 +117,7 @@ final class IslandView extends View {
         float wave;
         PillBounds.Music music;
         PillBounds.Alert alert;
+        PillBounds.Banner banner;
         StaticLayout headline;
         StaticLayout message;
         Bitmap shaderSource;
@@ -358,7 +360,7 @@ final class IslandView extends View {
         width.target = widthFor(nextMode, nextPrimary);
         StaticLayout message = nextMode == EXPANDED && nextPrimary != null
                 && IslandItem.ALERT.equals(nextPrimary.kind) && !nextPrimary.subtitle.isEmpty()
-                ? alertText(nextPrimary.subtitle, messageWidth(), 15f * m.cardScale, 2) : null;
+                ? alertText(nextPrimary.subtitle, messageWidth(), 15f * m.cardScale * m.typeScale, 2) : null;
         float header = 0;
         if (nextMode == EXPANDED) {
             header = nextPrimary != null && IslandItem.MEDIA.equals(nextPrimary.kind)
@@ -862,8 +864,7 @@ final class IslandView extends View {
         if (Float.isNaN(x) && mode != IDLE) {
             x = PrivacyDot.position(shape.left + inset, shape.right - inset, m.cutoutLeft, m.cutoutRight, 7.5f * s);
         }
-        if (mode == COMPACT && primary != null && (IslandItem.ALERT.equals(primary.kind)
-                || IslandItem.TRIP.equals(primary.kind))) {
+        if (mode == COMPACT && primary != null && !IslandItem.MEDIA.equals(primary.kind)) {
             Layer layer = liveLayer();
             if (layer != null && layer.alert != null) {
                 x = layer.alert.dotX;
@@ -1018,7 +1019,7 @@ final class IslandView extends View {
         float cy = f.centerY();
         float size = 23f * s;
         float inset = (f.height() - size) / 2f + 2.5f * s;
-        float x = f.left + inset;
+        float x = layer.alert == null ? f.left + inset : layer.alert.iconX;
         float y = cy - size / 2f;
         int accent = accent(item);
         switch (item.kind) {
@@ -1060,12 +1061,15 @@ final class IslandView extends View {
                 break;
         }
 
-        float right = f.right - inset;
+        float right = layer.alert.titleRight;
         boolean activity = isActivity(item);
         label.setTextSize(15f * s);
         float base = cy - (label.ascent() + label.descent()) / 2f;
         if (item.hasClock()) {
             digits.setTextSize(15f * s);
+            float available = right - layer.alert.titleLeft;
+            float measured = digits.measureText(clock(layer));
+            if (measured > available) digits.setTextSize(15f * s * Math.max(1f, available) / measured);
             paint(digits, accent, a);
             digits.setTextAlign(Paint.Align.RIGHT);
             canvas.drawText(clock(layer), right, base, digits);
@@ -1076,7 +1080,7 @@ final class IslandView extends View {
         if (activity && !item.hasClock() && !layer.trailing.isEmpty()) {
             paint(label, WHITE, a);
             label.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText(layer.trailing, compactActivityTitleLeft(f), base, label);
+            canvas.drawText(layer.trailing, layer.alert.titleLeft, base, label);
         } else if (!activity && !layer.trailing.isEmpty()
                 && !IslandItem.MEDIA.equals(item.kind) && !item.hasClock()) {
             paint(label, accent, a);
@@ -1099,12 +1103,6 @@ final class IslandView extends View {
                 && current.clockBase == next.clockBase && current.countDown == next.countDown;
     }
 
-    private float compactActivityTitleLeft(RectF frame) {
-        float s = Math.min(m.s, frame.height() / 33f);
-        return Math.max(frame.left + (frame.height() + 23f * s) / 2f + 10.5f * s,
-                m.cutoutRight + 7f * s);
-    }
-
     private void drawBell(Canvas canvas, Layer layer, float x, float y, float size, int color, float a,
             long now) {
         float t = (now - layer.born) / 1000f;
@@ -1123,16 +1121,16 @@ final class IslandView extends View {
         RectF f = layer.frame;
         float s = Math.min(m.s, f.height() / 33f);
         float cy = f.centerY();
-        float inset = 16f * s;
+        PillBounds.Banner banner = layer.banner;
         label.setTextSize(15f * s);
         float base = cy - (label.ascent() + label.descent()) / 2f;
         if (IslandItem.CHARGING.equals(item.kind)) {
             paint(label, WHITE, a);
             label.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText(layer.title, f.left + inset, base, label);
+            canvas.drawText(layer.title, banner.left, base, label);
             float bw = 26f * s;
             float bh = 12.5f * s;
-            float bx = f.right - inset - bw - 2.5f * s;
+            float bx = banner.right - bw - 2.5f * s;
             battery(canvas, bx, cy - bh / 2f, bw, bh, item.level, accent(item), a);
             paint(label, accent(item), a);
             label.setTextAlign(Paint.Align.RIGHT);
@@ -1140,7 +1138,7 @@ final class IslandView extends View {
             return;
         }
         float size = 23f * s;
-        float x = f.left + (f.height() - size) / 2f + 2.5f * s;
+        float x = banner.left;
         if (item.glyph == null && item.icon == null) {
             glyphs.draw(canvas, IslandItem.HEADPHONES.equals(item.kind) ? Glyphs.HEADPHONES : Glyphs.DOT,
                     x, cy - size / 2f, size, WHITE, a);
@@ -1153,7 +1151,7 @@ final class IslandView extends View {
         body.setTextSize(15f * s);
         paint(body, accent(item) == WHITE ? SECONDARY : accent(item), a);
         body.setTextAlign(Paint.Align.RIGHT);
-        canvas.drawText(layer.trailing, f.right - inset, base, body);
+        canvas.drawText(layer.trailing, banner.right, base, body);
     }
 
     private void drawExpandedMedia(Canvas canvas, Layer layer, float a, long now) {
@@ -1428,9 +1426,12 @@ final class IslandView extends View {
         float s = m.compactScale;
         switch (layer.mode) {
             case COMPACT:
-                if (IslandItem.ALERT.equals(item.kind) || IslandItem.TRIP.equals(item.kind)) {
+                if (!IslandItem.MEDIA.equals(item.kind)) {
                     layer.alert = new PillBounds.Alert(f.left, f.right, s, m.cutoutLeft, m.cutoutRight);
-                    layer.headline = alertText(item.compactTitle, layer.alert.titleRight - layer.alert.titleLeft, 14f * s, 1);
+                }
+                if (IslandItem.ALERT.equals(item.kind) || IslandItem.TRIP.equals(item.kind)) {
+                    layer.headline = alertText(item.compactTitle, layer.alert.titleRight - layer.alert.titleLeft,
+                            14f * s * m.typeScale, 1);
                     break;
                 }
                 if (IslandItem.MEDIA.equals(item.kind)) {
@@ -1438,25 +1439,23 @@ final class IslandView extends View {
                     break;
                 }
                 label.setTextSize(15f * s);
-                if (isActivity(item)) {
-                    float endPadding = item.progress >= 0 || item.indeterminate ? 38f : 10f;
-                    layer.trailing = fit(item.compactTitle, label, f.right - endPadding * s - compactActivityTitleLeft(f));
-                } else {
-                    label.setTextSize(15f * s);
-                    layer.trailing = fit(item.title, label, 64f * s);
-                }
+                float endPadding = isActivity(item) && (item.progress >= 0 || item.indeterminate) ? 26f * s : 0;
+                layer.trailing = fit(item.compactTitle, label,
+                        layer.alert.titleRight - endPadding - layer.alert.titleLeft);
                 break;
             case WIDE:
                 label.setTextSize(15f * s);
                 if (IslandItem.CHARGING.equals(item.kind)) {
                     float battery = 34.5f * s + label.measureText(item.level + "%");
-                    layer.title = fit(item.title, label, f.width() - 40f * s - battery);
+                    layer.banner = new PillBounds.Banner(f.left, f.right, s, m.cutoutLeft, m.cutoutRight, battery);
+                    layer.title = fit(item.title, label, layer.banner.split - layer.banner.left);
                     layer.trailing = item.level >= 0 ? item.level + "%" : "";
                 } else {
                     body.setTextSize(15f * s);
-                    layer.trailing = fit(item.subtitle, body, f.width() * 0.34f);
-                    float room = f.width() - (f.height() + 23f * s) / 2f - 36f * s;
-                    layer.title = fit(item.title, label, room - body.measureText(layer.trailing));
+                    layer.trailing = fit(item.subtitle, body, Math.min(58f * s, f.width() * .28f));
+                    layer.banner = new PillBounds.Banner(f.left, f.right, s, m.cutoutLeft, m.cutoutRight,
+                            body.measureText(layer.trailing));
+                    layer.title = fit(item.title, label, layer.banner.split - layer.banner.left - 32f * s);
                 }
                 break;
             case EXPANDED:
@@ -1536,7 +1535,7 @@ final class IslandView extends View {
     }
 
     private void prepareAlert(Layer layer) {
-        layer.headline = alertText(layer.item.title, messageWidth(), 16f * m.cardScale, 1);
+        layer.headline = alertText(layer.item.title, messageWidth(), 16f * m.cardScale * m.typeScale, 1);
         if (replyAction == null) return;
         RectF f = layer.frame;
         float cx = f.right - PillBounds.REPLY_INSET * m.s, cy = f.centerY();

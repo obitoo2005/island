@@ -542,18 +542,20 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private IslandView.Metrics measureLayout(int screenWidth, int status, Rect hole,
                                             IslandWidths widths, boolean classic) {
-        IslandFit fit = new IslandFit((float) Math.floor(screenWidth / density), status / density,
+        Rect bounds = windows.getMaximumWindowMetrics().getBounds();
+        float shortSide = (float) Math.floor(Math.min(screenWidth, bounds.height()) / density);
+        IslandFit fit = new IslandFit(shortSide, status / density,
                 hole == null ? 0 : hole.width() / density, hole == null ? 0 : hole.top / density,
                 hole == null ? 0 : hole.height() / density,
                 classic ? 0 : IslandConfig.offset(preferences, "shape_h", -8, 14),
-                IslandConfig.offset(preferences, "shape_y", -16, 32));
+                IslandConfig.offset(preferences, "shape_y", -16, 32), preferences.getInt(IslandConfig.PRESET, 0));
         if (fit.below) hole = null;
         float h = fit.height * density;
         float top = fit.top * density;
         float cx = (hole == null ? screenWidth / 2f : hole.exactCenterX())
                 + IslandConfig.offset(preferences, "shape_x", -48, 48) * density;
         // A smaller idle pill must not shrink text and touch targets in the expanded player.
-        float s = Math.min(density, screenWidth / 320f);
+        float s = Math.min(density, Math.min(screenWidth, bounds.height()) / 320f);
         IslandView.Metrics next = new IslandView.Metrics();
         next.screenWidth = screenWidth;
         next.edge = 4f * density;
@@ -561,6 +563,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 Math.min(28f * density, hole.bottom + 4f * density - top - 18f * s));
         next.s = s;
         next.cardScale = PillBounds.cardScale(s);
+        next.typeScale = PillBounds.typeScale(context.getResources().getConfiguration().fontScale);
         next.compactScale = Math.min(s, h / 33f);
         next.cx = cx;
         next.top = top;
@@ -572,7 +575,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.compactW = density * (classic ? widths.compact.auto : IslandConfig.width(preferences, widths.compact));
         next.wideW = density * (classic ? widths.banner.auto : IslandConfig.width(preferences, widths.banner));
         next.playerW = density * IslandConfig.width(preferences, widths.player);
-        next.player = new PlayerLayout(screenWidth / density, s, next.playerW,
+        next.player = new PlayerLayout(shortSide, s, next.playerW,
                 hole == null ? 0f : hole.bottom + 4f * density - top,
                 IslandConfig.offset(preferences, IslandConfig.PLAYER_SIZE, -1, 1));
         next.expandedW = density * (classic ? widths.expanded.auto : IslandConfig.width(preferences, widths.expanded));
