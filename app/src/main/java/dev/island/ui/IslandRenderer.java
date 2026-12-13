@@ -211,7 +211,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if (!present || anonymous != privateMode || (!isPresent && !items.isEmpty())) {
             cancelGesture();
             main.removeCallbacks(closePanel);
-            focus.clear();
+            focus.reset();
             known.clear();
             selectedId = null;
             pinnedId = null;
@@ -226,9 +226,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         items = next == null || privateMode || !present || !isPresent ? Collections.emptyList() : next;
         waitingAlerts = items.isEmpty() ? 0 : waiting;
         String arrived = null;
+        String playing = null;
         HashSet<String> ids = new HashSet<>();
         for (IslandItem item : items) {
             ids.add(item.id);
+            if (playing == null && item.playing) playing = item.id;
             if (arrived == null && !known.contains(item.id)) {
                 arrived = item.id;
             }
@@ -276,6 +278,15 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 && !items.isEmpty() && !temporary(items.get(0))) {
             selectedId = pinnedId;
             focus.clear();
+        }
+        IslandItem current = primary();
+        if (!calling && (current == null || !temporary(current))) {
+            boolean follow = focus.followPlayback(playing, old != null && old.playing,
+                    current != null && current.playing, pinnedId != null);
+            if (follow && current != null && IslandItem.MEDIA.equals(current.kind)) {
+                selectedId = playing;
+                focus.clear();
+            }
         }
         if (pendingTap != null && !pendingTap.sameOpen(primary())) cancelPendingTap();
         if (!expanded) main.removeCallbacks(closePanel);

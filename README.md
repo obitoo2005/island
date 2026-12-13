@@ -1,13 +1,13 @@
-# Andronymic 7.0.0
+# Andronymic 7.0.1
 
 An Android 12+ notification and live activity overlay. This branch, `gpt-persistent`, starts
-from `astra-6.3` at `b76a52c`. The standard package is `dev.island.astra` (build 70000).
+from `astra-6.3` at `b76a52c`. The standard package is `dev.island.astra` (build 70001).
 
 ## Install
 
-1. Install **Andronymic-7.0.0.apk** for testing. An update to an existing installation requires
+1. Install **Andronymic-7.0.1.apk** for testing. An update to an existing installation requires
    the same signing key. To keep a differently signed installation, use the separate
-   **Andronymic-Preview-7.0.0.apk** build and grant access to **Andronymic Preview**.
+   **Andronymic-Preview-7.0.1.apk** build and grant access to **Andronymic Preview**.
    Each installation has its own settings. Run only one overlay at a time.
 2. Enable the app. Follow the highlighted **Enable Accessibility** button, select the
    matching installation in Android settings and return.
@@ -78,9 +78,11 @@ how Andronymic uses permissions.
 
 - **Activity stack** counts additional activities in the side bubble when three or more
   are running. Swipe between sessions or use the arrows on an expanded activity to switch.
-  Pin the one to return to after an interruption. Calls take priority. TalkBack has named
-  actions for the available controls, including seek, switch, pin and reply.
+  The count between the arrows is a label. A single player needs no extra row.
+  Pinning remains available through an optional pill gesture and TalkBack. Calls take priority.
 - **Music player** offers shuffle, repeat and favorite when the session supplies those actions.
+  When you switch music apps, the island follows the playing session as the old one pauses.
+  You can still select a paused player without a track update switching it back.
   You can display the audio route, set a paused-player timeout, adjust artwork corners and
   tint, or enable the battery-saving waveform. This mode stops waveform motion and updates
   the expanded timeline once a second. It also activates in Android power-saving mode.
@@ -89,7 +91,9 @@ how Andronymic uses permissions.
   take priority. Calendar countdowns, scores, flight and train updates, and Bluetooth battery
   cards depend on compatible notifications. Hotspot and recording cards require a recognized
   ongoing system notification. Charging estimates appear only when Android supplies one.
-- **Diagnostics** shows both service connections and links to Android settings. Opt in to see
+- **Diagnostics** shows the accessibility overlay, notification listener and music sessions
+  separately. If Android delays access to music, Andronymic retries automatically. You can
+  also tap **Reconnect notifications and music** while a track is playing. Opt in to see
   the latest decision per app, held in memory for up to 64 apps without message text or
   artwork. Locking the screen, turning the feature off or clearing decisions erases them.
 - **Privacy** adds a daily schedule that can span midnight. Manual Privacy mode stays in
@@ -177,7 +181,11 @@ Include `[device-test]` in a push commit message to run the smoke test on a fres
 emulator in Actions after building. The test job also checks that the home and customization
 screens open, checks setup progression and saves screenshots separately. Only the test fixture
 has capture permissions. In CI it uses virtual devices to check indicator priority and clearing
-without reading or saving sensor data. The test also checks an Android media session,
-accessibility activation, sleep and wake, width adjustments, screenshots and screen recording.
+without reading or saving sensor data. The test also switches between two Android media
+sessions in both callback orders, checks the activity count and verifies playback changes
+after reconnecting the listener. It covers accessibility activation, sleep and wake, width
+adjustments, screenshots and screen recording. To target the separate Preview install on
+a disposable emulator, add `-e preview true` alongside `-e virtualSensors true` in the
+instrumentation command.
 Add `[full-audit]` alongside `[device-test]` to exercise the same APK on Android 12 and 16 as well.
 The guided permission steps and video capture are tested on Android 14. The script is for disposable CI emulators only.

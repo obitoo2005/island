@@ -68,6 +68,16 @@ public final class LayoutTest {
         assert h.previous().equals("music") && h.wasExpanded();
         h.clear();
         assert h.previous() == null && !h.wasExpanded();
+        // The second session may already exist when it starts playing.
+        assert !h.followPlayback("a", false, true, false);
+        assert !h.followPlayback(null, true, false, false);
+        assert h.followPlayback("b", false, false, false);
+        assert !h.followPlayback("b", false, false, false); // Manual swipe back to paused A.
+        assert !h.followPlayback("a", true, true, false);  // A started before B paused.
+        assert h.followPlayback("a", true, false, false);
+        assert !h.followPlayback("b", false, false, true);
+        h.reset();
+        assert h.followPlayback("b", false, false, false);
         for (boolean mic : new boolean[] {false, true}) {
             for (boolean phone : new boolean[] {false, true}) {
                 for (boolean mute : new boolean[] {false, true}) {

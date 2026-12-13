@@ -41,11 +41,15 @@ public final class IslandSmoke extends Instrumentation {
     private AudioManager audio;
     private int ringerMode = -1;
     private boolean virtualSensors;
+    private String islandPackage = "dev.island.astra";
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         virtualSensors = arguments != null && "true".equals(arguments.getString("virtualSensors"))
                 && ("ranchu".equals(android.os.Build.HARDWARE) || "goldfish".equals(android.os.Build.HARDWARE));
+        if (arguments != null && "true".equals(arguments.getString("preview"))) {
+            islandPackage = "dev.island.andronymic.preview";
+        }
         start();
     }
 
@@ -109,7 +113,7 @@ public final class IslandSmoke extends Instrumentation {
                     : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
             await("the restored ringer mode to reach the island", () -> island(restored) != null);
             result.putString("stream", "\nPASS · timer controls, message swipe and tap, and ringer changes."
-                    + (virtualSensors ? " Virtual mic and camera passed. Changed taps, media, preview interruption, privacy, replies, journeys, queue counts, accessibility, sleep/wake and listener recovery passed." : "") + "\n");
+                    + (virtualSensors ? " Virtual mic and camera passed. Changed taps, two-player switching, media recovery, preview interruption, privacy, replies, journeys, queue counts, accessibility, sleep/wake and listener recovery passed." : "") + "\n");
             code = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL · " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -241,10 +245,91 @@ public final class IslandSmoke extends Instrumentation {
             await("the incoming card above music", () -> island("Player interruption") != null);
             TimerActivity.clearMessage(getContext());
             await("the expanded player to return", () -> island("Test song, expanded") != null);
+            verifyPlayerSwitching(session, center, bottom, dp);
         } finally {
             session.release();
         }
-        await("session release", () -> island("Test song") == null);
+        await("both sessions to clear", () -> island("First song") == null && island("Second song") == null);
+    }
+
+    private static void playback(MediaSession session, boolean playing) {
+        session.setPlaybackState(new PlaybackState.Builder()
+                .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                        30000, playing ? 1f : 0f)
+                .setActions(playing ? PlaybackState.ACTION_PAUSE : PlaybackState.ACTION_PLAY).build());
+    }
+
+    // Compact descriptions include the second title too. Only the leading title is selected.
+    private boolean primaryPlayer(String title, String control) {
+        AccessibilityNodeInfo node = island(title);
+        return node != null && node.getContentDescription().toString().startsWith(title)
+                && action(node, control, false);
+    }
+
+    private void verifyPlayerSwitching(MediaSession first, int center, int bottom, float dp) throws Exception {
+        MediaSession second = new MediaSession(getContext(), "Second player");
+        try {
+            playback(first, true); // Return to the original layout without extra buttons.
+            second.setMetadata(new MediaMetadata.Builder()
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, "Second song").build());
+            playback(second, false);
+            second.setActive(true);
+            await("two players with the playing one first", () -> primaryPlayer("Test song", "Pause")
+                    && island("1 of 2") != null && !action("Test song", "Shuffle", false));
+            if (!action("Test song", "Next activity", true)) throw new AssertionError("No player switcher");
+            await("manually selected paused player", () -> primaryPlayer("Second song", "Play"));
+            first.setMetadata(new MediaMetadata.Builder()
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, "First song").build());
+            SystemClock.sleep(300);
+            if (!primaryPlayer("Second song", "Play")) throw new AssertionError("Metadata stole focus");
+            if (!action("Second song", "Previous activity", true)) throw new AssertionError("No reverse switch");
+            await("return to first player", () -> primaryPlayer("First song", "Pause"));
+
+            // Different music apps deliver pause and play in either order.
+            playback(first, false);
+            await("first player paused", () -> primaryPlayer("First song", "Play"));
+            playback(second, true);
+            await("second player taking over", () -> primaryPlayer("Second song", "Pause"));
+            playback(first, true);
+            SystemClock.sleep(300);
+            playback(second, false);
+            await("first player taking over again", () -> primaryPlayer("First song", "Pause"));
+
+            // The centre of the 48 dp footer is a label. A tap must neither pin nor open.
+            SystemClock.sleep(700);
+            shell("input tap " + center + " " + (bottom + Math.round(24 * dp)));
+            SystemClock.sleep(300);
+            if (island("First song, expanded") == null || action("First song", "Unpin", false))
+                throw new AssertionError("Counter acted like a button");
+
+            TimerActivity.message(getContext(), "Switch during alert", false);
+            await("an interruption with two players", () -> island("Switch during alert") != null);
+            playback(first, false);
+            playback(second, true);
+            SystemClock.sleep(300);
+            if (island("Switch during alert") == null) throw new AssertionError("Music displaced the alert");
+            TimerActivity.clearMessage(getContext());
+            await("active music after the alert", () -> primaryPlayer("Second song", "Pause"));
+
+            // Both sessions outlive the listener. Restore from the current snapshot, then
+            // verify it is subscribed to subsequent changes as well.
+            String component = islandPackage + "/dev.island.events.IslandListener";
+            try {
+                shell("cmd notification disallow_listener " + component);
+                await("music removal on disconnect", () -> island("First song") == null
+                        && island("Second song") == null);
+                playback(second, false);
+                playback(first, true);
+            } finally {
+                shell("cmd notification allow_listener " + component);
+            }
+            await("playing session on reconnect", 20000, () -> primaryPlayer("First song", "Pause"));
+            playback(first, false);
+            playback(second, true);
+            await("live playback after reconnect", () -> primaryPlayer("Second song", "Pause"));
+        } finally {
+            second.release();
+        }
     }
 
     private void extra(String label) {
@@ -256,7 +341,10 @@ public final class IslandSmoke extends Instrumentation {
     }
 
     private boolean action(String title, String name, boolean execute) {
-        AccessibilityNodeInfo node = island(title);
+        return action(island(title), name, execute);
+    }
+
+    private boolean action(AccessibilityNodeInfo node, String name, boolean execute) {
         if (node != null) for (AccessibilityNodeInfo.AccessibilityAction option : node.getActionList()) {
             if (name.equals(String.valueOf(option.getLabel()))) return !execute || node.performAction(option.getId());
         }
@@ -324,7 +412,7 @@ public final class IslandSmoke extends Instrumentation {
     }
 
     private void verifyPreviewAndPrivacy() throws Exception {
-        String home = "am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity";
+        String home = "am start -W --activity-clear-top -n " + islandPackage + "/dev.island.MainActivity";
         shell(home + " --ez preview true");
         await("sample timer and music", () -> action("Tea", "Pin", false));
         if (!action("Tea", "Pin", true)) throw new AssertionError("Missing pin");
@@ -373,7 +461,7 @@ public final class IslandSmoke extends Instrumentation {
 
     // Only called on a disposable emulator, after both grants have been verified.
     private void verifyListenerRecovery() throws Exception {
-        String component = "dev.island.astra/dev.island.events.IslandListener";
+        String component = islandPackage + "/dev.island.events.IslandListener";
         TimerActivity.post(getContext());
         await("a timer before revoking access", () -> island(TimerActivity.TITLE) != null);
         try {
@@ -455,7 +543,7 @@ public final class IslandSmoke extends Instrumentation {
     private AccessibilityNodeInfo editable(AccessibilityNodeInfo node) {
         if (node == null) return null;
         if (node.isEditable() && node.isVisibleToUser()
-                && "dev.island.astra".equals(String.valueOf(node.getPackageName()))) return node;
+                && islandPackage.equals(String.valueOf(node.getPackageName()))) return node;
         for (int i = 0; i < node.getChildCount(); i++) {
             AccessibilityNodeInfo field = editable(node.getChild(i));
             if (field != null) return field;

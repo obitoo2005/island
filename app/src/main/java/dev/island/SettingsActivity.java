@@ -27,7 +27,7 @@ public final class SettingsActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout page, card;
     private Button preview, excluded, stop, reset, sampleChoice;
-    private TextView previewState, overlayState, listenerState, scheduleState;
+    private TextView previewState, overlayState, listenerState, mediaState, scheduleState;
     private Switch privacy;
     private final Runnable updatePreview = this::updateSample;
     private final Runnable updateStatus = this::updateStatus;
@@ -422,8 +422,10 @@ public final class SettingsActivity extends Activity {
     private void diagnostics() {
         overlayState = text("", 16, WHITE, true);
         listenerState = text("", 16, WHITE, true);
+        mediaState = text("", 16, WHITE, true);
         card.addView(overlayState);
         card.addView(listenerState);
+        card.addView(mediaState);
         card.addView(action(getString(R.string.fix_access), () -> {
             String destination = !IslandService.isEnabled(this) || !IslandHub.connected()
                     ? android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
@@ -434,7 +436,10 @@ public final class SettingsActivity extends Activity {
             }
         }));
         card.addView(action(getString(R.string.retry_connection),
-                () -> dev.island.events.IslandListener.reconnect(this)));
+                () -> {
+                    dev.island.events.IslandListener.retryConnections(this);
+                    updateStatus();
+                }));
         section(getString(R.string.why));
         toggle(getString(R.string.decisions), Diagnostics.KEY, false);
         note(getString(R.string.diagnostic_help));
@@ -455,6 +460,14 @@ public final class SettingsActivity extends Activity {
                             dev.island.events.IslandListener.class));
             displayStatus(overlayState, R.string.overlay_status, IslandService.isEnabled(this), IslandHub.connected());
             displayStatus(listenerState, R.string.listener_status, listenerGranted, dev.island.events.IslandListener.connected());
+            if (prefs.getBoolean("enabled", false) && !IslandConfig.privateSharing(this)) {
+                displayStatus(mediaState, R.string.media_status, listenerGranted,
+                        dev.island.events.IslandListener.mediaConnected());
+            } else {
+                mediaState.setText(getString(R.string.diagnostic_status, getString(R.string.media_status),
+                        getString(R.string.paused)));
+                mediaState.setTextColor(MUTED);
+            }
         }
         syncPrivacy();
         if (overlayState != null || scheduleState != null || previewState != null) {

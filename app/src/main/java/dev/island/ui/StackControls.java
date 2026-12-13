@@ -18,7 +18,7 @@ final class StackControls {
         this.position = position;
         badge = count < 3 ? "" : context.getString(R.string.stack_more, count - 1);
         String name = context.getString(pinned ? R.string.unpin : R.string.pin);
-        label = context.getString(R.string.stack_pin, name, position, count);
+        label = context.getString(R.string.stack_count, position, count);
         back = previous == null ? null : new IslandItem.Action(context.getString(R.string.previous_activity),
                 0, null, previous, "back:" + previousId);
         forward = next == null ? null : new IslandItem.Action(context.getString(R.string.next_activity),

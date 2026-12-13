@@ -103,7 +103,21 @@ public final class IslandListener extends NotificationListenerService {
                 }
                 refresh();
             };
-    private final MediaSessionManager.OnActiveSessionsChangedListener sessionsChanged = this::updatePlayers;
+    private final MediaSessionManager.OnActiveSessionsChangedListener sessionsChanged =
+            controllers -> updatePlayers(controllers, false);
+    private final Runnable retryMedia = this::syncMedia;
+    private final Runnable mediaHint = this::syncMedia;
+    private final MediaWatch mediaWatch = new MediaWatch(new MediaWatch.Source() {
+        @Override public void subscribe() {
+            media.addOnActiveSessionsChangedListener(sessionsChanged, listenerName, main);
+        }
+        @Override public void read() {
+            updatePlayers(media.getActiveSessions(listenerName), true);
+        }
+        @Override public void unsubscribe() {
+            media.removeOnActiveSessionsChangedListener(sessionsChanged);
+        }
+    });
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -143,7 +157,7 @@ public final class IslandListener extends NotificationListenerService {
     private SharedPreferences preferences;
     private boolean active;
     private long alertStart;
-    private boolean observingSessions;
+    private ComponentName listenerName;
 
     public static void refreshIfConnected() {
         if (connected != null) {
@@ -163,6 +177,7 @@ public final class IslandListener extends NotificationListenerService {
         Diagnostics.setEnabled(preferences.getBoolean(Diagnostics.KEY, false));
         preferences.registerOnSharedPreferenceChangeListener(preferencesChanged);
         media = getSystemService(MediaSessionManager.class);
+        listenerName = new ComponentName(this, IslandListener.class);
         headphones = new HeadphoneConnections(this, () -> {
             if (preferences.getBoolean("output", false)) {
                 for (Session session : players.values()) session.invalidate();
@@ -187,6 +202,21 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     public static boolean connected() { return connected != null; }
+
+    public static boolean mediaConnected() {
+        return connected != null && connected.mediaWatch.ready();
+    }
+
+    public static void retryConnections(Context context) {
+        if (connected == null) {
+            reconnect(context);
+        } else if (connected.active && connected.canPresent()) {
+            connected.mediaWatch.stop();
+            connected.syncMedia();
+        } else {
+            connected.refresh();
+        }
+    }
 
     public static void reconnect(Context c) {
         ComponentName name = new ComponentName(c, IslandListener.class);
@@ -222,13 +252,10 @@ public final class IslandListener extends NotificationListenerService {
         main.postDelayed(checkRenderer, 6_000L);
         try {
             reconcile(getCurrentRanking(), true);
-            ComponentName listener = new ComponentName(this, IslandListener.class);
-            media.addOnActiveSessionsChangedListener(sessionsChanged, listener, main);
-            observingSessions = true;
-            updatePlayers(media.getActiveSessions(listener));
         } catch (SecurityException disconnected) {
-            // The notification grant can change while the system is delivering a callback.
+            // Ranking access and media access can become available independently.
         }
+        syncMedia();
         headphones.setWatching(true);
         scheduleRender();
     }
@@ -250,11 +277,10 @@ public final class IslandListener extends NotificationListenerService {
         charge = null;
         ringer = null;
         headphones.setWatching(false);
-        if (observingSessions) {
-            media.removeOnActiveSessionsChangedListener(sessionsChanged);
-            observingSessions = false;
-        }
-        for (Session player : players.values()) player.controller.unregisterCallback(player);
+        main.removeCallbacks(retryMedia);
+        main.removeCallbacks(mediaHint);
+        mediaWatch.stop();
+        for (Session player : players.values()) player.detach();
         players.clear();
         notifications.clear();
         IslandHub.publish(Collections.emptyList(), false);
@@ -356,6 +382,10 @@ public final class IslandListener extends NotificationListenerService {
             // Messaging posts, including ongoing conversations with progress or a clock,
             // must pass through the alert policy before any content reaches drawing or TalkBack.
             boolean message = message(n, status);
+            if (posted && !message && (n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
+                    || Notification.CATEGORY_TRANSPORT.equals(n.category))) {
+                checkMediaPost(pkg);
+            }
             boolean changed = message ? notifications.remove(key) != null : updateNotification(sbn, map);
             if (notifications.containsKey(key) || sbn.isOngoing() && !message) {
                 changed |= alerts.remove(key);
@@ -862,26 +892,53 @@ public final class IslandListener extends NotificationListenerService {
 
     // ---------------------------------------------------------------- media
 
-    private void updatePlayers(List<MediaController> controllers) {
-        if (!active) return;
+    private void syncMedia() {
+        main.removeCallbacks(retryMedia);
+        main.removeCallbacks(mediaHint);
+        if (!active || media == null || !canPresent()) return;
+        long retry = mediaWatch.sync(SystemClock.elapsedRealtime());
+        if (retry >= 0) main.postDelayed(retryMedia, retry);
+    }
+
+    private void checkMediaPost(String pkg) {
+        if (main.hasCallbacks(mediaHint) || !IslandConfig.activityEnabled(preferences, pkg, IslandItem.MEDIA)) return;
+        if (mediaWatch.ready()) {
+            for (Session player : players.values()) {
+                if (pkg.equals(player.controller.getPackageName()) && playing(player.state)) return;
+            }
+        }
+        // An OEM can miss the active-session callback. Use the post only as a wakeup,
+        // never as a source of transport controls, sender text or a second card.
+        main.postDelayed(mediaHint, mediaWatch.hintDelay(SystemClock.elapsedRealtime()));
+    }
+
+    private void updatePlayers(List<MediaController> controllers, boolean refreshExisting) {
+        if (!active || !canPresent()) return;
         Map<MediaSession.Token, Session> stale = new HashMap<>(players);
         players.clear();
         if (controllers != null) {
             for (MediaController controller : controllers) {
                 if (players.size() >= 6) break;
+                if (controller == null) continue;
                 MediaSession.Token token = controller.getSessionToken();
+                if (players.containsKey(token)) continue;
                 Session entry = stale.remove(token);
-                if (entry == null) {
-                    entry = new Session(controller);
-                    controller.registerCallback(entry, main);
+                try {
+                    if (entry == null) {
+                        entry = new Session(controller);
+                        controller.registerCallback(entry, main);
+                        entry.read();
+                    } else if (refreshExisting || entry.state == null) {
+                        entry.read();
+                    }
+                    players.put(token, entry);
+                } catch (RuntimeException unavailable) {
+                    // A session can disappear during registration. Keep the other players.
+                    if (entry != null) entry.detach();
                 }
-                players.put(token, entry);
             }
         }
-        for (Session entry : stale.values()) {
-            images.cancel(entry);
-            entry.controller.unregisterCallback(entry);
-        }
+        for (Session entry : stale.values()) entry.detach();
         scheduleRender();
     }
 
@@ -916,11 +973,25 @@ public final class IslandListener extends NotificationListenerService {
 
         Session(MediaController controller) {
             this.controller = controller;
+        }
+
+        void read() {
+            // Register first: state may change between discovery and this read.
+            PlaybackState previous = state;
             metadata = controller.getMetadata();
             state = controller.getPlaybackState();
-            long updated = state == null ? 0L : state.getLastPositionUpdateTime();
-            pausedAt = playing(state) ? SystemClock.elapsedRealtime()
-                    : updated > 0 ? updated : Long.MIN_VALUE / 2;
+            if (previous == null || playing(previous)) {
+                long updated = state == null ? 0L : state.getLastPositionUpdateTime();
+                pausedAt = playing(state) || playing(previous) ? SystemClock.elapsedRealtime()
+                        : updated > 0 ? updated : Long.MIN_VALUE / 2;
+            }
+            invalidate();
+        }
+
+        void detach() {
+            images.cancel(this);
+            try { controller.unregisterCallback(this); }
+            catch (RuntimeException unavailable) { /* Session already gone. */ }
         }
 
         private void invalidate() {
@@ -956,8 +1027,7 @@ public final class IslandListener extends NotificationListenerService {
         @Override
         public void onSessionDestroyed() {
             players.remove(controller.getSessionToken(), this);
-            images.cancel(this);
-            controller.unregisterCallback(this);
+            detach();
             scheduleRender();
         }
 
@@ -1046,7 +1116,10 @@ public final class IslandListener extends NotificationListenerService {
                     .media(isPlaying, duration, state.getPosition(), state.getLastPositionUpdateTime(), rate)
                     .controls(back, toggle, forward);
             if (preferences.getBoolean("output", false)) item.output(route());
-            if (preferences.getBoolean("media_actions", true)) extras(item, controls, title);
+            if (preferences.getBoolean("media_actions", true)) {
+                try { extras(item, controls, title); }
+                catch (RuntimeException unavailable) { /* Keep the basic transport controls. */ }
+            }
             cached = item.build();
             return cached;
         }
@@ -1185,7 +1258,10 @@ public final class IslandListener extends NotificationListenerService {
         }
         items.removeIf(item -> item.expiresAt > 0 && item.expiresAt <= wall
                 || !IslandConfig.activityEnabled(preferences, item.packageName, item.kind));
-        items.sort((a, b) -> Integer.compare(priority(a.kind), priority(b.kind)));
+        items.sort((a, b) -> {
+            int order = Integer.compare(priority(a.kind), priority(b.kind));
+            return order != 0 ? order : Boolean.compare(b.playing, a.playing);
+        });
         IslandHub.publish(items, true, alerts.waiting());
         main.removeCallbacks(expire);
         if (expiry != Long.MAX_VALUE) main.postDelayed(expire, expiry + 50L);

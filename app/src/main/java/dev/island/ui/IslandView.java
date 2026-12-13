@@ -85,6 +85,7 @@ final class IslandView extends View {
         static final int CIRCLE = 1;
         static final int PILL = 2;
         static final int TEXT = 3;
+        static final int COUNTER = 4;
 
         final RectF rect;
         final IslandItem.Action action;
@@ -660,7 +661,7 @@ final class IslandView extends View {
             // A disabled control still owns its space. Never fall through to opening the app.
             if (hit.rect.contains(x, y)) return hit;
             // Preserve the thumb targets when a timer or activity button is drawn smaller.
-            if (hit.style != Hit.PLAIN && hit.style != Hit.TEXT) {
+            if (hit.style == Hit.CIRCLE || hit.style == Hit.PILL) {
                 boolean timer = IslandItem.TIMER.equals(layer.item.kind);
                 RectF r = hit.rect;
                 if (Math.abs(x - r.centerX()) < PillBounds.hitHalf(r.width(), m.s, timer)
@@ -1491,6 +1492,13 @@ final class IslandView extends View {
             canvas.scale(0.92f, 0.92f, r.centerX(), r.centerY());
         }
         switch (hit.style) {
+            case Hit.COUNTER: {
+                digits.setTextSize(13f * m.s);
+                paint(digits, SECONDARY, a);
+                digits.setTextAlign(Paint.Align.CENTER);
+                canvas.drawText(hit.label, r.centerX(), r.centerY() - (digits.ascent() + digits.descent()) / 2f, digits);
+                break;
+            }
             case Hit.TEXT: {
                 float s = m.s;
                 box.set(r);
@@ -1594,7 +1602,11 @@ final class IslandView extends View {
                     float edge = 14f * m.s, step = 48f * m.s;
                     float left = f.left + edge, right = f.right - edge;
                     addTextHit(layer, stack.back, "‹", left, left + step, f.bottom, true);
-                    addTextHit(layer, stack.pin, stack.label, left + step, right - step, f.bottom, false);
+                    // Reserve the counter's space so a tap here cannot open or pin the app.
+                    Hit counter = new Hit(new RectF(left + step, f.bottom, right - step, f.bottom + layer.footer),
+                            null, Hit.COUNTER, 0, 0, SECONDARY);
+                    counter.label = stack.label;
+                    layer.hits.add(counter);
                     addTextHit(layer, stack.forward, "›", right - step, right, f.bottom, true);
                 }
                 break;

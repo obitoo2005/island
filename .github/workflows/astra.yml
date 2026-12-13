@@ -58,7 +58,7 @@ jobs:
           retention-days: 14
   android:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apk]') || contains(github.event.head_commit.message, '[device-test]')
-    name: Build and verify Andronymic 7.0.0
+    name: Build and verify Andronymic 7.0.1
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -81,22 +81,22 @@ jobs:
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/37.0.0"
-          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Andronymic-7.0.0.apk
-          "$tools/apksigner" verify --verbose Andronymic-7.0.0.apk
-          "$tools/aapt" dump badging Andronymic-7.0.0.apk > badging.txt
-          grep "^package: name='dev.island.astra'.*versionName='7.0.0'" badging.txt
+          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Andronymic-7.0.1.apk
+          "$tools/apksigner" verify --verbose Andronymic-7.0.1.apk
+          "$tools/aapt" dump badging Andronymic-7.0.1.apk > badging.txt
+          grep "^package: name='dev.island.astra'.*versionName='7.0.1'" badging.txt
           if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|INTERNET)' badging.txt; then
             echo 'Unexpected sensor permission in Andronymic'
             exit 1
           fi
-          sha256sum Andronymic-7.0.0.apk > SHA256SUMS
+          sha256sum Andronymic-7.0.1.apk > SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Andronymic-7.0.0
+          name: Andronymic-7.0.1
           if-no-files-found: error
           path: |
-            Andronymic-7.0.0.apk
+            Andronymic-7.0.1.apk
             SHA256SUMS
       - name: Save emulator fixture
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]')
@@ -127,7 +127,7 @@ jobs:
           java-version: '21'
       - uses: actions/download-artifact@v4
         with:
-          name: Andronymic-7.0.0
+          name: Andronymic-7.0.1
       - uses: actions/download-artifact@v4
         with:
           name: Andronymic-test-fixture

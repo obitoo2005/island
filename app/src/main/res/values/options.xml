@@ -83,7 +83,7 @@
     <string name="charge_estimate">Show estimated full charge time</string>
     <string name="charge_hint">Only appears when Android supplies an estimate.</string>
     <string name="stack">Activity stack</string>
-    <string name="stack_help">Swipe sideways to switch. Expand an activity to pin it while it runs. Calls take priority. With three or more activities the side bubble counts the others.</string>
+    <string name="stack_help">Swipe sideways or use the arrows to switch. The player follows the app that starts playing. Calls take priority. With three or more activities the side bubble counts the others.</string>
     <string name="gesture_title">Pill gestures</string>
     <string-array name="gesture_options">
         <item>Open app</item>
@@ -180,6 +180,7 @@
     <string name="service_waiting">Waiting for Android</string>
     <string name="overlay_status">Accessibility overlay</string>
     <string name="listener_status">Notification listener</string>
+    <string name="media_status">Music sessions</string>
     <string name="why_preview">Samples are currently covering live cards.</string>
     <string name="why_game">Game mode is hiding the island.</string>
     <string name="why_disabled">Andronymic is off.</string>
@@ -187,7 +188,7 @@
     <string name="settings_for_app">Activity rules</string>
     <string name="review_settings">Review settings</string>
     <string name="fix_access">Open Android settings</string>
-    <string name="retry_connection">Retry notification connection</string>
+    <string name="retry_connection">Reconnect notifications and music</string>
     <string-array name="diagnostics_reasons">
         <item>Eligible for display</item>
         <item>Waiting behind another conversation</item>

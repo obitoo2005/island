@@ -63,6 +63,7 @@ public final class FeatureTest {
         assert Journey.milestones(100, new int[]{1,2,3,4,5,6,7,8,9,10,11}, new int[0]).length == 0;
         System.out.println("Delivery and ride stages, ETA extraction and native progress milestones passed");
         checkStatus();
+        checkMediaRecovery();
         assert MediaOptions.lingerMillis(0) == 0 && MediaOptions.lingerMillis(3) == 180000;
         assert MediaOptions.lingerMillis(6) == 1800000;
         assert MediaOptions.type("service.toggle_shuffle", "Shuffle").equals("shuffle");
@@ -75,6 +76,61 @@ public final class FeatureTest {
             assert PrivacySchedule.active(420, 1320, minute) == (minute >= 420 && minute < 1320);
             assert !PrivacySchedule.active(420, 420, minute);
         }
+    }
+
+    private static void checkMediaRecovery() {
+        class Service implements MediaWatch.Source {
+            int subscriptions, reads, stops;
+            boolean rejectRegistration = true;
+            boolean rejectRead, alreadyRevoked;
+            public void subscribe() {
+                subscriptions++;
+                if (rejectRegistration) throw new SecurityException();
+            }
+            public void read() {
+                reads++;
+                if (rejectRead) throw new SecurityException();
+            }
+            public void unsubscribe() {
+                stops++;
+                if (alreadyRevoked) throw new IllegalStateException();
+            }
+        }
+        Service service = new Service();
+        MediaWatch watch = new MediaWatch(service);
+        assert watch.sync(0) == 350 && !watch.ready() && service.reads == 1;
+        service.rejectRegistration = false;
+        service.rejectRead = true;
+        assert watch.sync(350) == 1_000 && !watch.ready();
+        service.rejectRead = false;
+        assert watch.sync(1_350) == -1 && watch.ready();
+        assert service.subscriptions == 2 && service.reads == 3;
+        assert watch.hintDelay(1_400) == 1_950 && watch.hintDelay(4_000) == 200;
+        // Repeated snapshots must not register the same listener twice.
+        assert watch.sync(4_500) == -1 && service.subscriptions == 2;
+        service.alreadyRevoked = true;
+        watch.stop();
+        watch.stop();
+        assert !watch.ready() && service.stops == 1;
+        service.alreadyRevoked = false;
+        assert watch.hintDelay(4_600) == 200;
+        service.rejectRegistration = true;
+        long now = 5_000;
+        for (long delay : new long[]{350, 1_000, 3_000, 8_000, 20_000}) {
+            assert watch.sync(now) == delay;
+            now += delay;
+        }
+        assert watch.sync(now) == -1 && !watch.ready();
+        // A later media notification can recover even after the scheduled attempts stop.
+        service.rejectRegistration = false;
+        assert watch.sync(now + 2_000) == -1 && watch.ready();
+        service.rejectRead = true;
+        assert watch.sync(now + 4_000) == 350 && !watch.ready();
+        service.rejectRead = false;
+        assert watch.sync(now + 4_350) == -1 && watch.ready();
+        watch.stop();
+        assert service.stops == 2;
+        System.out.println("Media access race, bounded retry, late recovery and unsubscribe passed");
     }
 
     private static void checkStatus() {

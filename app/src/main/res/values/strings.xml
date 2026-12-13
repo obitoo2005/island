@@ -22,7 +22,7 @@
     <string name="pin">Pin</string>
     <string name="unpin">Unpin</string>
     <string name="stack_position">%1$d of %2$d</string>
-    <string name="stack_pin">%1$s  ·  %2$d / %3$d</string>
+    <string name="stack_count">%1$d / %2$d</string>
     <string name="stack_more">+%1$d</string>
     <string name="pinned">Pinned %1$s</string>
     <string name="unpinned">Unpinned %1$s</string>
@@ -43,7 +43,7 @@
     <string name="enable_island">Enable Andronymic</string>
     <string name="show_idle">Keep the idle pill visible</string>
     <string name="using_island">Using the island</string>
-    <string name="gestures">Tap the island to open the app. Touch and hold, or pull it down, for details and controls. Swipe sideways to switch activities. Expand a card to pin it when you have more than one. Swipe up or tap outside to close it.</string>
+    <string name="gestures">Tap the island to open the app. Touch and hold, or pull it down, for details and controls. Swipe sideways or use the arrows to switch activities. Swipe up or tap outside to close it.</string>
     <string name="try_sample">Try sample activities</string>
     <string name="sample_started">Sample music and timer are on the island for two minutes.</string>
     <string name="state_off">Turn this on to start setup.</string>
