@@ -1048,6 +1048,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         return item != null && item.reply != null && preferences.getBoolean("quick_replies", true);
     }
 
+    @Override public int replySampleClearance() {
+        return canvasAttached && mode != IslandView.HIDDEN ? (int) Math.ceil(canvas.targetIsland().bottom) : 0;
+    }
+
     private void startReply() {
         IslandItem item = primary();
         if (closed || !present || privateMode || mode != IslandView.EXPANDED || composer != null
@@ -1064,15 +1068,21 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             android.widget.Toast.makeText(context, R.string.open_to_reply, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!editor.showEditor()) {
+        if (!editor.showEditor(canvas.targetIsland())) {
             android.widget.Toast.makeText(context, R.string.open_to_reply, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         composer = editor;
         expanded = false;
         main.removeCallbacks(closePanel);
-        canvas.blank();
-        removeWindows();
+        // Stop accepting card gestures now, but keep the card in place until the
+        // secure reply window has a frame ready. Never remove a newer scene.
+        removeTouch();
+        editor.onFirstFrame(() -> {
+            if (composer != editor || closed) return;
+            canvas.blank();
+            removeWindows();
+        });
         if (item.dismiss != null) item.dismiss.run();
     }
 

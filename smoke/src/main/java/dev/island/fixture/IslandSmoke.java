@@ -491,9 +491,14 @@ public final class IslandSmoke extends Instrumentation {
         shell("am start -W --activity-clear-top -n " + islandPackage + "/dev.island.MainActivity");
         click("Customize Andronymic");
         click("Replies and switcher, Quick replies");
+        await("reply settings to open", () -> find("Activity switcher") != null && find("Quick replies") != null);
         if (find("Activity switcher").isChecked()) throw new AssertionError("Unexpected switcher default");
         click("Quick replies");
         try {
+            await("the sample reply to be disabled", () -> {
+                AccessibilityNodeInfo sample = find("Try a sample reply");
+                return sample != null && !sample.isEnabled();
+            });
             TimerActivity.message(getContext(), "Replies disabled", false);
             expandMessage("Replies disabled");
             await("expanded message with replies off", () -> island("Replies disabled, expanded") != null);
@@ -503,21 +508,40 @@ public final class IslandSmoke extends Instrumentation {
             TimerActivity.clearMessage(getContext());
             click("Quick replies");
         }
+        await("the sample reply to be available", () -> {
+            AccessibilityNodeInfo sample = find("Try a sample reply");
+            return sample != null && sample.isEnabled();
+        });
         shell("input keyevent KEYCODE_HOME");
+        TimerActivity.message(getContext(), "Cancel reply", false);
+        expandMessage("Cancel reply");
+        await("the cancel test reply button", () -> island("Reply available") != null);
+        extra("Reply");
+        await("a focused reply input", () -> {
+            AccessibilityNodeInfo field = replyEditor();
+            return field != null && field.isFocused();
+        });
+        shell("input text CancelMe");
+        await("draft before cancelling", () -> hasDraft("CancelMe"));
+        shell("input keyevent KEYCODE_ENTER");
+        await("a newline without sending", () -> hasDraft("CancelMe\n"));
+        pressReplyButton("Cancel");
+        await("the cancelled reply to close", () -> replyEditor() == null);
+        if (TimerActivity.ReplySink.received != null) throw new AssertionError("Cancelled reply was sent");
+        TimerActivity.clearMessage(getContext());
         TimerActivity.message(getContext(), "Local reply check", false);
         expandMessage("Local reply check");
         await("the fixture reply button", () -> island("Reply available") != null);
         extra("Reply");
         await("an open reply editor", () -> replyEditor() != null);
         SystemClock.sleep(400);
-        if (find("Send") == null || find("Send").isEnabled())
+        AccessibilityNodeInfo send = replyButton("Send");
+        if (hasDraft("CancelMe\n") || send == null || send.isEnabled())
             throw new AssertionError("Empty reply can be submitted");
         shell("input text LocalOnly");
         await("text in the editor", () -> hasDraft("LocalOnly"));
         if (TimerActivity.ReplySink.received != null) throw new AssertionError("Sent before confirmation");
-        if (!find("Send").performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-            throw new AssertionError("Send unavailable");
-        }
+        pressReplyButton("Send");
         await("the local fixture to receive the reply",
                 () -> "LocalOnly".equals(TimerActivity.ReplySink.received));
         TimerActivity.clearMessage(getContext());
@@ -531,6 +555,9 @@ public final class IslandSmoke extends Instrumentation {
         SystemClock.sleep(400);
         shell("input text DiscardMe");
         await("draft text", () -> hasDraft("DiscardMe"));
+        // An ongoing activity can return on wake. Its reappearance tells us the
+        // listener is active again, so we can check that no draft returned with it.
+        TimerActivity.post(getContext());
         try {
             shell("input keyevent KEYCODE_SLEEP");
             await("the display to switch off", this::displayOff);
@@ -539,10 +566,32 @@ public final class IslandSmoke extends Instrumentation {
             shell("input keyevent KEYCODE_WAKEUP");
             shell("wm dismiss-keyguard");
         }
-        SystemClock.sleep(700);
-        if (replyEditor() != null || TimerActivity.ReplySink.received != null)
+        await("the island after locking during a reply", () -> island(TimerActivity.TITLE) != null);
+        if (replyEditor() != null || TimerActivity.ReplySink.received != null || island("Discard draft") != null)
             throw new AssertionError("A reply survived screen lock");
         TimerActivity.clearMessage(getContext());
+        TimerActivity.clear(getContext());
+        await("the reply test to clear", () -> island(TimerActivity.TITLE) == null && !TimerActivity.hasMessage(getContext()));
+    }
+
+    // The sender, text, draft and even the keyboard can also contain "Cancel" or "Send".
+    private AccessibilityNodeInfo replyButton(String label) {
+        for (AccessibilityWindowInfo window : ui.getWindows()) {
+            if (window.getType() != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+            AccessibilityNodeInfo root = window.getRoot();
+            if (root == null || !islandPackage.equals(String.valueOf(root.getPackageName()))) continue;
+            for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText(label)) {
+                if (node.isVisibleToUser() && node.isClickable()
+                        && label.equals(String.valueOf(node.getContentDescription()))) return node;
+            }
+        }
+        return null;
+    }
+
+    private void pressReplyButton(String label) {
+        AccessibilityNodeInfo button = replyButton(label);
+        if (button == null || !button.isEnabled() || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            throw new AssertionError("Reply button unavailable: " + label);
     }
 
     private boolean displayOff() {

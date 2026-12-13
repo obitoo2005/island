@@ -1,12 +1,18 @@
 package dev.island.ui;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -21,8 +27,13 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.view.ViewTreeObserver;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.animation.PathInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -33,6 +44,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import dev.island.IslandConfig;
+import dev.island.IslandHub;
 import dev.island.R;
 
 /** A short-lived editor. Only the real overlay has a reply target. */
@@ -43,7 +55,13 @@ public final class ReplyComposer extends LinearLayout {
     private final EditText input;
     private final IslandItem.Reply target;
     private final Runnable done;
-    private boolean open;
+    private final LinearLayout header, field;
+    private final ImageButton cancel, send;
+    private final TextView app;
+    private boolean open, closing;
+    private RectF source;
+    private ValueAnimator motion;
+    private float progress = 1f, startLeft, startRight, startHeight;
     private final Runnable timeout = this::close;
 
     /** The sample runs inside Settings and cannot obtain a live RemoteInput. */
@@ -56,6 +74,7 @@ public final class ReplyComposer extends LinearLayout {
         ReplyComposer editor = new ReplyComposer(activity, sample, dialog::dismiss);
         dialog.setContentView(editor);
         Window window = dialog.getWindow();
+        window.setWindowAnimations(0);
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         window.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
@@ -64,7 +83,11 @@ public final class ReplyComposer extends LinearLayout {
         dialog.show();
         window.setLayout(editor.width(), LayoutParams.WRAP_CONTENT);
         WindowManager.LayoutParams params = window.getAttributes();
-        params.y = editor.dp(12);
+        // A dialog is already inset by the status bar. Reserve only the remaining
+        // space occupied by a real pill, including any custom vertical offset.
+        int status = editor.windows.getCurrentWindowMetrics().getWindowInsets()
+                .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout()).top;
+        params.y = editor.dp(12) + Math.max(0, IslandHub.replySampleClearance() - status);
         window.setAttributes(params);
         editor.activate();
     }
@@ -82,7 +105,7 @@ public final class ReplyComposer extends LinearLayout {
         setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         setImportantForContentCapture(IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
 
-        LinearLayout header = new LinearLayout(context);
+        header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPaddingRelative(dp(5), 0, 0, 0);
         ImageView avatar = new ImageView(context);
@@ -109,7 +132,7 @@ public final class ReplyComposer extends LinearLayout {
         name.setContentDescription(context.getString(R.string.reply_to, item.title));
         name.setAccessibilityHeading(true);
         sender.addView(name, new LayoutParams(0, -2, 1f));
-        TextView app = line(appName(context, item), 12, 0xffb8c3bb);
+        app = line(appName(context, item), 12, 0xffb8c3bb);
         app.setPaddingRelative(dp(6), 0, 0, 0);
         app.setMaxWidth(dp(88));
         sender.addView(app, new LayoutParams(-2, -2));
@@ -118,13 +141,13 @@ public final class ReplyComposer extends LinearLayout {
             summary.addView(line(item.subtitle, 14, 0xffadb3b9), new LayoutParams(-1, -2));
         }
         header.addView(summary, new LayoutParams(0, -2, 1f));
-        ImageButton cancel = icon(R.drawable.ic_reply_close, R.string.cancel);
+        cancel = icon(R.drawable.ic_reply_close, R.string.cancel);
         cancel.setBackground(circle(0xff282b2e, 9));
-        cancel.setOnClickListener(v -> close());
+        cancel.setOnClickListener(v -> dismissReply());
         header.addView(cancel, new LayoutParams(dp(48), dp(48)));
         addView(header, new LayoutParams(-1, -2));
 
-        LinearLayout field = new LinearLayout(context);
+        field = new LinearLayout(context);
         field.setGravity(Gravity.BOTTOM);
         field.setBackground(shape(0xff232629, 24, 0xff393e41));
         input = new EditText(context);
@@ -144,7 +167,7 @@ public final class ReplyComposer extends LinearLayout {
         input.setImeOptions(EditorInfo.IME_ACTION_NONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
                 | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         field.addView(input, new LayoutParams(0, -2, 1f));
-        ImageButton send = icon(R.drawable.ic_send_up, R.string.send);
+        send = icon(R.drawable.ic_send_up, R.string.send);
         setReady(send, false);
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -156,14 +179,14 @@ public final class ReplyComposer extends LinearLayout {
         });
         send.setOnClickListener(v -> {
             String text = input.getText().toString().trim();
-            if (!open || text.isEmpty()) return;
+            if (!open || closing || text.isEmpty()) return;
             send.setEnabled(false);
             int message = R.string.sample_reply_done;
             if (target != null) {
                 boolean sent = IslandConfig.unlocked(context) && !IslandConfig.privateSharing(context) && target.send(text);
                 message = sent ? R.string.reply_sent : R.string.reply_failed;
             }
-            close();
+            dismissReply();
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show();
         });
         field.addView(send, new LayoutParams(dp(48), dp(48)));
@@ -231,13 +254,24 @@ public final class ReplyComposer extends LinearLayout {
         return Math.min(dp(370), Math.max(1, available - dp(24)));
     }
 
-    boolean showEditor() {
+    boolean showEditor(RectF from) {
+        source = new RectF(from);
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(width(), -2,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_SECURE
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
+        // Use the message's physical top edge, not a second status-bar offset.
+        // Clear a camera inside the pill without shifting the entire surface.
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        params.y = dp(12);
+        params.setFitInsetsTypes(WindowInsets.Type.navigationBars());
+        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        params.y = Math.max(0, Math.round(from.top));
+        Rect camera = IslandConfig.cameraCutout(getContext());
+        if (camera != null) setPadding(getPaddingLeft(), Math.max(getPaddingTop(),
+                camera.bottom + dp(4) - params.y), getPaddingRight(), getPaddingBottom());
+        params.windowAnimations = 0;
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
                 | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
         params.setTitle(getContext().getString(R.string.reply_window));
@@ -250,14 +284,125 @@ public final class ReplyComposer extends LinearLayout {
         return true;
     }
 
+    void onFirstFrame(Runnable ready) {
+        getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                getViewTreeObserver().removeOnPreDrawListener(this);
+                if (isHardwareAccelerated()) getViewTreeObserver().registerFrameCommitCallback(ready);
+                else post(ready);
+                return true;
+            }
+        });
+    }
+
     private void activate() {
         open = true;
         input.requestFocus();
-        input.post(() -> {
-            if (open) getContext().getSystemService(InputMethodManager.class)
-                    .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
-        });
+        int duration = durationMillis();
+        if (duration > 0) {
+            // Animate a rounded outline around the actual header, keeping text and the
+            // avatar at their natural scale. The field appears as the outline grows.
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View view, Outline outline) {
+                    float remaining = 1f - progress;
+                    int left = Math.round(startLeft * remaining);
+                    int right = getWidth() - Math.round(startRight * remaining);
+                    int bottom = Math.round(getHeight() - (getHeight() - startHeight) * remaining);
+                    outline.setRoundRect(left, 0, right, bottom,
+                            Math.min(bottom / 2f, dp(28) + dp(12) * remaining));
+                }
+            });
+            setClipToOutline(true);
+            addOnLayoutChangeListener(new OnLayoutChangeListener() {
+                @Override public void onLayoutChange(View v, int l, int t, int r, int b,
+                                                     int oldL, int oldT, int oldR, int oldB) {
+                    removeOnLayoutChangeListener(this);
+                    if (!open || closing) return;
+                    if (source == null) {
+                        startLeft = startRight = getWidth() * .09f;
+                    } else {
+                        int[] origin = new int[2];
+                        getLocationOnScreen(origin);
+                        float inset = Math.max(0f, getWidth() - source.width());
+                        startLeft = Math.max(0f, Math.min(inset, source.left - origin[0]));
+                        startRight = inset - startLeft;
+                    }
+                    startHeight = Math.min(getHeight(), Math.max(header.getBottom() + dp(6),
+                            source == null ? 0f : source.height()));
+                    reveal(0f);
+                    animateReply(1f, duration);
+                }
+            });
+        }
+        input.post(showKeyboard);
         main.postDelayed(timeout, 120_000);
+    }
+
+    private final Runnable showKeyboard = this::showKeyboard;
+
+    private void showKeyboard() {
+        if (open && !closing) getContext().getSystemService(InputMethodManager.class)
+                .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
+    }
+
+    private int durationMillis() {
+        if (!ValueAnimator.areAnimatorsEnabled()) return 0;
+        return switch (IslandConfig.prefs(getContext()).getInt("look_speed", 1)) {
+            case 0 -> 300;
+            case 2 -> 160;
+            case 3 -> 0;
+            default -> 230;
+        };
+    }
+
+    private void reveal(float amount) {
+        progress = amount;
+        float remaining = 1f - amount;
+        header.setTranslationX((getLayoutDirection() == LAYOUT_DIRECTION_RTL ? -startRight : startLeft) * remaining);
+        header.setTranslationY((startHeight * .5f - header.getTop() - header.getHeight() * .5f) * remaining);
+        field.setTranslationY(-dp(12) * remaining);
+        field.setAlpha(Math.max(0, (amount - .25f) / .75f));
+        app.setAlpha(amount);
+        cancel.setAlpha(amount);
+        invalidateOutline();
+    }
+
+    private void stopMotion() {
+        if (motion == null) return;
+        motion.removeAllListeners();
+        motion.cancel();
+        motion = null;
+    }
+
+    private void animateReply(float end, int duration) {
+        stopMotion();
+        motion = ValueAnimator.ofFloat(progress, end);
+        motion.setDuration(duration);
+        motion.setInterpolator(new PathInterpolator(.2f, .8f, .2f, 1f));
+        motion.addUpdateListener(anim -> reveal((float) anim.getAnimatedValue()));
+        motion.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                motion = null;
+                if (closing) close();
+            }
+        });
+        motion.start();
+    }
+
+    // Animate only an explicit user dismissal. Screen lock, privacy and listener loss
+    // remove the window immediately, even during an in-flight transition.
+    private void dismissReply() {
+        if (!open || closing) return;
+        closing = true;
+        input.removeCallbacks(showKeyboard);
+        input.setText("");
+        input.setEnabled(false);
+        send.setEnabled(false);
+        getContext().getSystemService(InputMethodManager.class)
+                .hideSoftInputFromWindow(input.getWindowToken(), 0);
+        int duration = durationMillis();
+        if (duration == 0 || startHeight <= 0 || !isAttachedToWindow()) close();
+        else animateReply(0f, duration / 2);
     }
 
     @Override public void onScreenStateChanged(int state) {
@@ -272,7 +417,7 @@ public final class ReplyComposer extends LinearLayout {
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-            if (event.getAction() == KeyEvent.ACTION_UP) close();
+            if (event.getAction() == KeyEvent.ACTION_UP) dismissReply();
             return true;
         }
         return super.dispatchKeyEvent(event);
@@ -280,6 +425,8 @@ public final class ReplyComposer extends LinearLayout {
 
     private void clearDraft() {
         open = false;
+        stopMotion();
+        input.removeCallbacks(showKeyboard);
         main.removeCallbacks(timeout);
         input.setText("");
     }
