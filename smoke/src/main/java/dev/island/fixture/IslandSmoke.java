@@ -23,6 +23,8 @@ import java.util.concurrent.CompletableFuture;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
+import android.view.InputDevice;
+import android.view.MotionEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
@@ -83,7 +85,9 @@ public final class IslandSmoke extends Instrumentation {
             await("progress removal", () -> island("Fixture download") == null);
             if (virtualSensors) {
                 verifyJourney();
+                verifyChangingControls();
                 verifyPlayer();
+                verifyPreviewAndPrivacy();
             }
             shell("input keyevent KEYCODE_HOME");
             verifyMessage();
@@ -103,7 +107,7 @@ public final class IslandSmoke extends Instrumentation {
                     : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
             await("the restored ringer mode to reach the island", () -> island(restored) != null);
             result.putString("stream", "\nPASS · timer controls, message swipe and tap, and ringer changes."
-                    + (virtualSensors ? " Virtual mic and camera passed. Media, alert interruption, replies, journey updates, accessibility action and sleep/wake passed." : "") + "\n");
+                    + (virtualSensors ? " Virtual mic and camera passed. Changed taps, media, preview interruption, privacy, replies, journeys, accessibility and sleep/wake passed." : "") + "\n");
             code = Activity.RESULT_OK;
         } catch (Throwable failure) {
             result.putString("stream", "\nFAIL · " + android.util.Log.getStackTraceString(failure) + "\n");
@@ -150,6 +154,8 @@ public final class IslandSmoke extends Instrumentation {
     private void verifyPlayer() throws Exception {
         MediaSession session = new MediaSession(getContext(), "Andronymic check");
         AtomicBoolean paused = new AtomicBoolean();
+        AtomicBoolean shuffled = new AtomicBoolean();
+        AtomicBoolean heart = new AtomicBoolean();
         AtomicLong seek = new AtomicLong(-1);
         try {
             session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Test song")
@@ -157,6 +163,10 @@ public final class IslandSmoke extends Instrumentation {
             session.setCallback(new MediaSession.Callback() {
                 @Override public void onPause() { paused.set(true); }
                 @Override public void onSeekTo(long pos) { seek.set(pos); }
+                @Override public void onCustomAction(String action, Bundle extras) {
+                    shuffled.set("fixture.shuffle".equals(action));
+                }
+                @Override public void onSetRating(android.media.Rating rating) { heart.set(rating.hasHeart()); }
             }, new Handler(Looper.getMainLooper()));
             session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 30000, 1f)
                     .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_SEEK_TO).build());
@@ -205,6 +215,19 @@ public final class IslandSmoke extends Instrumentation {
             await("the pause callback", paused::get);
             shell("input tap " + center + " " + (bottom - Math.round(69 * dp)));
             await("seek to the middle", () -> Math.abs(seek.get() - 90000) < 6000);
+            session.setRatingType(android.media.Rating.RATING_HEART);
+            session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 90000, 1f)
+                    .setActions(PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_SET_RATING)
+                    .addCustomAction("fixture.shuffle", "Shuffle", android.R.drawable.ic_menu_rotate)
+                    .addCustomAction("fixture.dislike", "Dislike", android.R.drawable.ic_menu_delete).build());
+            await("supported media controls", () -> action("Test song", "Shuffle", false)
+                    && action("Test song", "Favorite", false));
+            if (action("Test song", "Dislike", false) || action("Test song", "Next", false))
+                throw new AssertionError("Unsupported media action exposed");
+            if (!action("Test song", "Shuffle", true)) throw new AssertionError("Shuffle unavailable");
+            await("the custom action", shuffled::get);
+            if (!action("Test song", "Favorite", true)) throw new AssertionError("Favorite unavailable");
+            await("the rating action", heart::get);
             TimerActivity.message(getContext(), "Player interruption", false);
             await("the incoming card above music", () -> island("Player interruption") != null);
             TimerActivity.clearMessage(getContext());
@@ -223,6 +246,101 @@ public final class IslandSmoke extends Instrumentation {
         throw new AssertionError("Missing action " + label);
     }
 
+    private boolean action(String title, String name, boolean execute) {
+        AccessibilityNodeInfo node = island(title);
+        if (node != null) for (AccessibilityNodeInfo.AccessibilityAction option : node.getActionList()) {
+            if (name.equals(String.valueOf(option.getLabel()))) return !execute || node.performAction(option.getId());
+        }
+        return false;
+    }
+
+    private void touch(int action, long down, int x, int y) {
+        MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
+        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        try {
+            if (!ui.injectInputEvent(event, true)) throw new AssertionError("Touch injection failed");
+        } finally { event.recycle(); }
+    }
+
+    /** Replace the leading button between DOWN and UP. A fresh tap must still work. */
+    private void verifyChangingControls() throws Exception {
+        String title = "Changing controls";
+        TimerActivity.controls(getContext(), true);
+        await("the pause command", () -> action(title, "Pause", false));
+        island(title).performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);
+        await("the changing timer to expand", () -> island("expanded") != null);
+        SystemClock.sleep(800);
+        Bitmap raw = ui.takeScreenshot();
+        if (raw == null) throw new AssertionError("No timer screenshot");
+        Bitmap image = raw.copy(Bitmap.Config.ARGB_8888, false);
+        raw.recycle();
+        int bottom = -1;
+        for (int y = image.getHeight() / 3; y > 0; y--) {
+            int black = 0;
+            for (int x = 0; x < image.getWidth(); x += 4) {
+                if ((image.getPixel(x, y) & 0xf8f8f8) == 0) black++;
+            }
+            if (black * 4 > image.getWidth() * .36) { bottom = y; break; }
+        }
+        float dp = getContext().getResources().getDisplayMetrics().density;
+        int y = bottom - Math.round(40 * dp);
+        if (y <= 0) throw new AssertionError("Timer panel unavailable");
+        int left = 0;
+        while (left < image.getWidth() && (image.getPixel(left, y) & 0xf8f8f8) != 0) left++;
+        image.recycle();
+        int x = left + Math.round(41 * dp);
+        TimerActivity.ReplySink.action = null;
+        long down = SystemClock.uptimeMillis();
+        touch(MotionEvent.ACTION_DOWN, down, x, y);
+        try {
+            TimerActivity.controls(getContext(), false);
+            await("Cancel to move into the Pause slot",
+                    () -> action(title, "Cancel", false) && !action(title, "Pause", false));
+        } finally { touch(MotionEvent.ACTION_UP, down, x, y); }
+        SystemClock.sleep(300);
+        if (TimerActivity.ReplySink.action != null) throw new AssertionError("Changed control triggered");
+        shell("input tap " + x + " " + y);
+        await("a fresh tap on Cancel", () -> "Cancel".equals(TimerActivity.ReplySink.action));
+        TimerActivity.clear(getContext());
+        await("the changed timer to clear", () -> island(title) == null);
+    }
+
+    private void click(String label) {
+        await("the setting " + label, () -> find(label) != null);
+        AccessibilityNodeInfo button = find(label);
+        while (button != null && !button.isClickable()) button = button.getParent();
+        if (button == null || !button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            throw new AssertionError("Could not click " + label);
+        SystemClock.sleep(300);
+    }
+
+    private void verifyPreviewAndPrivacy() throws Exception {
+        String home = "am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity";
+        shell(home + " --ez preview true");
+        await("sample timer and music", () -> action("Tea", "Pin", false));
+        if (!action("Tea", "Pin", true)) throw new AssertionError("Missing pin");
+        await("the selected pin", () -> action("Tea", "Unpin", false));
+        if (!action("Tea", "Next activity", true)) throw new AssertionError("Missing switcher");
+        await("sample music", () -> island("Evening Walk") != null
+                && action("Evening Walk", "Shuffle", false));
+        TimerActivity.call(getContext());
+        await("a real call to interrupt the preview", () -> island("Fixture call") != null);
+        TimerActivity.clear(getContext());
+        await("no replay after a real call", () -> island("Fixture call") == null && island("Evening Walk") == null);
+        click("Customize Andronymic");
+        click("Notifications, Message style");
+        click("Show sender and message");
+        try {
+            TimerActivity.message(getContext(), "ONGOING_PRIVATE_700", false, true);
+            await("a redacted ongoing conversation", () -> island("New notification") != null);
+            if (island("ONGOING_PRIVATE_700") != null || island("Island test,") != null
+                    || island("Reply available") != null) throw new AssertionError("Exposed hidden preview");
+            TimerActivity.clearMessage(getContext());
+            await("redacted message removal", () -> island("New notification") == null);
+        } finally { click("Show sender and message"); }
+        shell(home);
+    }
+
     private void verifyJourney() {
         TimerActivity.journey(getContext(), "Order confirmed", "Preparing your order", 20);
         await("order progress", () -> island("Order confirmed, Preparing your order, 20%") != null);
@@ -235,6 +353,7 @@ public final class IslandSmoke extends Instrumentation {
     private void verifyReply() throws Exception {
         TimerActivity.ReplySink.received = null;
         TimerActivity.message(getContext(), "Local reply check", false);
+        expandMessage("Local reply check");
         await("the fixture reply button", () -> island("Reply available") != null);
         extra("Reply");
         await("an open reply editor", () -> find("Write a reply") != null);
@@ -248,6 +367,32 @@ public final class IslandSmoke extends Instrumentation {
         await("the local fixture to receive the reply",
                 () -> "LocalOnly".equals(TimerActivity.ReplySink.received));
         TimerActivity.clearMessage(getContext());
+        await("the sent reply to close", () -> find("Write a reply") == null);
+        TimerActivity.ReplySink.received = null;
+        TimerActivity.message(getContext(), "Discard draft", false);
+        expandMessage("Discard draft");
+        await("the second reply button", () -> island("Reply available") != null);
+        extra("Reply");
+        await("the second editor", () -> find("Write a reply") != null);
+        SystemClock.sleep(400);
+        shell("input text DiscardMe");
+        await("draft text", () -> find("DiscardMe") != null);
+        try {
+            shell("input keyevent KEYCODE_SLEEP");
+            SystemClock.sleep(900);
+        } finally {
+            shell("input keyevent KEYCODE_WAKEUP");
+            shell("wm dismiss-keyguard");
+        }
+        SystemClock.sleep(700);
+        if (find("DiscardMe") != null || find("Write a reply") != null || TimerActivity.ReplySink.received != null)
+            throw new AssertionError("A reply survived screen lock");
+        TimerActivity.clearMessage(getContext());
+    }
+
+    private void expandMessage(String title) {
+        await("a message to reply to", () -> island(title) != null);
+        if (island("expanded") == null) island(title).performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);
     }
 
     private void verifyAccessibilityAndSleep() throws Exception {

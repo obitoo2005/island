@@ -19,7 +19,7 @@ public final class AboutActivity extends Activity {
         try {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
             if (info.versionName != null) version.setText(info.versionName);
-            build.setText(Long.toString(info.getLongVersionCode()));
+            build.setText(getString(R.string.build_code, info.getLongVersionCode()));
         } catch (PackageManager.NameNotFoundException unavailable) {
             // Leave the fallback labels in place if the package manager is unavailable.
         }

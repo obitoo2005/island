@@ -71,10 +71,37 @@ public final class TimerActivity extends Activity {
     /** Test-only local destination. Never sends a message to a real account. */
     public static final class ReplySink extends BroadcastReceiver {
         static volatile String received;
+        static volatile String action;
         @Override public void onReceive(Context context, Intent intent) {
+            if (intent.getAction() != null) {
+                action = intent.getAction();
+                return;
+            }
             Bundle results = RemoteInput.getResultsFromIntent(intent);
             if (results != null) received = String.valueOf(results.getCharSequence("reply"));
         }
+    }
+
+    static void controls(Context context, boolean pause) {
+        Notification.Builder timer = new Notification.Builder(context, "timer")
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("Changing controls")
+                .setContentText("Time left 02:15 of 10 minutes").setCategory(Notification.CATEGORY_ALARM)
+                .setOngoing(true);
+        if (pause) timer.addAction(button(context, "Pause", 10));
+        timer.addAction(button(context, "Cancel", 11));
+        context.getSystemService(NotificationManager.class).notify(ID, timer.build());
+    }
+
+    private static Notification.Action button(Context context, String name, int id) {
+        PendingIntent target = PendingIntent.getBroadcast(context, id,
+                new Intent(context, ReplySink.class).setAction(name), PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Action.Builder(null, name, target).build();
+    }
+
+    static void call(Context context) {
+        context.getSystemService(NotificationManager.class).notify(ID, new Notification.Builder(context, "timer")
+                .setSmallIcon(android.R.drawable.sym_call_incoming).setContentTitle("Fixture call")
+                .setCategory(Notification.CATEGORY_CALL).setOngoing(true).build());
     }
 
     static void journey(Context context, String title, String detail, int percent) {
@@ -88,6 +115,10 @@ public final class TimerActivity extends Activity {
 
     /** Posts a chat message with a sender picture, like a messaging app. */
     static void message(Context context, String text, boolean headsUp) {
+        message(context, text, headsUp, false);
+    }
+
+    static void message(Context context, String text, boolean headsUp, boolean ongoing) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         String channel = headsUp ? "chat" : "chat_smoke";
         manager.createNotificationChannel(new NotificationChannel(channel, "Chat",
@@ -114,6 +145,7 @@ public final class TimerActivity extends Activity {
                 .addAction(reply)
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
                 .setCategory(Notification.CATEGORY_MESSAGE)
+                .setOngoing(ongoing)
                 .setStyle(new Notification.MessagingStyle(new Person.Builder().setName("Me").build())
                         .addMessage(text, System.currentTimeMillis(), sender))
                 .setContentIntent(open)

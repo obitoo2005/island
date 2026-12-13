@@ -26,7 +26,7 @@ final class Samples {
     }
 
     private static Kind kind;
-    private static Context app;
+    private static android.app.Application app;
     private static boolean answered, shuffle, repeat, favorite;
     private static long sampleStart;
     private static final int[][] COLORS = {
@@ -66,7 +66,7 @@ final class Samples {
             android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
-        app = context.getApplicationContext();
+        app = (android.app.Application) context.getApplicationContext();
         kind = selected;
         answered = shuffle = repeat = favorite = false;
         sampleStart = SystemClock.elapsedRealtime();

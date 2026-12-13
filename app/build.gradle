@@ -4,14 +4,14 @@ plugins {
 
 android {
     namespace 'dev.island'
-    compileSdk 36
+    compileSdk 37
 
     defaultConfig {
         applicationId 'dev.island.astra'
         minSdk 31
-        targetSdk 36
-        versionCode 60502
-        versionName '6.5.2'
+        targetSdk 37
+        versionCode 70000
+        versionName '7.0.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

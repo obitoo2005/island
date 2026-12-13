@@ -2,15 +2,9 @@ package dev.island;
 
 /** Presentation overrides only. Eligibility, exclusions and global privacy always win. */
 public enum AlertStyle {
-    DEFAULT("Use global settings"),
-    COMPACT("Always compact"),
-    CARD("Expanded card"),
-    PRIVATE("App name only"),
-    OFF("Mute message cards");
+    DEFAULT, COMPACT, CARD, PRIVATE, OFF;
 
     public static final String PREFIX = "alert_style:";
-    public final String label;
-    AlertStyle(String label) { this.label = label; }
 
     public static AlertStyle from(String value) {
         for (AlertStyle style : values()) if (style.name().equals(value)) return style;

@@ -72,7 +72,6 @@
         <item>Golden Hour</item>
         <item>Night Drive</item>
     </string-array>
-    <string name="sample_artist">Andronymic sample</string>
     <string name="preview_music">Preview music</string>
     <string name="stop_preview">Stop preview</string>
     <string name="reset_preview">Reset preview</string>

@@ -24,8 +24,8 @@
     <string name="show_details">Show details</string>
     <string name="collapse">Collapse</string>
     <string name="reply">Reply</string>
-    <string name="a11y_progress">In progress</string>
-    <string name="a11y_expanded">Expanded</string>
+    <string name="a11y_progress">in progress</string>
+    <string name="a11y_expanded">expanded</string>
     <string name="a11y_also">Also %1$s</string>
     <string name="a11y_microphone">Microphone active</string>
     <string name="a11y_camera">Camera busy</string>
@@ -38,7 +38,7 @@
     <string name="enable_island">Enable Andronymic</string>
     <string name="show_idle">Keep the idle pill visible</string>
     <string name="using_island">Using the island</string>
-    <string name="gestures">Tap the island to open the app. Touch and hold, or pull it down, for details and controls. Swipe sideways to switch between two activities. Swipe up or tap outside to close it.</string>
+    <string name="gestures">Tap the island to open the app. Touch and hold, or pull it down, for details and controls. Swipe sideways to switch activities. Expand a card to pin it when you have more than one. Swipe up or tap outside to close it.</string>
     <string name="try_sample">Try sample activities</string>
     <string name="sample_started">Sample music and timer are on the island for two minutes.</string>
     <string name="state_off">Turn this on to start setup.</string>
@@ -100,6 +100,5 @@
     <string name="width_manual">%1$d%%  ↺</string>
     <string name="excluded_count">Excluded apps · %1$d ›</string>
     <string name="privacy_tile">Andronymic privacy</string>
-    <item name="island_action" type="id"/>
     <string name="sharing_private">Privacy mode is on. Turn it off in Customize Andronymic or Quick Settings.</string>
 </resources>

@@ -22,6 +22,7 @@ import dev.island.IslandConfig;
 import dev.island.R;
 
 /** Exists only after a person taps Reply. The editor owns no persistent draft or send queue. */
+@android.annotation.SuppressLint("ViewConstructor") // Programmatic overlay with required runtime callbacks.
 final class ReplyComposer extends LinearLayout {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final WindowManager windows;
@@ -45,7 +46,7 @@ final class ReplyComposer extends LinearLayout {
         setImportantForContentCapture(IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
 
         TextView heading = new TextView(context);
-        heading.setText("Reply to " + item.title);
+        heading.setText(context.getString(R.string.reply_to, item.title));
         heading.setTextColor(Color.WHITE);
         heading.setTextSize(17);
         heading.setMaxLines(2);
@@ -58,7 +59,7 @@ final class ReplyComposer extends LinearLayout {
         addView(origin);
 
         input = new EditText(context);
-        input.setHint("Write a reply");
+        input.setHint(R.string.write_reply);
         input.setHintTextColor(0xffaab2ab);
         input.setTextColor(Color.WHITE);
         input.setSaveEnabled(false);
@@ -72,12 +73,12 @@ final class ReplyComposer extends LinearLayout {
 
         LinearLayout buttons = new LinearLayout(context);
         Button cancel = new Button(context, null, 0, R.style.AccessButton);
-        cancel.setText("Cancel");
+        cancel.setText(R.string.cancel);
         cancel.setGravity(Gravity.CENTER);
         cancel.setOnClickListener(v -> close());
         buttons.addView(cancel, new LayoutParams(0, -2, 1));
         Button send = new Button(context, null, 0, R.style.PrimaryAction);
-        send.setText("Send");
+        send.setText(R.string.send);
         send.setFilterTouchesWhenObscured(true);
         send.setOnClickListener(v -> {
             String text = input.getText().toString().trim();
@@ -85,7 +86,7 @@ final class ReplyComposer extends LinearLayout {
             send.setEnabled(false);
             boolean handedOff = IslandConfig.unlocked(context) && !IslandConfig.privateSharing(context) && target.send(text);
             close();
-            Toast.makeText(context, handedOff ? "Reply passed to app" : "Couldn’t reply. Open the latest message.",
+            Toast.makeText(context, handedOff ? R.string.reply_sent : R.string.reply_failed,
                     Toast.LENGTH_SHORT).show();
         });
         buttons.addView(send, new LayoutParams(0, -2, 1));

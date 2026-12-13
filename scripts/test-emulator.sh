@@ -55,7 +55,7 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell wm dismiss-keyguard
 adb shell svc power stayon true
-adb install Andronymic-6.5.2.apk
+adb install Andronymic-7.0.0.apk
 fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
 # Android 14 exercises the full onboarding flow. Other images run the same signed APK
@@ -106,11 +106,11 @@ PY
   adb shell input tap "$x" "$y"
 }
 wait_for_screen "Customize Andronymic" setup
-if grep -Fq 'text="6.5.2"' view.xml; then echo "Unexpected version on home screen"; exit 1; fi
+if grep -Fq 'text="7.0.0"' view.xml; then echo "Unexpected version on home screen"; exit 1; fi
 tap about
 wait_for_screen "About Andronymic" about
-grep -Fq 'text="6.5.2"' view.xml
-grep -Fq 'text="60502"' view.xml
+grep -Fq 'text="7.0.0"' view.xml
+grep -Fq 'text="70000"' view.xml
 tap about_back
 wait_for_screen "Customize Andronymic"
 tap customize
@@ -118,11 +118,11 @@ wait_for_screen "Size and position" customize
 if grep -Fq 'android.widget.SeekBar' view.xml; then echo "Unexpected slider in menu"; exit 1; fi
 tap "Notifications"
 wait_for_screen "Regular alerts stay compact"
-tap "Notification mode · Smart  ›"
+tap "Notification mode · Smart ›"
 wait_for_screen 'text="All"'
 tap All
 wait_for_screen "Show a card for every eligible alert"
-tap "Notification mode · All  ›"
+tap "Notification mode · All ›"
 wait_for_screen 'text="Smart"'
 tap Smart
 wait_for_screen "Regular alerts stay compact"
@@ -130,7 +130,7 @@ adb shell input keyevent KEYCODE_BACK
 wait_for_screen "Size and position"
 tap "Notifications"
 wait_for_screen "Regular alerts stay compact" smart
-tap "Notification mode · Smart  ›"
+tap "Notification mode · Smart ›"
 wait_for_screen 'text="All"'
 tap All
 wait_for_screen "Show a card for every eligible alert"
@@ -206,7 +206,7 @@ tap "Music player"
 wait_for_screen "Preview music"
 tap "Preview music"
 wait_for_screen "Stop preview" music
-tap "Music and video width" 0.10
+tap "Music and video width" 0.03
 sleep 1
 adb exec-out screencap -p > previews/narrow.png
 tap "Music and video width" 0.75

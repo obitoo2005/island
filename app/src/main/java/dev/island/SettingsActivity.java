@@ -170,23 +170,23 @@ public final class SettingsActivity extends Activity {
                     dialog.dismiss();
                 }).setNegativeButton(android.R.string.cancel, null).show());
         divider();
-        toggle("Show sender and message", "previews", true);
-        note("Screenshots and recordings include the Island. Turn this off to hide message previews.");
-        slider("Card duration", "hold", 2, 10, 5, false);
+        toggle(getString(R.string.sender_visible), "previews", true);
+        note(getString(R.string.sender_visible_help));
+        slider(getString(R.string.card_duration), "hold", 2, 10, 5, false);
         toggle(getString(R.string.group_count), "group_count", true);
         note(getString(R.string.group_help));
         card.addView(action(getString(R.string.style_title), () -> apps(AppPicker.Mode.STYLE)));
-        note("Override the card style for individual apps. Global filters still apply.");
-        toggle("Quick replies", "quick_replies", true);
-        note("Reply from an expanded message when the app supports it. Only Send submits your text.");
+        note(getString(R.string.styles_help));
+        toggle(getString(R.string.quick_reply), "quick_replies", true);
+        note(getString(R.string.quick_reply_help));
         excluded = action("", () -> apps(AppPicker.Mode.EXCLUDE));
         updateExcluded();
         card.addView(excluded);
-        note("Excluded apps stay out of alerts, media and live activities.");
+        note(getString(R.string.exclude_help));
     }
 
     private void privacyOptions() {
-        privacy = toggle("Privacy mode", IslandConfig.PRIVACY, false);
+        privacy = toggle(getString(R.string.private_mode), IslandConfig.PRIVACY, false);
         note(getString(R.string.privacy_help));
         scheduleState = text("", 15, MINT, true);
         card.addView(scheduleState);
@@ -195,13 +195,13 @@ public final class SettingsActivity extends Activity {
         timeButton(R.string.until, PrivacySchedule.END, PrivacySchedule.MORNING);
         note(getString(R.string.schedule_help));
         divider();
-        toggle("Microphone and camera indicators", "privacy_dots", true);
+        toggle(getString(R.string.indicators), "privacy_dots", true);
         note(getString(R.string.indicators_help));
-        toggle("Use a square for the microphone", "mic_square", false);
-        note("These indicators depend on your phone. Use Android’s own privacy indicators to confirm sensor use.");
+        toggle(getString(R.string.mic_square), "mic_square", false);
+        note(getString(R.string.sensor_help));
         divider();
-        toggle("Show pill on lock screen", "lockscreen", false);
-        note("Only the empty pill appears while locked. Messages, artwork and actions wait for unlock. The pill is hidden when the screen is off.");
+        toggle(getString(R.string.lockscreen), "lockscreen", false);
+        note(getString(R.string.lockscreen_help));
     }
 
     private void sizeMenu() {
@@ -210,29 +210,29 @@ public final class SettingsActivity extends Activity {
         link(Screen.CARDS, R.drawable.ic_messages);
         link(Screen.APPEARANCE, R.drawable.ic_size);
         link(Screen.STUDIO, R.drawable.ic_activity);
-        section("Reset");
-        card.addView(action("Reset all widths", () -> resetGeometry(true)));
-        card.addView(action("Reset size and position", () -> resetGeometry(false)));
+        section(getString(R.string.reset));
+        card.addView(action(getString(R.string.reset_widths), () -> resetGeometry(true)));
+        card.addView(action(getString(R.string.reset_geometry), () -> resetGeometry(false)));
     }
 
     private void pillOptions() {
         IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
-        widthSlider(card, "Idle pill", widths.idle);
-        slider("Height", "shape_h", -8, 14, 0, true);
-        slider("Left / right", "shape_x", -48, 48, 0, true);
-        slider("Up / down", "shape_y", -16, 32, 0, true);
-        slider("Expanded corners", "shape_r", -18, 12, 0, true);
-        note("Position applies everywhere. 50% restores Auto for height, position and corners. Tap the width value to reset it.");
+        widthSlider(card, getString(R.string.idle_width), widths.idle);
+        slider(getString(R.string.height), "shape_h", -8, 14, 0, true);
+        slider(getString(R.string.horizontal), "shape_x", -48, 48, 0, true);
+        slider(getString(R.string.vertical), "shape_y", -16, 32, 0, true);
+        slider(getString(R.string.card_corners), "shape_r", -18, 12, 0, true);
+        note(getString(R.string.pill_hint));
     }
 
     private void playerOptions() {
         preview = action("", this::togglePreview);
         card.addView(preview);
         IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
-        widthSlider(card, "Music and video", widths.music);
-        widthSlider(card, "Expanded player", widths.player);
-        slider("Player content size", IslandConfig.PLAYER_SIZE, -1, 1, 0, true);
-        note("Hold the music pill to see the player. The size slider changes artwork, text and controls together. 50% is Auto.");
+        widthSlider(card, getString(R.string.media_width), widths.music);
+        widthSlider(card, getString(R.string.expanded_player), widths.player);
+        slider(getString(R.string.player_size), IslandConfig.PLAYER_SIZE, -1, 1, 0, true);
+        note(getString(R.string.player_hint));
         section(getString(R.string.playback));
         choice(R.string.linger, "linger", R.array.linger_options, 3, 0);
         toggle(getString(R.string.media_actions), "media_actions", true);
@@ -247,13 +247,13 @@ public final class SettingsActivity extends Activity {
 
     private void cardOptions() {
         LinearLayout manualCards = column();
-        toggle("Custom card sizes", IslandConfig.CUSTOM_CARDS, false, manualCards);
-        note("Leave off to fit cards to your phone. Turn on for manual widths and to use your pill height and corner settings.");
+        toggle(getString(R.string.custom_cards), IslandConfig.CUSTOM_CARDS, false, manualCards);
+        note(getString(R.string.custom_hint));
         card.addView(manualCards);
         IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
-        widthSlider(manualCards, "Messages, calls and activities", widths.compact);
-        widthSlider(manualCards, "Charging and headphones", widths.banner);
-        widthSlider(manualCards, "Expanded cards", widths.expanded);
+        widthSlider(manualCards, getString(R.string.activity_width), widths.compact);
+        widthSlider(manualCards, getString(R.string.charging_width), widths.banner);
+        widthSlider(manualCards, getString(R.string.expanded_width), widths.expanded);
     }
 
     private void activities() {
@@ -275,7 +275,7 @@ public final class SettingsActivity extends Activity {
         toggle(getString(R.string.charging), "show_charging", true);
         toggle(getString(R.string.charge_estimate), "charge_estimate", true);
         note(getString(R.string.charge_hint));
-        toggle("Ringer changes", "show_ringer", true);
+        toggle(getString(R.string.ringer_changes), "show_ringer", true);
         toggle(getString(R.string.headphones), "show_headphones", true);
     }
 
@@ -337,14 +337,14 @@ public final class SettingsActivity extends Activity {
     }
 
     private void controls() {
-        Switch feedback = toggle("Haptic feedback", "haptics", true);
-        Switch events = toggle("Vibrate for charging and ringer changes", "event_haptics", true);
+        Switch feedback = toggle(getString(R.string.haptic), "haptics", true);
+        Switch events = toggle(getString(R.string.vibrate_events), "event_haptics", true);
         events.setEnabled(feedback.isChecked());
         Button test = new Button(this, null, 0, R.style.AccessButton);
         test.setText(R.string.test_haptics);
         test.setOnClickListener(view -> {
             if (!dev.island.ui.Haptics.preview(view)) {
-                Toast.makeText(this, "Check touch vibration in Android settings", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.haptic_system), Toast.LENGTH_SHORT).show();
             }
         });
         test.setEnabled(feedback.isChecked());
@@ -354,9 +354,9 @@ public final class SettingsActivity extends Activity {
             test.setEnabled(on);
         });
         card.addView(test);
-        note("Feel a firm tap when expanding and a light tick for controls and swipes. Privacy indicators stay silent.");
-        slider("Auto-collapse", "auto_close", 0, 20, 8, false);
-        note("Set to Off to keep manually expanded panels open. Drag the music timeline to seek when your player supports it.");
+        note(getString(R.string.haptic_help));
+        slider(getString(R.string.collapse_timer), "auto_close", 0, 20, 8, false);
+        note(getString(R.string.collapse_help));
         section(getString(R.string.gesture_title));
         choice(R.string.gesture_tap, "tap", R.array.gesture_options, 0, 0);
         choice(R.string.gesture_hold, "hold_action", R.array.gesture_options, 1, 0);
@@ -543,7 +543,7 @@ public final class SettingsActivity extends Activity {
             }
         }
         editor.apply();
-        Toast.makeText(this, widthsOnly ? "Widths reset" : "Size and position reset", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, widthsOnly ? R.string.widths_reset : R.string.geometry_reset, Toast.LENGTH_SHORT).show();
     }
 
     private void widthSlider(LinearLayout group, String name, IslandWidths.Range range) {
@@ -553,11 +553,11 @@ public final class SettingsActivity extends Activity {
         Button value = new Button(this, null, 0, R.style.AccessButton);
         value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         value.setTextSize(14);
-        value.setPadding(dp(8), 0, 0, 0);
+        value.setPaddingRelative(dp(8), 0, 0, 0);
         row.addView(value, new LinearLayout.LayoutParams(-2, -2));
         group.addView(row);
         SeekBar seek = new SeekBar(this);
-        seek.setContentDescription(name + " width");
+        seek.setContentDescription(getString(R.string.width_description, name));
         seek.setMax(100);
         seek.setMin(1);
         seek.setKeyProgressIncrement(1);
@@ -569,8 +569,8 @@ public final class SettingsActivity extends Activity {
                     && width == range.auto;
             seek.setProgress(percent);
             value.setText(getString(automatic ? R.string.width_auto : R.string.width_manual, percent));
-            value.setContentDescription("Reset " + name + " width to Auto, " + range.percentOf(range.auto) + "%");
-            seek.setStateDescription((automatic ? "Auto, " : "") + percent + "%");
+            value.setContentDescription(getString(R.string.width_reset, name, range.percentOf(range.auto)));
+            seek.setStateDescription(getString(automatic ? R.string.auto_percent : R.string.plain_percent, percent));
         };
         refresh.run();
         value.setOnClickListener(v -> {
@@ -584,7 +584,7 @@ public final class SettingsActivity extends Activity {
                 if (!user) return;
                 prefs.edit().putInt(range.percentKey, percent).apply();
                 value.setText(getString(R.string.width_manual, percent));
-                bar.setStateDescription(percent + "%");
+                bar.setStateDescription(getString(R.string.plain_percent, percent));
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
@@ -608,8 +608,8 @@ public final class SettingsActivity extends Activity {
         seek.setKeyProgressIncrement(1);
         Runnable refresh = () -> {
             int n = seek.getProgress();
-            String display = shape ? (n == 50 ? "Auto · 50%" : n + "%")
-                    : n == 0 ? "Off" : n + " s";
+            String display = shape ? getString(n == 50 ? R.string.width_auto : R.string.plain_percent, n)
+                    : n == 0 ? getString(R.string.privacy_off) : getString(R.string.seconds, n);
             value.setText(display);
             seek.setStateDescription(display);
         };
@@ -659,7 +659,7 @@ public final class SettingsActivity extends Activity {
     private void section(String title) {
         TextView heading = text(title, 20, WHITE, true);
         heading.setAccessibilityHeading(true);
-        heading.setPadding(dp(2), dp(24), 0, dp(10));
+        heading.setPaddingRelative(dp(2), dp(24), 0, dp(10));
         page.addView(heading);
         newCard();
     }

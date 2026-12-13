@@ -76,7 +76,7 @@
     <string name="per_app">Activity rules by app</string>
     <string name="rule_detail">An excluded app or a global switch that is off always wins. Clear a box to hide just that activity from this app.</string>
     <string name="global_off">%1$s  ·  Off globally</string>
-    <string name="rule_count">%1$d hidden here</string>
+    <string name="rule_count">Hidden here · %1$d</string>
     <string name="follow_global">Follow global settings</string>
     <string name="rule_footnote">Text recognition looks for status phrases in English. Turning it off leaves regular notifications and structured activities available.</string>
     <string name="event_hint">These cards use compatible notifications. Flight and train status, battery levels and scores depend on the app. Hotspot and screen recording need an ongoing system notification. Calendar alerts need a future time.</string>
@@ -188,7 +188,6 @@
     <string name="review_settings">Review settings</string>
     <string name="fix_access">Open Android settings</string>
     <string name="retry_connection">Retry notification connection</string>
-    <string name="refresh">Refresh</string>
     <string-array name="diagnostics_reasons">
         <item>Eligible for display</item>
         <item>Waiting behind another conversation</item>
@@ -205,7 +204,6 @@
         <item>Unreadable notification</item>
         <item>Covered by sample activities</item>
     </string-array>
-    <string name="schedule">Daily Privacy mode</string>
     <string name="schedule_label">Hide on a schedule</string>
     <string name="schedule_help">Uses local time. An overnight interval ends the next day. Manual Privacy mode keeps the island hidden outside these hours.</string>
     <string name="from">From</string>
@@ -218,12 +216,7 @@
     <string name="done">Done</string>
     <string name="save">Save</string>
     <string name="reset">Reset</string>
-    <string name="edit_apps">Edit apps</string>
-    <string name="exit">Close</string>
-    <string name="rules_label">%1$s  ·  %2$s</string>
     <string name="style_title">Notification styles</string>
     <string name="search">Search apps</string>
     <string name="exclude_first">Remove this app from Excluded apps first</string>
-    <string name="rule_disabled">%1$s · Disabled</string>
-    <string name="always">Always</string>
 </resources>

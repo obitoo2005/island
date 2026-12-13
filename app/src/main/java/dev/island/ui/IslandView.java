@@ -31,6 +31,7 @@ import java.util.Locale;
  * Draws the island. Its window never moves or resizes while it animates: every shape change is a
  * spring evaluated on the display's own frame clock, and content cross-fades through a blur.
  */
+@android.annotation.SuppressLint("ViewConstructor") // Programmatic overlay with required runtime callbacks.
 final class IslandView extends View {
     static final int HIDDEN = 0;
     static final int IDLE = 1;

@@ -2,10 +2,10 @@
 # Build the framework-only test APK with the installed SDK. No network or CI runner needed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tools="${BUILD_TOOLS:-${ANDROID_HOME:-}/build-tools/36.0.0}"
-platform="${PLATFORM_JAR:-${ANDROID_HOME:-}/platforms/android-36/android.jar}"
+tools="${BUILD_TOOLS:-${ANDROID_HOME:-}/build-tools/37.0.0}"
+platform="${PLATFORM_JAR:-${ANDROID_HOME:-}/platforms/android-37.0/android.jar}"
 if [[ ! -x "$tools/aapt2" || ! -s "$platform" ]]; then
-    echo 'Set ANDROID_HOME to an SDK with Android 36 and Build Tools 36.0.0.' >&2
+    echo 'Set ANDROID_HOME to an SDK with Android 37 and Build Tools 37.0.0.' >&2
     exit 1
 fi
 version=$(awk -F"'" '/versionName /{print $2}' app/build.gradle)

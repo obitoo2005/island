@@ -6,12 +6,12 @@ plugins {
 // process, and Android leaves an accessibility service switched off after its process dies.
 android {
     namespace 'dev.island.fixture'
-    compileSdk 36
+    compileSdk 37
     targetProjectPath ':app'
 
     defaultConfig {
         minSdk 31
-        targetSdk 36
+        targetSdk 37
         testInstrumentationRunner 'dev.island.fixture.IslandSmoke'
     }
     compileOptions {

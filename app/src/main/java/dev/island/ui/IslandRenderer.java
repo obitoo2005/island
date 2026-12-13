@@ -184,6 +184,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         preferences.registerOnSharedPreferenceChangeListener(changes);
     }
 
+    // Overlay coordinates, camera bounds and MotionEvent.getRawX() are all relative
+    // to the physical left edge, including when app text reads right to left.
+    @android.annotation.SuppressLint("RtlHardcoded")
     private static void configure(WindowManager.LayoutParams params, String title) {
         params.gravity = Gravity.TOP | Gravity.LEFT;
         params.x = 0;

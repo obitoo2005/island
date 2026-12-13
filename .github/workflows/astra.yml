@@ -2,7 +2,9 @@ name: Andronymic APK
 
 on:
   push:
-    branches: [astra-6.3]
+    branches: [astra-6.3, gpt-persistent]
+  pull_request:
+    branches: [astra-6.3, gpt-persistent]
   workflow_dispatch:
 
 permissions:
@@ -13,6 +15,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  core:
+    if: github.event_name == 'pull_request'
+    name: Core regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash scripts/test-core.sh
+
   lint:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apk]') || contains(github.event.head_commit.message, '[device-test]')
     name: Android Lint
@@ -29,7 +46,7 @@ jobs:
           cache: gradle
       - name: Check the installable variant
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0'
           bash gradlew --no-daemon :app:lintPhoneTest
       - name: Save Android Lint findings
         if: always()
@@ -41,7 +58,7 @@ jobs:
           retention-days: 14
   android:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apk]') || contains(github.event.head_commit.message, '[device-test]')
-    name: Build and verify Andronymic 6.5.2
+    name: Build and verify Andronymic 7.0.0
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -53,9 +70,9 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - name: Install Android 36
+      - name: Install Android 37
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0'
       - name: Run regression tests
         run: bash scripts/test-core.sh
       - name: Build phone and smoke-test apps
@@ -63,23 +80,23 @@ jobs:
       - name: Check signature and package
         run: |
           set -euo pipefail
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Andronymic-6.5.2.apk
-          "$tools/apksigner" verify --verbose Andronymic-6.5.2.apk
-          "$tools/aapt" dump badging Andronymic-6.5.2.apk > badging.txt
-          grep "^package: name='dev.island.astra'.*versionName='6.5.2'" badging.txt
-          if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO)' badging.txt; then
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Andronymic-7.0.0.apk
+          "$tools/apksigner" verify --verbose Andronymic-7.0.0.apk
+          "$tools/aapt" dump badging Andronymic-7.0.0.apk > badging.txt
+          grep "^package: name='dev.island.astra'.*versionName='7.0.0'" badging.txt
+          if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|INTERNET)' badging.txt; then
             echo 'Unexpected sensor permission in Andronymic'
             exit 1
           fi
-          sha256sum Andronymic-6.5.2.apk > SHA256SUMS
+          sha256sum Andronymic-7.0.0.apk > SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Andronymic-6.5.2
+          name: Andronymic-7.0.0
           if-no-files-found: error
           path: |
-            Andronymic-6.5.2.apk
+            Andronymic-7.0.0.apk
             SHA256SUMS
       - name: Save emulator fixture
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]')
@@ -110,7 +127,7 @@ jobs:
           java-version: '21'
       - uses: actions/download-artifact@v4
         with:
-          name: Andronymic-6.5.2
+          name: Andronymic-7.0.0
       - uses: actions/download-artifact@v4
         with:
           name: Andronymic-test-fixture
