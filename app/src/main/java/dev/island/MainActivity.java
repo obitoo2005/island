@@ -158,6 +158,11 @@ public final class MainActivity extends Activity {
         IslandHub.observePreview(previewState, true);
         previewState.run();
         preferences.registerOnSharedPreferenceChangeListener(privacyChange);
+        // A listener bound before Android grants media access can use up its retries, for
+        // example after a reinstall on Android 10. Coming back from Settings retries music.
+        if (IslandListener.connected() && !IslandListener.mediaConnected()) {
+            IslandListener.retryConnections(this);
+        }
         refresh();
     }
 
