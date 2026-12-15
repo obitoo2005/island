@@ -48,7 +48,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setDecorFitsSystemWindows(false);
+        Compat.edgeToEdge(getWindow());
         setContentView(R.layout.activity_main);
         page = findViewById(R.id.page);
         PageInsets.apply(page);

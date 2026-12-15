@@ -10,7 +10,7 @@ import android.widget.TextView;
 public final class AboutActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setDecorFitsSystemWindows(false);
+        Compat.edgeToEdge(getWindow());
         setContentView(R.layout.activity_about);
         PageInsets.apply(findViewById(R.id.page));
         findViewById(R.id.about_back).setOnClickListener(v -> finish());

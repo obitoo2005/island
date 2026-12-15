@@ -70,7 +70,9 @@ public final class IslandConfig {
         Rect hole = cutout == null ? null : cutout.getBoundingRectTop();
         if (hole == null || hole.isEmpty()) return null;
         // Framework bounds can contain a large safety margin. Prefer the physical top contour
-        // when available. Never modify the Path owned by Android.
+        // when available. Never modify the Path owned by Android. Android 10 and 11 expose
+        // only the bounds.
+        if (!Compat.CUTOUT_PATH) return hole;
         try {
             Path path = cutout.getCutoutPath();
             if (path != null && !path.isEmpty()) {
@@ -90,7 +92,7 @@ public final class IslandConfig {
 
     public static IslandWidths widths(Context context, Rect hole) {
         float density = context.getResources().getDisplayMetrics().density;
-        Rect bounds = context.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+        Rect bounds = Compat.maximumBounds(context.getSystemService(WindowManager.class));
         int portrait = (int) Math.floor(Math.min(bounds.width(), bounds.height()) / density);
         int width = hole == null || IslandFit.needsClearance(portrait, hole.width() / density,
                 hole.height() / density, hole.exactCenterX() / bounds.width())

@@ -1,13 +1,13 @@
-# Andronymic 7.0.2
+# Andronymic 7.0.3
 
-An Android 12+ notification and live activity overlay. This branch, `gpt-persistent`, starts
-from `astra-6.3` at `b76a52c`. The standard package is `dev.island.astra` (build 70002).
+An Android 10+ notification and live activity overlay. This branch, `gpt-persistent`, starts
+from `astra-6.3` at `b76a52c`. The standard package is `dev.island.astra` (build 70003).
 
 ## Install
 
-1. Install **Andronymic-7.0.2.apk** for testing. An update to an existing installation requires
+1. Install **Andronymic-7.0.3.apk** for testing. An update to an existing installation requires
    the same signing key. To keep a differently signed installation, use the separate
-   **Andronymic-Preview-7.0.2.apk** build and grant access to **Andronymic Preview**.
+   **Andronymic-Preview-7.0.3.apk** build and grant access to **Andronymic Preview**.
    Each installation has its own settings. Run only one overlay at a time.
 2. Enable the app. Follow the highlighted **Enable Accessibility** button, select the
    matching installation in Android settings and return.
@@ -127,6 +127,21 @@ how Andronymic uses permissions.
   touch target. Live content is cleared while locked. The island hides when the screen is off.
 - Screenshots and screen recordings can include the visible Island. Turn off **Show sender and
   message** under **Customize → Notifications** to hide chat text and sender details before sharing.
+
+## Android 10 and 11
+
+Andronymic runs on Android 10 and later. Android 12 and later behave as before. On Android 10
+and 11, a few features use the older platform equivalents:
+
+- Entry and exit animations fade and scale without the blur.
+- The camera is fitted to its reported bounds rather than its exact outline.
+- Haptics use the phone's own effects on Android 11 and a short pulse on Android 10.
+- The orange call indicator follows the phone call state.
+- Quick replies use the same reply actions as Android's notification shade. Android 10 and 11
+  can't report whether a reply action opens the app, so a few apps may open instead of replying.
+- Some Android 10 and 11 dialers don't mark an ongoing call as a call. The island then shows
+  the call duration as a timer card. Incoming calls still show the call card.
+- On Android 10 the reply editor can't opt out of content capture. Its window stays secure.
 
 ## Indicators and haptics
 

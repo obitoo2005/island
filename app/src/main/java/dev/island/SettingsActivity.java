@@ -9,7 +9,6 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
-import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -43,15 +42,15 @@ public final class SettingsActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = IslandConfig.prefs(this);
-        getWindow().setDecorFitsSystemWindows(false);
+        Compat.edgeToEdge(getWindow());
         ScrollView scroll = new ScrollView(this);
         scroll.setId(R.id.settings_page);
         scroll.setClipToPadding(false);
         page = column();
         scroll.addView(page);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
-            Insets space = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            int width = getWindowManager().getCurrentWindowMetrics().getBounds().width();
+            Insets space = Compat.barsAndCutout(insets);
+            int width = Compat.currentBounds(this).width();
             int margin = Math.max(dp(20), (width - space.left - space.right - dp(520)) / 2);
             v.setPadding(space.left + margin, space.top + dp(16), space.right + margin, space.bottom + dp(36));
             return insets;
@@ -601,7 +600,7 @@ public final class SettingsActivity extends Activity {
             seek.setProgress(percent);
             value.setText(getString(automatic ? R.string.width_auto : R.string.width_manual, percent));
             value.setContentDescription(getString(R.string.width_reset, name, range.percentOf(range.auto)));
-            seek.setStateDescription(getString(automatic ? R.string.auto_percent : R.string.plain_percent, percent));
+            Compat.stateDescription(seek, getString(automatic ? R.string.auto_percent : R.string.plain_percent, percent));
         };
         refresh.run();
         value.setOnClickListener(v -> {
@@ -615,7 +614,7 @@ public final class SettingsActivity extends Activity {
                 if (!user) return;
                 prefs.edit().putInt(range.percentKey, percent).apply();
                 value.setText(getString(R.string.width_manual, percent));
-                bar.setStateDescription(getString(R.string.plain_percent, percent));
+                Compat.stateDescription(bar, getString(R.string.plain_percent, percent));
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
@@ -642,7 +641,7 @@ public final class SettingsActivity extends Activity {
             String display = shape ? getString(n == 50 ? R.string.width_auto : R.string.plain_percent, n)
                     : n == 0 ? getString(R.string.privacy_off) : getString(R.string.seconds, n);
             value.setText(display);
-            seek.setStateDescription(display);
+            Compat.stateDescription(seek, display);
         };
         int initial = shape ? IslandFit.position(prefs.getInt(key, def), min, max) : def;
         seek.setProgress(prefs.getInt(stored, initial));

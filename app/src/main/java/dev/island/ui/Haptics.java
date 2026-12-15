@@ -6,6 +6,7 @@ import android.media.AudioManager;
 import android.os.SystemClock;
 import dev.island.IslandConfig;
 import android.media.AudioAttributes;
+import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
@@ -33,10 +34,16 @@ public final class Haptics {
 
     Haptics(Context context) {
         this.context = context;
-        VibratorManager manager = context.getSystemService(VibratorManager.class);
-        Vibrator candidate = manager == null ? null : manager.getDefaultVibrator();
+        Vibrator candidate;
+        if (Build.VERSION.SDK_INT >= 31) {
+            VibratorManager manager = context.getSystemService(VibratorManager.class);
+            candidate = manager == null ? null : manager.getDefaultVibrator();
+        } else {
+            candidate = context.getSystemService(Vibrator.class);
+        }
         vibrator = candidate != null && candidate.hasVibrator() ? candidate : null;
-        primitives = vibrator != null && vibrator.areAllPrimitivesSupported(
+        // Android 10 cannot report haptic primitives. Use the support check from Android 11.
+        primitives = vibrator != null && Build.VERSION.SDK_INT >= 30 && vibrator.areAllPrimitivesSupported(
                 VibrationEffect.Composition.PRIMITIVE_CLICK,
                 VibrationEffect.Composition.PRIMITIVE_TICK);
         amplitude = vibrator != null && vibrator.hasAmplitudeControl();
@@ -108,7 +115,9 @@ public final class Haptics {
             VibrationEffect pattern;
             if (primitives) {
                 pattern = composed.build();
-            } else if (vibrator.areAllEffectsSupported(effect) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES) {
+            } else if (Build.VERSION.SDK_INT >= 30
+                    && vibrator.areAllEffectsSupported(effect) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES) {
+                // Android 10 cannot confirm support either, which the short pulse below covers.
                 pattern = VibrationEffect.createPredefined(effect);
             } else {
                 pattern = pulse;

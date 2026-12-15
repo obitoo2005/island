@@ -102,17 +102,23 @@ public final class IslandSmoke extends Instrumentation {
                 verifyListenerRecovery();
             }
 
-            // Switch between ring and vibrate, then put the user's mode back.
-            audio = getContext().getSystemService(AudioManager.class);
-            ringerMode = audio.getRingerMode();
-            boolean ringing = ringerMode == AudioManager.RINGER_MODE_NORMAL;
-            audio.setRingerMode(ringing ? AudioManager.RINGER_MODE_VIBRATE : AudioManager.RINGER_MODE_NORMAL);
-            await("the ringer change to reach the island", () -> island(ringing ? "Vibrate" : "Ring") != null);
-            restoreRinger();
-            String restored = ringing ? "Ring"
-                    : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
-            await("the restored ringer mode to reach the island", () -> island(restored) != null);
-            result.putString("stream", "\nPASS · timer controls, message swipe and tap, and ringer changes."
+            // Switch between ring and vibrate, then put the user's mode back. Without a vibrator,
+            // Android turns Vibrate into Silent and Do Not Disturb, which a test app cannot undo.
+            android.os.Vibrator vibrator = getContext().getSystemService(android.os.Vibrator.class);
+            boolean ringerTest = vibrator != null && vibrator.hasVibrator();
+            if (ringerTest) {
+                audio = getContext().getSystemService(AudioManager.class);
+                ringerMode = audio.getRingerMode();
+                boolean ringing = ringerMode == AudioManager.RINGER_MODE_NORMAL;
+                audio.setRingerMode(ringing ? AudioManager.RINGER_MODE_VIBRATE : AudioManager.RINGER_MODE_NORMAL);
+                await("the ringer change to reach the island", () -> island(ringing ? "Vibrate" : "Ring") != null);
+                restoreRinger();
+                String restored = ringing ? "Ring"
+                        : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
+                await("the restored ringer mode to reach the island", () -> island(restored) != null);
+            }
+            result.putString("stream", "\nPASS · timer controls, message swipe and tap"
+                    + (ringerTest ? ", and ringer changes." : ". Ringer check skipped: this device has no vibrator.")
                     + (virtualSensors ? " Virtual mic and camera passed. Changed taps, two-player switching, media recovery, preview interruption, privacy, replies, journeys, queue counts, accessibility, sleep/wake and listener recovery passed." : "") + "\n");
             code = Activity.RESULT_OK;
         } catch (Throwable failure) {

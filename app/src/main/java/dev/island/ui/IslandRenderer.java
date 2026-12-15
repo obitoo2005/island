@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 
+import dev.island.Compat;
 import dev.island.IslandHub;
 import dev.island.IslandFit;
 import dev.island.IslandWidths;
@@ -147,14 +148,25 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         haptics = new Haptics(service);
         sensors = new SensorIndicators(service, main, IslandHub::refresh);
         canvas = new IslandView(service, this);
-        canvas.setOnApplyWindowInsetsListener((v, insets) -> {
-            boolean hiddenBars = !insets.isVisible(WindowInsets.Type.statusBars());
-            if (hiddenBars != fullscreen) {
-                fullscreen = hiddenBars;
-                main.post(this::update);
-            }
-            return insets;
-        });
+        if (Compat.WINDOW_METRICS) {
+            canvas.setOnApplyWindowInsetsListener((v, insets) -> {
+                boolean hiddenBars = !insets.isVisible(WindowInsets.Type.statusBars());
+                if (hiddenBars != fullscreen) {
+                    fullscreen = hiddenBars;
+                    main.post(this::update);
+                }
+                return insets;
+            });
+        } else {
+            // Android 10 reports the status bar state of the app in front to every window.
+            canvas.setOnSystemUiVisibilityChangeListener(visibility -> {
+                boolean hiddenBars = (visibility & View.SYSTEM_UI_FLAG_FULLSCREEN) != 0;
+                if (hiddenBars != fullscreen) {
+                    fullscreen = hiddenBars;
+                    main.post(this::update);
+                }
+            });
+        }
         touch = new Touch(service);
         touchThread = new HandlerThread("island-touch", Process.THREAD_PRIORITY_DISPLAY);
         touchThread.start();
@@ -191,8 +203,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         params.gravity = Gravity.TOP | Gravity.LEFT;
         params.x = 0;
         params.y = 0;
-        params.setFitInsetsTypes(0);
-        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        Compat.coverCutout(params, false);
         params.setTitle(title);
     }
 
@@ -661,27 +672,36 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private void measure() {
         Resources resources = context.getResources();
         density = resources.getDisplayMetrics().density;
-        WindowMetrics maximum = windows.getMaximumWindowMetrics();
-        Rect bounds = maximum.getBounds();
+        Rect bounds = Compat.maximumBounds(windows);
         int screenWidth = bounds.width();
         orientationAllowed = bounds.height() >= screenWidth || preferences.getBoolean("landscape", false);
         if (!canvasAttached) fullscreen = false;
 
         int status = 0;
-        try {
-            status = maximum.getWindowInsets()
-                    .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top;
-        } catch (RuntimeException ignored) {
-            // Some builds do not report insets for maximum metrics.
-        }
         Insets edges = Insets.NONE;
-        try {
-            WindowInsets insets = maximum.getWindowInsets();
-            edges = Insets.max(insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()),
-                    Insets.max(insets.getInsets(WindowInsets.Type.systemGestures()),
-                            insets.getInsets(WindowInsets.Type.mandatorySystemGestures())));
-        } catch (RuntimeException ignored) {
-            // Fall back to the minimum margins below.
+        if (Compat.WINDOW_METRICS) {
+            WindowMetrics maximum = windows.getMaximumWindowMetrics();
+            try {
+                status = maximum.getWindowInsets()
+                        .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top;
+            } catch (RuntimeException ignored) {
+                // Some builds do not report insets for maximum metrics.
+            }
+            try {
+                WindowInsets insets = maximum.getWindowInsets();
+                edges = Insets.max(insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()),
+                        Insets.max(insets.getInsets(WindowInsets.Type.systemGestures()),
+                                insets.getInsets(WindowInsets.Type.mandatorySystemGestures())));
+            } catch (RuntimeException ignored) {
+                // Fall back to the minimum margins below.
+            }
+        } else {
+            try {
+                status = Compat.legacyStatusBar(context, windows);
+                edges = Compat.legacyNavigation(context, windows);
+            } catch (RuntimeException ignored) {
+                // Fall back to the minimum margins below.
+            }
         }
         int reserve = Math.round(24f * density);
         shield.set(Math.max(reserve, edges.left), 0, screenWidth - Math.max(reserve, edges.right),
@@ -704,7 +724,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private IslandView.Metrics measureLayout(int screenWidth, int status, Rect hole,
                                             IslandWidths widths, boolean classic) {
-        Rect bounds = windows.getMaximumWindowMetrics().getBounds();
+        Rect bounds = Compat.maximumBounds(windows);
         float shortSide = (float) Math.floor(Math.min(screenWidth, bounds.height()) / density);
         IslandFit fit = new IslandFit(shortSide, status / density,
                 hole == null ? 0 : hole.width() / density, hole == null ? 0 : hole.top / density,
@@ -1143,7 +1163,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private boolean send(PendingIntent intent, RectF from) {
         Bundle options = null;
-        if (intent.isActivity()) {
+        if (!Compat.INTENT_DETAILS) {
+            // Android 10 and 11 cannot tell whether a PendingIntent starts an activity. Taps on
+            // the island usually open one, so keep the launch animation for those only.
+            if (from != null) options = launchOptions(from).toBundle();
+        } else if (intent.isActivity()) {
             ActivityOptions launch = launchOptions(from);
             if (Build.VERSION.SDK_INT >= 34) {
                 launch.setPendingIntentBackgroundActivityStartMode(Build.VERSION.SDK_INT >= 36

@@ -1047,7 +1047,7 @@ final class IslandView extends View {
                     : 1f - entrance(layer, now);
             canvas.translate(travel * layer.slide * Math.min(42f * m.s, f.width() / 4f), 0);
         }
-        if (blur > 0.6f && canvas.isHardwareAccelerated()) {
+        if (blur > 0.6f && dev.island.Compat.BLUR && canvas.isHardwareAccelerated()) {
             if (layer.node == null) {
                 layer.node = new RenderNode("island-content");
             }

@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import dev.island.Compat;
 import dev.island.IslandConfig;
 import dev.island.PrivacySchedule;
 import dev.island.ActivityRules;
@@ -314,7 +315,8 @@ public final class IslandListener extends NotificationListenerService {
     private int rankOf(String key, RankingMap map) {
         if (map == null || !map.getRanking(key, ranking)) return -1;
         return (ranking.getImportance() << 4) | (ranking.isSuspended() ? 1 : 0)
-                | (ranking.matchesInterruptionFilter() ? 2 : 0) | (ranking.isConversation() ? 4 : 0)
+                | (ranking.matchesInterruptionFilter() ? 2 : 0)
+                | (Compat.INTENT_DETAILS && ranking.isConversation() ? 4 : 0)
                 | ((ranking.getSuppressedVisualEffects() & NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK) != 0 ? 8 : 0);
     }
 
@@ -459,13 +461,38 @@ public final class IslandListener extends NotificationListenerService {
     private Notification.MessagingStyle.Message latest(Bundle e) {
         Parcelable[] raw = e.getParcelableArray(Notification.EXTRA_MESSAGES);
         if (raw == null) return null;
-        List<Notification.MessagingStyle.Message> messages =
-                Notification.MessagingStyle.Message.getMessagesFromBundleArray(raw);
+        List<Notification.MessagingStyle.Message> messages = Build.VERSION.SDK_INT >= 30
+                ? Notification.MessagingStyle.Message.getMessagesFromBundleArray(raw) : legacyMessages(raw);
         for (int i = messages.size() - 1; i >= 0; i--) {
             Notification.MessagingStyle.Message m = messages.get(i);
             if (m.getSenderPerson() != null) return m;
         }
         return null;
+    }
+
+    /**
+     * Android 10 keeps Message.getMessagesFromBundleArray private. Read the same public bundle
+     * keys it uses: the text, timestamp and sender, with the sender's name as a fallback.
+     */
+    private static List<Notification.MessagingStyle.Message> legacyMessages(Parcelable[] raw) {
+        List<Notification.MessagingStyle.Message> messages = new ArrayList<>(raw.length);
+        for (Parcelable entry : raw) {
+            if (!(entry instanceof Bundle)) continue;
+            Bundle bundle = (Bundle) entry;
+            try {
+                if (!bundle.containsKey("text") || !bundle.containsKey("time")) continue;
+                Person sender = bundle.getParcelable("sender_person");
+                if (sender == null) {
+                    CharSequence name = bundle.getCharSequence("sender");
+                    if (name != null) sender = new Person.Builder().setName(name).build();
+                }
+                messages.add(new Notification.MessagingStyle.Message(
+                        bundle.getCharSequence("text"), bundle.getLong("time"), sender));
+            } catch (RuntimeException malformed) {
+                // Android skips a malformed message in the same way.
+            }
+        }
+        return messages;
     }
 
     private String[] words(Notification n) {
@@ -799,7 +826,7 @@ public final class IslandListener extends NotificationListenerService {
             for (Notification.Action action : n.actions) {
                 if (added == 3) break;
                 if (action == null || action.actionIntent == null || action.getRemoteInputs() != null
-                        || action.isAuthenticationRequired()) continue;
+                        || Compat.INTENT_DETAILS && action.isAuthenticationRequired()) continue;
                 String label = text(action.title, "");
                 if (label.isEmpty()) continue;
                 item.action(new IslandItem.Action(label, role(label), action.actionIntent, null));
