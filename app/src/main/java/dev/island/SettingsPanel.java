@@ -113,8 +113,9 @@ final class SettingsPanel {
         slider(look, Prefs.HEIGHT, R.string.pref_height, 70, 150, 100);
         toggle(look, Prefs.OUTLINE, R.string.pref_outline, 0);
         choice(look, Prefs.MOTION, R.string.pref_motion,
-                new String[] {Prefs.MOTION_LIVELY, Prefs.MOTION_SMOOTH, Prefs.MOTION_CALM},
-                new int[] {R.string.motion_lively, R.string.motion_smooth, R.string.motion_calm});
+                new String[] {Prefs.MOTION_KIRA, Prefs.MOTION_LIVELY, Prefs.MOTION_SMOOTH, Prefs.MOTION_CALM},
+                new int[] {R.string.motion_kira, R.string.motion_lively, R.string.motion_smooth,
+                        R.string.motion_calm});
         choice(look, Prefs.COLOR, R.string.pref_color,
                 new String[] {Prefs.COLOR_BLACK, Prefs.COLOR_GRAPHITE, Prefs.COLOR_MIDNIGHT, Prefs.COLOR_PLUM,
                         Prefs.COLOR_FOREST, Prefs.COLOR_GLASS},

@@ -29,7 +29,8 @@ import dev.island.ui.IslandItem;
  * latest notice shows, for a few seconds.
  */
 final class SystemEvents {
-    private static final long SHOWN = 3_000L;
+    /** Kira's default notice length. */
+    private static final long SHOWN = 2_500L;
     private static final long UNLOCK_SHOWN = 1_400L;
     /** Callbacks that report the state at registration arrive within this time and are not news. */
     private static final long SETTLE = 1_500L;

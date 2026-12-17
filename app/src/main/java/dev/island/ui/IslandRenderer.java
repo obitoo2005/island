@@ -501,6 +501,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             h = Math.max(28f * density, Math.min(appleHeight, status - 6f * density));
             top = Math.max(3f * density, status / 2f - h / 2f);
         }
+        boolean kira = Prefs.MOTION_KIRA.equals(Prefs.choice(preferences, Prefs.MOTION));
+        if (kira) {
+            // Kira's default pill: 104 by 31 dp, on the camera, or 11 dp from the top without one.
+            float centre = hole != null ? top + h / 2f : 11f * density + 15.5f * density;
+            h = 31f * density;
+            top = centre - h / 2f;
+        }
         // The user's own adjustments, for cutouts Android reports imprecisely or not at all.
         float widthPercent = clampPercent(Prefs.number(preferences, Prefs.WIDTH));
         float heightPercent = clampPercent(Prefs.number(preferences, Prefs.HEIGHT));
@@ -520,7 +527,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.shadow = Prefs.on(preferences, Prefs.SHADOW);
         next.glass = Prefs.COLOR_GLASS.equals(Prefs.choice(preferences, Prefs.COLOR));
         next.vinyl = Prefs.PLAYER_VINYL.equals(Prefs.choice(preferences, Prefs.PLAYER_STYLE));
-        next.idleW = Math.max(126f * s, hole == null ? 0f : hole.width() + h * 0.8f) * widthPercent / 100f;
+        next.idleW = kira ? 104f * density * widthPercent / 100f
+                : Math.max(126f * s, hole == null ? 0f : hole.width() + h * 0.8f) * widthPercent / 100f;
         next.compactW = Math.min(screenWidth - 2f * margin, Math.max(232f * s, next.idleW + 2f * 46f * s));
         next.expandedW = screenWidth - 2f * margin;
         next.wideW = Math.min(next.expandedW, Math.max(next.compactW, 330f * s));

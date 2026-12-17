@@ -87,6 +87,8 @@ public final class Prefs {
     public static final String MOTION_LIVELY = "lively";
     public static final String MOTION_SMOOTH = "smooth";
     public static final String MOTION_CALM = "calm";
+    /** Kira's timing and pill size. */
+    public static final String MOTION_KIRA = "kira";
 
     private Prefs() {}
 
@@ -126,7 +128,7 @@ public final class Prefs {
             case LONG_PRESS: fallback = ACTION_EXPAND; break;
             case DOUBLE_TAP: fallback = ACTION_NONE; break;
             case SWIPE: fallback = SWIPE_SWITCH; break;
-            case MOTION: fallback = MOTION_LIVELY; break;
+            case MOTION: fallback = MOTION_KIRA; break;
             case COLOR: fallback = COLOR_BLACK; break;
             case PLAYER_STYLE: fallback = PLAYER_ARTWORK; break;
             default: fallback = ACTION_OPEN; break;

@@ -57,6 +57,8 @@ final class IslandView extends View {
     /** Island geometry in pixels. {@code s} converts Apple points into pixels for this phone. */
     /** Extra height of the expanded player when the track has synced lyrics. */
     private static final float LYRIC_ROW = 28f;
+    /** Kira's default expansion time: 160 ms plus 35 percent of 600 ms. */
+    private static final float KIRA_SECONDS = 0.37f;
 
     /** Turn of the vinyl-style artwork, in degrees. */
     private float vinylAngle;
@@ -389,6 +391,13 @@ final class IslandView extends View {
             // No bounce at all, and a little slower.
             damping = 1f;
             response *= 1.15f;
+        }
+        if (Prefs.MOTION_KIRA.equals(motion)) {
+            // Kira's timing: a 370 ms ease on cubic-bezier(0.18, 0, 0.22, 1), with no spring.
+            width.tween(KIRA_SECONDS, 0.18f, 0f, 0.22f, 1f);
+            height.tween(KIRA_SECONDS, 0.18f, 0f, 0.22f, 1f);
+            opacity.configure(to == HIDDEN ? 0.3f : 0.2f, 1f);
+            return;
         }
         width.configure(response, damping);
         height.configure(response, Math.min(1f, damping + 0.04f));

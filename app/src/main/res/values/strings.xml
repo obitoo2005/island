@@ -130,4 +130,5 @@
     <string name="pref_face_unlock">Face unlock animation</string>
     <string name="pref_face_unlock_help">When you unlock, the island shows a face frame that turns into a green check, like Face ID. It plays after any unlock, because Android doesn’t tell apps which method was used.</string>
     <string name="color_glass">Liquid Glass</string>
+    <string name="motion_kira">Kira style</string>
 </resources>

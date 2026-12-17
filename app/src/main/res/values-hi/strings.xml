@@ -125,4 +125,5 @@
     <string name="pref_face_unlock">Face unlock एनिमेशन</string>
     <string name="pref_face_unlock_help">अनलॉक करने पर island एक चेहरे का फ़्रेम दिखाता है जो हरे सही के निशान में बदल जाता है, Face ID की तरह। यह हर अनलॉक पर चलता है, क्योंकि Android apps को यह नहीं बताता कि अनलॉक कैसे हुआ।</string>
     <string name="color_glass">Liquid Glass</string>
+    <string name="motion_kira">Kira जैसा</string>
 </resources>
