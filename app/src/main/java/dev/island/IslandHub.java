@@ -11,21 +11,48 @@ import dev.island.ui.IslandItem;
  */
 public final class IslandHub {
     public interface Renderer {
-        /** {@code present} is false while the screen is off, locked, or Island is turned off. */
-        void render(List<IslandItem> items, boolean present);
+        /**
+         * {@code present} is false while the screen is off, locked, or Island is turned off.
+         * {@code dashboard} is what the idle island opens into, or null when that is turned off.
+         */
+        void render(List<IslandItem> items, boolean present, IslandItem dashboard);
+
+        /** Shows the island in red at its resting place, while its position is being adjusted. */
+        void calibrate(boolean on);
     }
 
     private static Renderer renderer;
     private static List<IslandItem> live = Collections.emptyList();
     private static boolean livePresent;
+    private static IslandItem dashboard;
     private static List<IslandItem> preview;
+    private static Runnable sources;
 
     private IslandHub() {}
 
-    public static void publish(List<IslandItem> items, boolean present) {
+    public static void publish(List<IslandItem> items, boolean present, IslandItem idlePanel) {
         live = items;
         livePresent = present;
+        dashboard = idlePanel;
         push();
+    }
+
+    /** The notification listener registers here so the island can ask for fresh state. */
+    public static void setSources(Runnable refresh) {
+        sources = refresh;
+    }
+
+    /** Asks the activity sources to republish, for example before the dashboard opens. */
+    public static void requestFresh() {
+        if (sources != null) {
+            sources.run();
+        }
+    }
+
+    public static void calibrate(boolean on) {
+        if (renderer != null) {
+            renderer.calibrate(on);
+        }
     }
 
     /** Shows sample activities instead of live ones. Pass null to return to live activities. */
@@ -62,9 +89,9 @@ public final class IslandHub {
             return;
         }
         if (preview != null) {
-            renderer.render(preview, true);
+            renderer.render(preview, true, dashboard);
         } else {
-            renderer.render(live, livePresent);
+            renderer.render(live, livePresent, dashboard);
         }
     }
 }

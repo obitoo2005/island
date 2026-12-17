@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.LongConsumer;
 
 /** An immutable snapshot of one live activity. Reuse the id when the same activity updates. */
 public final class IslandItem {
@@ -19,6 +20,17 @@ public final class IslandItem {
     public static final String HEADPHONES = "headphones";
     public static final String RINGER = "ringer";
     public static final String ACTIVITY = "activity";
+    /** A new message, shown as a banner with reply buttons. */
+    public static final String MESSAGE = "message";
+    public static final String TORCH = "torch";
+    /** The next alarm, and the banner shown when one is set. */
+    public static final String ALARM = "alarm";
+    /** Screen, voice or camera recording. */
+    public static final String RECORDING = "recording";
+    /** A short system notice such as Wi-Fi, airplane mode or Do Not Disturb. */
+    public static final String EVENT = "event";
+    /** The clock, battery and shortcuts shown when the idle island is opened. */
+    public static final String DASHBOARD = "dashboard";
 
     /** Marks an item without a running clock. */
     public static final long NO_CLOCK = Long.MIN_VALUE;
@@ -52,8 +64,26 @@ public final class IslandItem {
     public final Action previous;
     public final Action toggle;
     public final Action next;
-    /** Battery percentage, ringer mode, or -1. */
+    /** Battery percentage, ringer mode, torch strength, or -1. */
     public final int level;
+    /** Highest torch strength, or the full length of a countdown in milliseconds; 0 if unknown. */
+    public final long total;
+    /** A person's picture, drawn in a circle. */
+    public final Drawable avatar;
+    /** One of the island's own symbols, used when the item has no glyph or icon. 0 for none. */
+    public final int symbol;
+    /** Shown expanded as soon as it arrives, without covering the rest of the screen. */
+    public final boolean banner;
+    /** Uses the wide capsule, for short notices with a label on each side. */
+    public final boolean wide;
+    /** Media: a button the player adds, such as Like or Save, drawn left of the controls. */
+    public final Action extra;
+    /** Media: picks the speaker or headphones that play. */
+    public final Action output;
+    /** Media: moves playback to a position in milliseconds. Null when the player can't seek. */
+    public final LongConsumer seek;
+    /** Removes the activity at the user's request, for example a swiped-away message. */
+    public final Runnable dismiss;
 
     private IslandItem(Builder b) {
         id = b.id;
@@ -82,6 +112,15 @@ public final class IslandItem {
         toggle = b.toggle;
         next = b.next;
         level = b.level;
+        total = b.total;
+        avatar = b.avatar;
+        symbol = b.symbol;
+        banner = b.banner;
+        wide = b.wide;
+        extra = b.extra;
+        output = b.output;
+        seek = b.seek;
+        dismiss = b.dismiss;
     }
 
     public boolean hasClock() {
@@ -112,17 +151,29 @@ public final class IslandItem {
         public static final int RESUME = 3;
         public static final int END_CALL = 4;
         public static final int ANSWER = 5;
+        public static final int REPLY = 6;
+        public static final int MARK_READ = 7;
+        public static final int TORCH = 8;
+        public static final int BRIGHTER = 9;
+        public static final int DIMMER = 10;
 
         public final String label;
         public final int role;
         public final PendingIntent intent;
         public final Runnable run;
+        /** The app's own picture for the button, such as a player's heart. May be null. */
+        public final Drawable icon;
 
         public Action(String label, int role, PendingIntent intent, Runnable run) {
+            this(label, role, intent, run, null);
+        }
+
+        public Action(String label, int role, PendingIntent intent, Runnable run, Drawable icon) {
             this.label = label == null ? "" : label;
             this.role = role;
             this.intent = intent;
             this.run = run;
+            this.icon = icon;
         }
     }
 
@@ -152,10 +203,57 @@ public final class IslandItem {
         private Action toggle;
         private Action next;
         private int level = -1;
+        private long total;
+        private Drawable avatar;
+        private int symbol;
+        private boolean banner;
+        private boolean wide;
+        private Action extra;
+        private Action output;
+        private LongConsumer seek;
+        private Runnable dismiss;
 
         public Builder(String id, String kind) {
             this.id = id;
             this.kind = kind;
+        }
+
+        /** Starts from an existing item, keeping its id, so the island updates it in place. */
+        public Builder(IslandItem item) {
+            id = item.id;
+            kind = item.kind;
+            title = item.title;
+            subtitle = item.subtitle;
+            packageName = item.packageName;
+            icon = item.icon;
+            glyph = item.glyph;
+            artwork = item.artwork;
+            accent = item.accent;
+            openIntent = item.openIntent;
+            openAction = item.openAction;
+            actions.addAll(item.actions);
+            clockBase = item.clockBase;
+            countDown = item.countDown;
+            progress = item.progress;
+            indeterminate = item.indeterminate;
+            playing = item.playing;
+            duration = item.duration;
+            position = item.position;
+            positionTime = item.positionTime;
+            speed = item.speed;
+            previous = item.previous;
+            toggle = item.toggle;
+            next = item.next;
+            level = item.level;
+            total = item.total;
+            avatar = item.avatar;
+            symbol = item.symbol;
+            banner = item.banner;
+            wide = item.wide;
+            extra = item.extra;
+            output = item.output;
+            seek = item.seek;
+            dismiss = item.dismiss;
         }
 
         public Builder title(String value) { title = value; return this; }
@@ -168,6 +266,19 @@ public final class IslandItem {
         public Builder open(PendingIntent value) { openIntent = value; return this; }
         public Builder open(Runnable value) { openAction = value; return this; }
         public Builder level(int value) { level = value; return this; }
+        public Builder total(long value) { total = value; return this; }
+        public Builder avatar(Drawable value) { avatar = value; return this; }
+        public Builder symbol(int value) { symbol = value; return this; }
+        public Builder banner(boolean value) { banner = value; return this; }
+        public Builder wide(boolean value) { wide = value; return this; }
+        public Builder seek(LongConsumer value) { seek = value; return this; }
+        public Builder dismiss(Runnable value) { dismiss = value; return this; }
+
+        public Builder extras(Action playerAction, Action route) {
+            extra = playerAction;
+            output = route;
+            return this;
+        }
 
         public Builder action(Action value) {
             if (value != null) {

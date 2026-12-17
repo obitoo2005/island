@@ -1,8 +1,11 @@
 package dev.island.events;
 
+import android.app.AlarmManager;
 import android.app.KeyguardManager;
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.Person;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -14,6 +17,8 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
+import android.hardware.camera2.CameraManager;
+import android.media.MediaRouter2;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -27,27 +32,45 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.AlarmClock;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import android.text.format.DateUtils;
+import android.util.Log;
 import android.util.LruCache;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import dev.island.HeadphoneConnections;
 import dev.island.IslandHub;
+import dev.island.Prefs;
 import dev.island.Recovery;
+import dev.island.ui.Glyphs;
 import dev.island.ui.IslandItem;
 
-/** Finds live activities in ongoing notifications, media sessions and system events. */
+/**
+ * Finds live activities in ongoing notifications, media sessions and system events, and turns
+ * new messages into banners.
+ */
 public final class IslandListener extends NotificationListenerService {
+    private static final String TAG = "Island";
     private static final long PAUSED_LINGER = 180_000L;
     private static final long TRANSIENT = 3_000L;
+    private static final long MESSAGE_SHOWN = 6_000L;
+    /** Voice and screen recorders whose ongoing notification means "recording now". */
+    private static final Set<String> RECORDERS = new HashSet<>(Arrays.asList(
+            "com.google.android.apps.recorder", "com.sec.android.app.voicenote", "com.android.soundrecorder",
+            "com.miui.screenrecorder", "com.coloros.soundrecorder", "com.oplus.soundrecorder",
+            "com.oneplus.soundrecorder", "com.huawei.soundrecorder", "com.samsung.android.app.smartcapture"));
     private static IslandListener connected;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -55,6 +78,14 @@ public final class IslandListener extends NotificationListenerService {
     private final Map<MediaSession.Token, Session> players = new LinkedHashMap<>();
     private final LruCache<String, Drawable> appIcons = new LruCache<>(16);
     private final LruCache<String, Drawable> smallIcons = new LruCache<>(24);
+    /** Message banners on screen, newest last, and when each one leaves. */
+    private final Map<String, IslandItem> messages = new LinkedHashMap<>();
+    private final Map<String, Long> messageExpiry = new HashMap<>();
+    /** The last message text shown per notification, so a repost doesn't show it again. */
+    private final Map<String, String> messageSeen = new LinkedHashMap<>();
+    /** The longest time left each countdown has shown, which is the length it was set for. */
+    private final Map<String, Long> timerTotals = new HashMap<>();
+    private final Runnable expireMessages = this::expireMessages;
     private final Runnable render = this::renderNow;
     // Separate from render: scheduleRender skips posting while render is queued, so a pending
     // expiry must never look like a pending render.
@@ -70,21 +101,33 @@ public final class IslandListener extends NotificationListenerService {
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
             if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
-                if (active) showCharge();
+                if (active && on(Prefs.EVENT_CHARGING)) showCharge();
             } else if (Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
                 clearCharge.run();
+                if (active) events.unplugged(batteryLevel());
             } else if (AudioManager.RINGER_MODE_CHANGED_ACTION.equals(action)) {
-                if (active && !isInitialStickyBroadcast()) {
+                if (active && !isInitialStickyBroadcast() && on(Prefs.EVENT_RINGER)) {
                     showRinger(intent.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1));
                 }
+            } else if (AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED.equals(action)) {
+                if (active) {
+                    alarms.refresh(on(Prefs.ALARM_SET));
+                    scheduleRender();
+                }
             } else {
+                boolean wasActive = active;
                 refresh();
+                if (Intent.ACTION_USER_PRESENT.equals(action) && active && !wasActive) events.unlocked();
             }
         }
     };
 
     private MediaSessionManager media;
     private HeadphoneConnections headphones;
+    private Torch torch;
+    private Alarms alarms;
+    private SystemEvents events;
+    private NetworkRate rate;
     private IslandItem charge;
     private IslandItem ringer;
     private SharedPreferences preferences;
@@ -108,13 +151,19 @@ public final class IslandListener extends NotificationListenerService {
         preferences = getSharedPreferences("island", MODE_PRIVATE);
         preferences.registerOnSharedPreferenceChangeListener(preferencesChanged);
         media = getSystemService(MediaSessionManager.class);
-        headphones = new HeadphoneConnections(this, this::scheduleRender);
+        headphones = new HeadphoneConnections(this, preferences, this::scheduleRender);
+        torch = new Torch(getSystemService(CameraManager.class), main, this::scheduleRender);
+        alarms = new Alarms(this, main, this::scheduleRender);
+        events = new SystemEvents(this, main, preferences, this::scheduleRender);
+        rate = new NetworkRate(main, this::scheduleRender);
+        IslandHub.setSources(this::scheduleRender);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_USER_PRESENT);
         filter.addAction(Intent.ACTION_POWER_CONNECTED);
         filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
         filter.addAction(AudioManager.RINGER_MODE_CHANGED_ACTION);
+        filter.addAction(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -146,7 +195,8 @@ public final class IslandListener extends NotificationListenerService {
         try {
             StatusBarNotification[] snapshot = getActiveNotifications();
             if (snapshot != null) {
-                for (StatusBarNotification notification : snapshot) updateNotification(notification);
+                // Notifications already in the shade are activities, never new message banners.
+                for (StatusBarNotification notification : snapshot) updateNotification(notification, false);
             }
             ComponentName listener = new ComponentName(this, IslandListener.class);
             media.addOnActiveSessionsChangedListener(sessionsChanged, listener, main);
@@ -156,6 +206,9 @@ public final class IslandListener extends NotificationListenerService {
             // The notification grant can change while the system is delivering a callback.
         }
         headphones.setWatching(true);
+        torch.setWatching(true);
+        events.setWatching(true);
+        alarms.refresh(false);
         scheduleRender();
     }
 
@@ -164,9 +217,17 @@ public final class IslandListener extends NotificationListenerService {
         main.removeCallbacks(expire);
         main.removeCallbacks(clearCharge);
         main.removeCallbacks(clearRinger);
+        main.removeCallbacks(expireMessages);
         charge = null;
         ringer = null;
         headphones.setWatching(false);
+        torch.setWatching(false);
+        events.setWatching(false);
+        alarms.stop();
+        rate.setRunning(false);
+        messages.clear();
+        messageExpiry.clear();
+        timerTotals.clear();
         if (observingSessions) {
             media.removeOnActiveSessionsChangedListener(sessionsChanged);
             observingSessions = false;
@@ -174,33 +235,55 @@ public final class IslandListener extends NotificationListenerService {
         for (Session player : players.values()) player.controller.unregisterCallback(player);
         players.clear();
         notifications.clear();
-        IslandHub.publish(Collections.emptyList(), false);
+        IslandHub.publish(Collections.emptyList(), false, null);
     }
 
     // ---------------------------------------------------------------- notifications
 
     @Override
     public void onNotificationPosted(StatusBarNotification notification) {
-        if (active && updateNotification(notification)) scheduleRender();
+        if (active && updateNotification(notification, true)) scheduleRender();
     }
 
     @Override
     public void onNotificationRemoved(StatusBarNotification notification) {
-        if (notification != null && notifications.remove(notification.getKey()) != null) scheduleRender();
+        if (notification == null) return;
+        String key = notification.getKey();
+        timerTotals.remove(key);
+        messageSeen.remove(key);
+        boolean changed = notifications.remove(key) != null;
+        changed |= messages.remove("message:" + key) != null;
+        if (changed) scheduleRender();
     }
 
-    private boolean updateNotification(StatusBarNotification sbn) {
+    @Override
+    public void onInterruptionFilterChanged(int interruptionFilter) {
+        if (active) events.doNotDisturb(interruptionFilter);
+    }
+
+    /** {@code fresh} is true for a notification that was just posted, rather than found later. */
+    private boolean updateNotification(StatusBarNotification sbn, boolean fresh) {
         if (sbn == null) return false;
         IslandItem previous = notifications.remove(sbn.getKey());
         Notification n = sbn.getNotification();
         if (n == null || n.visibility == Notification.VISIBILITY_SECRET
-                || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || !sbn.isOngoing()) {
+                || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
             return previous != null;
+        }
+        if (!sbn.isOngoing()) {
+            boolean shown = fresh && updateMessage(sbn);
+            return previous != null || shown;
         }
         Bundle e = n.extras;
         boolean chronometer = e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
+        String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
+        String detail = text(e.getCharSequence(Notification.EXTRA_TEXT), "");
         String kind;
         if (Notification.CATEGORY_CALL.equals(n.category)) kind = IslandItem.CALL;
+        else if (isRecording(sbn.getPackageName(), title, detail, chronometer)) {
+            if (!on(Prefs.RECORDING)) return previous != null;
+            kind = IslandItem.RECORDING;
+        }
         else if (Notification.CATEGORY_ALARM.equals(n.category)
                 || Notification.CATEGORY_STOPWATCH.equals(n.category)) kind = IslandItem.TIMER;
         else if (Notification.CATEGORY_NAVIGATION.equals(n.category)) kind = IslandItem.NAVIGATION;
@@ -209,8 +292,6 @@ public final class IslandListener extends NotificationListenerService {
         else if (chronometer && !Notification.CATEGORY_TRANSPORT.equals(n.category)) kind = IslandItem.TIMER;
         else return previous != null;
 
-        String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
-        String detail = text(e.getCharSequence(Notification.EXTRA_TEXT), "");
         String pkg = sbn.getPackageName();
         IslandItem.Builder item = new IslandItem.Builder(sbn.getKey(), kind)
                 .title(title.isEmpty() ? appLabel(pkg) : title)
@@ -222,6 +303,21 @@ public final class IslandListener extends NotificationListenerService {
                 .open(n.contentIntent);
 
         long now = System.currentTimeMillis();
+        if (IslandItem.CALL.equals(kind)) {
+            describeCall(item, n, chronometer);
+        } else if (IslandItem.RECORDING.equals(kind)) {
+            item.title(title.isEmpty() || title.equals(appLabel(pkg)) ? "Recording" : title)
+                    .glyph(null)
+                    .symbol(Glyphs.RECORD)
+                    .accent(0xffff453a);
+            if (!chronometer && n.when > 0 && n.when <= now) {
+                item.clock(SystemClock.elapsedRealtime() - (now - n.when), false);
+            }
+        } else if (IslandItem.NAVIGATION.equals(kind)) {
+            // Maps apps draw the next turn as the large icon.
+            Drawable turn = load(n.getLargeIcon());
+            if (turn != null) item.glyph(null).icon(turn);
+        }
         if (chronometer && n.when > 0) {
             item.clock(SystemClock.elapsedRealtime() + (n.when - now),
                     e.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN));
@@ -239,6 +335,16 @@ public final class IslandListener extends NotificationListenerService {
                     base = previous.clockBase;
                 }
                 item.clock(base, true);
+            }
+        }
+        if (IslandItem.TIMER.equals(kind)) {
+            IslandItem draft = item.build();
+            if (draft.hasClock() && draft.countDown) {
+                long left = draft.clockBase - SystemClock.elapsedRealtime();
+                Long known = timerTotals.get(sbn.getKey());
+                long length = known == null ? left : Math.max(known, left);
+                timerTotals.put(sbn.getKey(), length);
+                item.total(length);
             }
         }
         int max = e.getInt(Notification.EXTRA_PROGRESS_MAX);
@@ -263,6 +369,112 @@ public final class IslandListener extends NotificationListenerService {
         if (notifications.size() >= 24) notifications.remove(notifications.keySet().iterator().next());
         notifications.put(sbn.getKey(), item.build());
         return true;
+    }
+
+    private void describeCall(IslandItem.Builder item, Notification n, boolean chronometer) {
+        Bundle e = n.extras;
+        Person caller = null;
+        try {
+            caller = Build.VERSION.SDK_INT >= 33
+                    ? e.getParcelable(Notification.EXTRA_CALL_PERSON, Person.class)
+                    : e.getParcelable(Notification.EXTRA_CALL_PERSON);
+        } catch (RuntimeException unreadable) {
+            caller = null;
+        }
+        Drawable avatar = load(caller != null && caller.getIcon() != null ? caller.getIcon() : n.getLargeIcon());
+        if (avatar != null) item.avatar(avatar);
+        if (caller != null && caller.getName() != null && caller.getName().length() > 0) {
+            item.title(caller.getName().toString());
+        }
+        // CallStyle marks the call type; older dialers only give a full-screen intent while ringing.
+        int type = e.getInt("android.callType", 0);
+        boolean ringing = type == 1 || type == 0 && n.fullScreenIntent != null && !chronometer;
+        item.banner(ringing);
+    }
+
+    private static boolean isRecording(String pkg, String title, String detail, boolean chronometer) {
+        if (RECORDERS.contains(pkg)) return true;
+        String words = (title + " " + detail).toLowerCase(Locale.ROOT);
+        boolean says = words.contains("recording") || words.contains("screen record");
+        return says && (chronometer || "com.android.systemui".equals(pkg) || pkg.contains("record"));
+    }
+
+    private Drawable load(Icon icon) {
+        if (icon == null) return null;
+        try {
+            return icon.loadDrawable(this);
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    // ---------------------------------------------------------------- messages
+
+    private boolean updateMessage(StatusBarNotification sbn) {
+        Notification n = sbn.getNotification();
+        if (!on(Prefs.MESSAGES) || getPackageName().equals(sbn.getPackageName()) || !Messages.isMessage(n)) {
+            return false;
+        }
+        Ranking ranking = new Ranking();
+        RankingMap map = getCurrentRanking();
+        if (map != null && map.getRanking(sbn.getKey(), ranking)
+                && (ranking.getImportance() < NotificationManager.IMPORTANCE_DEFAULT
+                || !ranking.matchesInterruptionFilter() || ranking.isSuspended())) {
+            // Silent, filtered by Do Not Disturb, or from a paused app: the shade doesn't pop it up either.
+            return false;
+        }
+        String key = sbn.getKey();
+        String fingerprint = Messages.fingerprint(n);
+        if (fingerprint.equals(messageSeen.get(key))) return false;
+        messageSeen.remove(key);
+        if (messageSeen.size() >= 64) messageSeen.remove(messageSeen.keySet().iterator().next());
+        messageSeen.put(key, fingerprint);
+        String pkg = sbn.getPackageName();
+        IslandItem item = Messages.build(this, sbn, appLabel(pkg), appIcon(pkg), on(Prefs.MESSAGE_TEXT),
+                () -> dismissMessage(key));
+        messages.remove(item.id);
+        while (messages.size() >= 3) {
+            String oldest = messages.keySet().iterator().next();
+            messages.remove(oldest);
+            messageExpiry.remove(oldest);
+        }
+        messages.put(item.id, item);
+        messageExpiry.put(item.id, SystemClock.uptimeMillis() + MESSAGE_SHOWN);
+        scheduleMessageExpiry();
+        return true;
+    }
+
+    private void dismissMessage(String key) {
+        boolean removed = messages.remove("message:" + key) != null;
+        messageExpiry.remove("message:" + key);
+        if (on(Prefs.MESSAGE_CLEAR)) {
+            try {
+                cancelNotification(key);
+            } catch (RuntimeException disconnected) {
+                Log.w(TAG, "Could not clear message", disconnected);
+            }
+        }
+        if (removed) scheduleRender();
+    }
+
+    private void expireMessages() {
+        long now = SystemClock.uptimeMillis();
+        boolean changed = false;
+        for (Map.Entry<String, Long> entry : new ArrayList<>(messageExpiry.entrySet())) {
+            if (entry.getValue() <= now) {
+                messageExpiry.remove(entry.getKey());
+                changed |= messages.remove(entry.getKey()) != null;
+            }
+        }
+        scheduleMessageExpiry();
+        if (changed) scheduleRender();
+    }
+
+    private void scheduleMessageExpiry() {
+        main.removeCallbacks(expireMessages);
+        long next = Long.MAX_VALUE;
+        for (long at : messageExpiry.values()) next = Math.min(next, at);
+        if (next != Long.MAX_VALUE) main.postAtTime(expireMessages, next + 20L);
     }
 
     private static int role(String label) {
@@ -452,6 +664,16 @@ public final class IslandListener extends NotificationListenerService {
             IslandItem.Action forward = (actions & PlaybackState.ACTION_SKIP_TO_NEXT) == 0 ? null
                     : new IslandItem.Action("Next", IslandItem.Action.DEFAULT, null, controls::skipToNext);
             PendingIntent open = controller.getSessionActivity();
+            IslandItem.Action extra = null;
+            List<PlaybackState.CustomAction> custom = state.getCustomActions();
+            if (custom != null && !custom.isEmpty()) {
+                PlaybackState.CustomAction first = custom.get(0);
+                extra = new IslandItem.Action(text(first.getName(), "More"), IslandItem.Action.DEFAULT, null,
+                        () -> controls.sendCustomAction(first, null), customIcon(pkg, first.getIcon()));
+            }
+            IslandItem.Action route = new IslandItem.Action("Audio output", IslandItem.Action.DEFAULT, null,
+                    () -> showOutputs(pkg));
+            boolean seekable = (actions & PlaybackState.ACTION_SEEK_TO) != 0 && duration > 0;
             return new IslandItem.Builder("media:" + pkg + ":" + controller.getSessionToken().hashCode(),
                     IslandItem.MEDIA)
                     .title(title)
@@ -464,18 +686,79 @@ public final class IslandListener extends NotificationListenerService {
                     .media(isPlaying, duration, state.getPosition(), state.getLastPositionUpdateTime(),
                             state.getPlaybackSpeed() == 0f ? 1f : state.getPlaybackSpeed())
                     .controls(back, toggle, forward)
+                    .extras(extra, route)
+                    .seek(seekable ? controls::seekTo : null)
                     .build();
+        }
+    }
+
+    private final LruCache<String, Drawable> customIcons = new LruCache<>(12);
+
+    /** A player's custom button keeps its picture in the player's own resources. */
+    private Drawable customIcon(String pkg, int resource) {
+        if (resource == 0) return null;
+        String key = pkg + ":" + resource;
+        Drawable icon = customIcons.get(key);
+        if (icon == null) {
+            try {
+                icon = getPackageManager().getResourcesForApplication(pkg).getDrawable(resource, null);
+                if (icon == null) return null;
+                icon = icon.mutate();
+                customIcons.put(key, icon);
+            } catch (PackageManager.NameNotFoundException | RuntimeException missing) {
+                return null;
+            }
+        }
+        return icon;
+    }
+
+    /** Opens Android's own picker for the speaker or headphones that play this app's audio. */
+    private void showOutputs(String pkg) {
+        try {
+            if (Build.VERSION.SDK_INT >= 34 && MediaRouter2.getInstance(this).showSystemOutputSwitcher()) {
+                return;
+            }
+        } catch (RuntimeException unavailable) {
+            // Fall back to the Settings panel below.
+        }
+        try {
+            startActivity(new Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
+                    .putExtra("com.android.settings.panel.extra.PACKAGE_NAME", pkg)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException unavailable) {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException missing) {
+                Log.w(TAG, "No audio output picker", missing);
+            }
         }
     }
 
     // ---------------------------------------------------------------- system events
 
+    private boolean on(String key) {
+        return Prefs.on(preferences, key);
+    }
+
+    private int batteryLevel() {
+        BatteryManager battery = getSystemService(BatteryManager.class);
+        int level = battery == null ? -1 : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        return level >= 0 && level <= 100 ? level : -1;
+    }
+
     private void showCharge() {
-        int level = getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        int level = batteryLevel();
+        long untilFull = getSystemService(BatteryManager.class).computeChargeTimeRemaining();
+        String detail = level >= 0 ? level + "%" : "";
+        if (untilFull > 60_000L) {
+            detail = (detail.isEmpty() ? "" : detail + " · ") + "Full in " + Alarms.sleep(untilFull);
+        }
         charge = new IslandItem.Builder("charging", IslandItem.CHARGING)
                 .title("Charging")
-                .subtitle(level >= 0 && level <= 100 ? level + "%" : "")
-                .level(level >= 0 && level <= 100 ? level : -1)
+                .subtitle(detail)
+                .level(level)
+                .wide(true)
                 .build();
         main.removeCallbacks(clearCharge);
         main.postDelayed(clearCharge, TRANSIENT);
@@ -524,10 +807,26 @@ public final class IslandListener extends NotificationListenerService {
             return;
         }
         List<IslandItem> items = new ArrayList<>(notifications.values());
+        List<IslandItem> newest = new ArrayList<>(messages.values());
+        Collections.reverse(newest);
+        items.addAll(newest);
         if (charge != null) items.add(charge);
         if (ringer != null) items.add(ringer);
         IslandItem headphone = headphones.current();
         if (headphone != null) items.add(headphone);
+        IslandItem notice = events.current();
+        if (notice != null) items.add(notice);
+        if (on(Prefs.TORCH)) {
+            IslandItem light = torch.item();
+            if (light != null) items.add(light);
+        }
+        IslandItem alarmBanner = alarms.banner();
+        if (alarmBanner != null) items.add(alarmBanner);
+        if (on(Prefs.ALARM)) {
+            IslandItem upcoming = alarms.upcoming();
+            if (upcoming != null) items.add(upcoming);
+        }
+        showRates(items);
         long expiry = Long.MAX_VALUE;
         for (Session session : players.values()) {
             IslandItem item = session.item();
@@ -536,18 +835,22 @@ public final class IslandListener extends NotificationListenerService {
             long lingers = session.lingers();
             if (lingers > 0) expiry = Math.min(expiry, lingers);
         }
-        items.sort((a, b) -> Integer.compare(priority(a.kind), priority(b.kind)));
-        IslandHub.publish(items, true);
+        items.sort((a, b) -> Integer.compare(priority(a), priority(b)));
+        IslandHub.publish(items, true, on(Prefs.DASHBOARD) ? dashboard() : null);
         main.removeCallbacks(expire);
         if (expiry != Long.MAX_VALUE) main.postDelayed(expire, expiry + 50L);
     }
 
-    private static int priority(String kind) {
-        switch (kind) {
+    private static int priority(IslandItem item) {
+        switch (item.kind) {
             case IslandItem.CALL: return 0;
+            case IslandItem.MESSAGE:
             case IslandItem.RINGER:
             case IslandItem.CHARGING:
-            case IslandItem.HEADPHONES: return 1;
+            case IslandItem.HEADPHONES:
+            case IslandItem.EVENT: return 1;
+            case IslandItem.ALARM: return item.wide ? 1 : 6;
+            case IslandItem.RECORDING:
             case IslandItem.NAVIGATION: return 2;
             case IslandItem.TIMER: return 3;
             case IslandItem.MEDIA: return 4;
@@ -555,9 +858,59 @@ public final class IslandListener extends NotificationListenerService {
         }
     }
 
+    /** Adds the phone's download and upload speed to downloads, when that is turned on. */
+    private void showRates(List<IslandItem> items) {
+        boolean downloading = false;
+        if (on(Prefs.NETWORK_SPEED)) {
+            for (IslandItem item : items) downloading |= IslandItem.PROGRESS.equals(item.kind);
+        }
+        rate.setRunning(downloading);
+        String speed = rate.text();
+        if (!downloading || speed.isEmpty()) return;
+        for (int i = 0; i < items.size(); i++) {
+            IslandItem item = items.get(i);
+            if (!IslandItem.PROGRESS.equals(item.kind)) continue;
+            items.set(i, new IslandItem.Builder(item)
+                    .subtitle(item.subtitle.isEmpty() ? speed : item.subtitle + " · " + speed)
+                    .build());
+        }
+    }
+
+    /** What the idle island opens into: the date, battery, next alarm and a few shortcuts. */
+    private IslandItem dashboard() {
+        long now = System.currentTimeMillis();
+        BatteryManager battery = getSystemService(BatteryManager.class);
+        IslandItem.Builder panel = new IslandItem.Builder("dashboard", IslandItem.DASHBOARD)
+                .title(DateUtils.formatDateTime(this, now, DateUtils.FORMAT_SHOW_WEEKDAY
+                        | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_NO_YEAR))
+                .subtitle(alarms.summary())
+                .level(batteryLevel())
+                .accent(battery != null && battery.isCharging() ? 0xff30d158 : 0)
+                .open(activity(1, new Intent(AlarmClock.ACTION_SHOW_ALARMS)));
+        if (torch.available()) {
+            panel.action(new IslandItem.Action(torch.on() ? "Light off" : "Flashlight", IslandItem.Action.TORCH,
+                    null, torch::toggle));
+        }
+        panel.action(new IslandItem.Action("5 min", IslandItem.Action.DEFAULT, timer(5), null));
+        panel.action(new IslandItem.Action("15 min", IslandItem.Action.DEFAULT, timer(15), null));
+        return panel.build();
+    }
+
+    private PendingIntent timer(int minutes) {
+        return activity(100 + minutes, new Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true));
+    }
+
+    private PendingIntent activity(int code, Intent intent) {
+        return PendingIntent.getActivity(this, code, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
     private void detach() {
         if (connected != this) return;
         connected = null;
+        IslandHub.setSources(null);
         active = false;
         stopSources();
         preferences.unregisterOnSharedPreferenceChangeListener(preferencesChanged);

@@ -1,6 +1,6 @@
 # Island for Android
 
-Island puts a Dynamic Island at the top of an Android 12 or later phone. The island shows music, calls, timers, navigation, downloads, charging, headphones and silent mode. It sits in the status bar, centered on the camera cutout when the phone has one.
+Island puts a Dynamic Island at the top of an Android 12 or later phone. The island shows music, calls, timers, navigation, downloads, messages, the flashlight, upcoming alarms, recording, charging, headphones and system notices such as Wi‑Fi and Do Not Disturb. It sits in the status bar, centered on the camera cutout when the phone has one, and can be nudged into place from Settings.
 
 ## Set up
 
@@ -9,7 +9,7 @@ Island puts a Dynamic Island at the top of an Android 12 or later phone. The isl
 3. Tap **Turn on Island in Accessibility** and turn Island on. On Android 13 and later, if the switch is greyed out, open App info for Island, tap ⋮ and choose **Allow restricted settings**.
 4. Tap **Allow notification access** and allow Island.
 
-**Try sample activities** puts a music player and a timer on the island for two minutes. **Show the island when nothing is playing** keeps the idle island on screen. It's on by default on phones with a camera cutout.
+**Try sample activities** puts a music player and a timer on the island for two minutes, and a sample message drops in after a few seconds. **Show the island when nothing is playing** keeps the idle island on screen. It's on by default on phones with a camera cutout.
 
 ## Use it
 
@@ -19,6 +19,11 @@ Island puts a Dynamic Island at the top of an Android 12 or later phone. The isl
 | Touch and hold, or pull down | Expands the island with details and controls |
 | Swipe up, or tap outside | Collapses the expanded island |
 | Swipe sideways | Swaps the main activity with the one in the small bubble |
+| Drag along the music bar | Seeks, when the player allows it |
+| Swipe a message banner up | Dismisses it. Pull it down to keep it open |
+| Touch the empty island | Opens the clock, date, battery, next alarm and shortcuts |
+
+Tap, double tap, touch and hold and sideways swipes can each be changed under **Gestures**: open the app, show controls, play or pause, change track, or nothing.
 
 The island appears only while the phone is unlocked and the screen is on.
 
@@ -33,18 +38,32 @@ The island appears only while the phone is unlocked and the screen is on.
 | Charger connected or disconnected | Battery level, wide, for 3 seconds | None |
 | Ringer mode change | Bell that shakes, for 3 seconds | None |
 | Headphones connected | Headphone glyph, wide, for 3.5 seconds | None |
+| New message notification | Sender's picture, dropping down as a banner for 6 seconds | Name, two lines of text, Reply and Mark as read |
+| Flashlight on | Torch glyph and brightness | Off button, brightness bar, dimmer and brighter |
+| Alarm in the next 12 hours | Moon and alarm time | Twelve-hour sleep dial and time left |
+| Alarm set or changed | "Wake up" time and hours of sleep, wide, for 4 seconds | None |
+| Screen, voice or camera recording | Breathing red dot and timer | Title, text and the app's actions |
+| Wi‑Fi, airplane mode, Do Not Disturb, USB, adaptive brightness, low battery, unlock | Symbol and a word or two, wide, for 3 seconds | None |
 
-Calls take the main island first. Charging, ringer and headphones come next, then navigation, timers, media and everything else. Paused media stays for three minutes. Timer clocks come from the notification's chronometer. Island falls back to the post time or to text such as "3 minutes 16 seconds".
+Each of these can be turned off under **Live activities** and **Short notices**. Messages respect muted chats, Do Not Disturb and suspended apps. Reply opens a small sheet that hands your text to the messaging app through its own reply button, exactly as the notification shade does. Music players also get their own extra button, such as Like, and a button that picks the speaker or headphones. Timers draw a ring of time left and turn red for their last ten seconds. While a download runs, the island can add the network speed.
+
+Calls take the main island first. Messages, charging, ringer, headphones and other notices come next, then recording, then navigation, timers, media and everything else. Paused media stays for three minutes. Timer clocks come from the notification's chronometer. Island falls back to the post time or to text such as "3 minutes 16 seconds".
 
 ## How it works
 
 - **Window.** Android only lets accessibility overlays draw above the status bar, so Island is an accessibility service. It subscribes to no accessibility events, cannot read window content and performs no actions. It draws in a full-width window that never takes touches. A second, invisible window the size of the island takes touches on its own thread, so moving it never stalls a frame. Neither window is resized during an animation.
 - **Motion.** Every size, position and opacity change is a closed-form spring with SwiftUI's response and damping parameters, stepped on the display's vsync. A gesture that interrupts an animation keeps its velocity. Content fades in through a blur and a slight scale-up. A second activity pinches off into its bubble through a liquid neck.
-- **Haptics.** Island uses the vibrator's composition primitives when the phone supports them and predefined effects otherwise. If neither works, it plays short pulses of 7 to 16 ms. It follows the system **Touch feedback** setting.
-- **Data.** A notification listener turns ongoing notifications and media sessions into island items. Artwork is scaled to 160 px once and cached. Nothing leaves the phone, and the app requests no network permission.
+- **Haptics.** Island uses the vibrator's composition primitives when the phone supports them and predefined effects otherwise. If neither works, it plays short pulses of 7 to 16 ms. It follows the system **Touch feedback** setting and Island's own **Haptic feedback** switch.
+- **Data.** A notification listener turns ongoing notifications and media sessions into island items. Artwork is scaled to 160 px once and cached. Nothing leaves the phone, and the app requests no internet permission. It asks only to see whether Wi‑Fi is connected, to set a timer in the clock app, to vibrate and to post its own status notification.
 - **Idle cost.** Island runs no periodic work. It draws only while something moves, when a clock ticks over, or while music is playing, when the waveform updates at about 30 fps. When the island is hidden, both windows are removed.
 
+## Size and position
+
+**Size and position** in Settings moves the island left, right, up or down and changes its width and height, for phones whose camera Android reports imprecisely. The island turns red while you adjust it. **Motion** picks lively springs like an iPhone, smooth ones with less overshoot, or calm ones with no bounce. **Thin outline** adds a faint edge for dark wallpapers.
+
 ## Measured on a Nubia phone at 165 Hz
+
+These figures were measured before messages, the dashboard and the other new activities were added.
 
 | Measure | Result |
 | --- | --- |

@@ -40,5 +40,7 @@
             android:minHeight="48dp" android:layout_marginTop="12dp" android:paddingHorizontal="18dp"
             android:backgroundTint="#C1ED9D" android:textColor="#13190F" android:textAllCaps="false"
             android:text="@string/try_sample"/>
+        <LinearLayout android:id="@+id/settings" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical"/>
     </LinearLayout>
 </ScrollView>

@@ -33,6 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 
 import dev.island.IslandHub;
+import dev.island.Prefs;
 
 /**
  * Owns the island's two accessibility overlay windows. Accessibility overlays sit above the status
@@ -46,6 +47,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private static final String TAG = "Island";
     private static final int WINDOW_TYPE = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY;
     private static final long LONG_PRESS_MS = 380L;
+    private static final long CALIBRATION_MS = 4_000L;
 
     private final Context context;
     private final WindowManager windows;
@@ -68,6 +70,16 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private final int slop;
     private final HashSet<String> known = new HashSet<>();
     private final Runnable longPress = this::onLongPress;
+    private final Runnable singleTap = this::onSingleTap;
+    private final Runnable endCalibration = () -> calibrate(false);
+    private final int doubleTapTimeout;
+    /** Kept in a field: SharedPreferences holds its listeners weakly. */
+    private final SharedPreferences.OnSharedPreferenceChangeListener appearance = (prefs, key) -> {
+        if (key != null && (key.startsWith("offset_") || key.endsWith("_percent") || Prefs.OUTLINE.equals(key)
+                || Prefs.MOTION.equals(key))) {
+            main.post(this::refreshConfiguration);
+        }
+    };
 
     private IslandView.Metrics metrics;
     private boolean portrait = true;
@@ -78,17 +90,29 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private boolean touchAttached;
     private boolean closed;
     private List<IslandItem> items = Collections.emptyList();
+    private IslandItem dashboard;
     private boolean present;
     private String selectedId;
     private boolean expanded;
+    /** The idle island is open on the dashboard. */
+    private boolean idleOpen;
+    /** The expanded island is a banner: it covers only itself and lets other touches through. */
+    private boolean banner;
+    /** Banners the user swiped away, so a ringing call drops to the compact island. */
+    private final HashSet<String> dismissed = new HashSet<>();
+    private boolean calibrating;
     private int mode = IslandView.HIDDEN;
 
     private boolean tracking;
     private boolean swiping;
     private boolean longFired;
     private boolean onBubble;
+    private boolean scrubbing;
+    private IslandView.Hit scrubHit;
     private float downX;
     private float downY;
+    private float lastTapX;
+    private float lastTapY;
 
     public IslandRenderer(Context service) {
         context = service;
@@ -97,6 +121,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         preferences = service.getSharedPreferences("island", Context.MODE_PRIVATE);
         density = service.getResources().getDisplayMetrics().density;
         slop = ViewConfiguration.get(service).getScaledTouchSlop();
+        doubleTapTimeout = ViewConfiguration.getDoubleTapTimeout();
+        preferences.registerOnSharedPreferenceChangeListener(appearance);
         haptics = new Haptics(service);
         canvas = new IslandView(service, this);
         touch = new Touch(service);
@@ -137,11 +163,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     // ---------------------------------------------------------------- inputs
 
     @Override
-    public void render(List<IslandItem> next, boolean isPresent) {
+    public void render(List<IslandItem> next, boolean isPresent, IslandItem idlePanel) {
         if (closed) {
             return;
         }
         present = isPresent;
+        dashboard = idlePanel;
         items = next == null ? Collections.emptyList() : next;
         String arrived = null;
         HashSet<String> ids = new HashSet<>();
@@ -153,6 +180,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         known.clear();
         known.addAll(ids);
+        dismissed.retainAll(ids);
         if (arrived != null) {
             int at = indexOf(arrived);
             int selected = indexOf(selectedId);
@@ -162,10 +190,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 }
                 selectedId = arrived;
             }
-            String kind = items.get(at).kind;
-            if (IslandItem.CHARGING.equals(kind) || IslandItem.RINGER.equals(kind)) {
+            IslandItem fresh = items.get(at);
+            String kind = fresh.kind;
+            if (IslandItem.CHARGING.equals(kind) || IslandItem.RINGER.equals(kind) || fresh.banner
+                    || IslandItem.EVENT.equals(kind)) {
                 main.post(() -> haptics.notice(touch));
             }
+            idleOpen = false;
         }
         if (indexOf(selectedId) < 0) {
             selectedId = items.isEmpty() ? null : items.get(0).id;
@@ -186,8 +217,25 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         update();
     }
 
+    @Override
+    public void calibrate(boolean on) {
+        if (closed) {
+            return;
+        }
+        main.removeCallbacks(endCalibration);
+        if (on) {
+            main.postDelayed(endCalibration, CALIBRATION_MS);
+        }
+        if (calibrating != on) {
+            calibrating = on;
+            canvas.setCalibrating(on);
+            update();
+        }
+    }
+
     public void close() {
         closed = true;
+        preferences.unregisterOnSharedPreferenceChangeListener(appearance);
         main.removeCallbacksAndMessages(null);
         removeWindows();
         touchThread.quitSafely();
@@ -199,20 +247,37 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         IslandItem primary = primary();
         IslandItem secondary = secondaryFor(primary);
         int next;
-        if (!present || !portrait || metrics == null) {
+        boolean asBanner = false;
+        if (calibrating && portrait && metrics != null) {
+            // Show the resting island in red, whatever is playing, so it can be lined up with the camera.
+            primary = null;
+            secondary = null;
+            next = IslandView.IDLE;
+        } else if (!present || !portrait || metrics == null) {
             next = IslandView.HIDDEN;
         } else if (primary == null) {
-            next = idleEnabled() ? IslandView.IDLE : IslandView.HIDDEN;
+            if (idleOpen && dashboard != null) {
+                primary = dashboard;
+                next = IslandView.EXPANDED;
+            } else {
+                next = idleEnabled() ? IslandView.IDLE : IslandView.HIDDEN;
+            }
         } else if (expanded) {
             next = IslandView.EXPANDED;
-        } else if (IslandItem.CHARGING.equals(primary.kind) || IslandItem.HEADPHONES.equals(primary.kind)) {
+        } else if (primary.banner && !dismissed.contains(primary.id)) {
+            next = IslandView.EXPANDED;
+            asBanner = true;
+        } else if (primary.wide || IslandItem.CHARGING.equals(primary.kind)
+                || IslandItem.HEADPHONES.equals(primary.kind)) {
             next = IslandView.WIDE;
         } else {
             next = IslandView.COMPACT;
         }
         if (next != IslandView.EXPANDED) {
             expanded = false;
+            idleOpen = false;
         }
+        banner = asBanner;
         mode = next;
         touch.describe(primary, secondary, next);
 
@@ -295,7 +360,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         int left;
         int width;
         int height;
-        if (mode == IslandView.EXPANDED) {
+        if (mode == IslandView.EXPANDED && !banner) {
             // Cover the screen so the touch that dismisses the expanded island goes no further,
             // but leave the edges free: Home and Back gestures start there, often in windows
             // that sit below this one. A touch there still collapses the island through
@@ -436,6 +501,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             h = Math.max(28f * density, Math.min(appleHeight, status - 6f * density));
             top = Math.max(3f * density, status / 2f - h / 2f);
         }
+        // The user's own adjustments, for cutouts Android reports imprecisely or not at all.
+        float widthPercent = clampPercent(Prefs.number(preferences, Prefs.WIDTH));
+        float heightPercent = clampPercent(Prefs.number(preferences, Prefs.HEIGHT));
+        h *= heightPercent / 100f;
+        cx += Prefs.number(preferences, Prefs.OFFSET_X) / 10f * density;
+        top = Math.max(0f, top + Prefs.number(preferences, Prefs.OFFSET_Y) / 10f * density);
         float s = h / 37.33f;
         float margin = Math.max(8f * density, 11f * widthScale);
         IslandView.Metrics next = new IslandView.Metrics();
@@ -443,7 +514,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.cx = cx;
         next.top = top;
         next.h = h;
-        next.idleW = Math.max(126f * s, hole == null ? 0f : hole.width() + h * 0.8f);
+        next.outline = Prefs.on(preferences, Prefs.OUTLINE);
+        next.motion = Prefs.choice(preferences, Prefs.MOTION);
+        next.idleW = Math.max(126f * s, hole == null ? 0f : hole.width() + h * 0.8f) * widthPercent / 100f;
         next.compactW = Math.min(screenWidth - 2f * margin, Math.max(232f * s, next.idleW + 2f * 46f * s));
         next.expandedW = screenWidth - 2f * margin;
         next.wideW = Math.min(next.expandedW, Math.max(next.compactW, 330f * s));
@@ -456,6 +529,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
     }
 
+    private static float clampPercent(int percent) {
+        return Math.max(70f, Math.min(150f, percent));
+    }
+
     // ---------------------------------------------------------------- gestures
 
     private boolean onTouch(MotionEvent event) {
@@ -463,12 +540,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         float y = event.getRawY();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_OUTSIDE:
-                if (expanded) {
+                if ((expanded || idleOpen) && !banner) {
                     collapse();
                 }
                 return false;
             case MotionEvent.ACTION_DOWN:
-                if (mode == IslandView.EXPANDED && !canvas.targetIsland().contains(x, y)) {
+                if (mode == IslandView.EXPANDED && !banner && !canvas.targetIsland().contains(x, y)) {
                     // Outside the expanded island: collapse and swallow the rest of the gesture.
                     tracking = false;
                     collapse();
@@ -480,13 +557,22 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 downX = x;
                 downY = y;
                 onBubble = mode != IslandView.EXPANDED && canvas.bubbleContains(x, y);
+                scrubbing = false;
+                scrubHit = null;
                 if (mode == IslandView.EXPANDED) {
                     IslandView.Hit hit = canvas.hitTest(x, y);
-                    canvas.setPressedAction(hit == null ? null : hit.action);
+                    if (hit != null && hit.style == IslandView.Hit.SEEK) {
+                        scrubHit = hit;
+                        scrubbing = true;
+                        canvas.setScrub(hit.fraction(x));
+                    } else {
+                        canvas.setPressedAction(hit == null ? null : hit.action);
+                    }
                 } else {
                     canvas.setPressedPart(onBubble ? IslandView.PART_BUBBLE : IslandView.PART_ISLAND);
                 }
-                if (mode == IslandView.COMPACT || mode == IslandView.WIDE) {
+                if (mode == IslandView.COMPACT || mode == IslandView.WIDE
+                        || mode == IslandView.IDLE && dashboard != null) {
                     main.postDelayed(longPress, LONG_PRESS_MS);
                 }
                 return true;
@@ -496,6 +582,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 }
                 float dx = x - downX;
                 float dy = y - downY;
+                if (scrubbing) {
+                    canvas.setScrub(scrubHit.fraction(x));
+                    return true;
+                }
                 if (!swiping && !longFired && Math.hypot(dx, dy) > slop) {
                     swiping = true;
                     main.removeCallbacks(longPress);
@@ -516,6 +606,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 canvas.setPressedPart(IslandView.PART_NONE);
                 canvas.setPressedAction(null);
                 canvas.releaseDrag();
+                if (scrubbing) {
+                    scrubbing = false;
+                    seek(scrubHit.fraction(x));
+                    canvas.setScrub(-1f);
+                    return true;
+                }
                 if (longFired) {
                     return true;
                 }
@@ -528,6 +624,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             }
             case MotionEvent.ACTION_CANCEL:
                 tracking = false;
+                scrubbing = false;
+                canvas.setScrub(-1f);
                 main.removeCallbacks(longPress);
                 canvas.setPressedPart(IslandView.PART_NONE);
                 canvas.setPressedAction(null);
@@ -544,9 +642,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         longFired = true;
         canvas.setPressedPart(IslandView.PART_NONE);
+        if (mode == IslandView.IDLE) {
+            openIdle();
+            return;
+        }
         IslandItem target = onBubble ? secondaryFor(primary()) : primary();
         if (target != null) {
-            expand(target);
+            perform(Prefs.choice(preferences, Prefs.LONG_PRESS), target);
         }
     }
 
@@ -555,9 +657,15 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             IslandView.Hit hit = canvas.hitTest(x, y);
             if (hit != null) {
                 run(hit.action);
+                IslandItem shown = primary();
+                if (banner && shown != null && hit.action.intent != null) {
+                    // Reply and Mark as read finish with the banner, like the shade's buttons.
+                    dismissed.add(shown.id);
+                    update();
+                }
                 return;
             }
-            IslandItem item = primary();
+            IslandItem item = idleOpen ? dashboard : primary();
             if (item != null) {
                 open(item);
             }
@@ -570,14 +678,103 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             }
             return;
         }
-        if (mode != IslandView.IDLE) {
-            clickPrimary();
+        if (mode == IslandView.IDLE) {
+            openIdle();
+            return;
+        }
+        String twice = Prefs.choice(preferences, Prefs.DOUBLE_TAP);
+        if (Prefs.ACTION_NONE.equals(twice)) {
+            onSingleTap();
+        } else if (main.hasCallbacks(singleTap)
+                && Math.hypot(x - lastTapX, y - lastTapY) < 48f * density) {
+            main.removeCallbacks(singleTap);
+            IslandItem item = primary();
+            if (item != null) {
+                perform(twice, item);
+            }
+        } else {
+            // Wait to see whether a second tap follows. Only when double tap does something.
+            lastTapX = x;
+            lastTapY = y;
+            main.postDelayed(singleTap, doubleTapTimeout);
+        }
+    }
+
+    private void onSingleTap() {
+        main.removeCallbacks(singleTap);
+        if (closed || mode == IslandView.EXPANDED || mode == IslandView.HIDDEN) {
+            return;
+        }
+        IslandItem item = primary();
+        if (item != null) {
+            perform(Prefs.choice(preferences, Prefs.TAP), item);
+        }
+    }
+
+    /** Runs one of the gesture choices from Settings on an activity. */
+    private void perform(String action, IslandItem item) {
+        switch (action) {
+            case Prefs.ACTION_EXPAND:
+                expand(item);
+                break;
+            case Prefs.ACTION_PLAY_PAUSE: {
+                IslandItem player = IslandItem.MEDIA.equals(item.kind) ? item : firstOf(IslandItem.MEDIA);
+                if (player != null && player.toggle != null) {
+                    haptics.tick(touch);
+                    run(player.toggle);
+                } else {
+                    open(item);
+                }
+                break;
+            }
+            case Prefs.ACTION_NONE:
+                break;
+            default:
+                open(item);
+                break;
+        }
+    }
+
+    private IslandItem firstOf(String kind) {
+        for (IslandItem item : items) {
+            if (kind.equals(item.kind)) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    private void openIdle() {
+        if (dashboard == null || mode != IslandView.IDLE) {
+            return;
+        }
+        IslandHub.requestFresh();
+        idleOpen = true;
+        haptics.expand(touch);
+        update();
+    }
+
+    private void seek(float fraction) {
+        IslandItem item = primary();
+        if (item == null || item.seek == null || item.duration <= 0) {
+            return;
+        }
+        haptics.tick(touch);
+        long to = (long) (Math.max(0f, Math.min(1f, fraction)) * item.duration);
+        try {
+            item.seek.accept(to);
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "Seek failed", failure);
         }
     }
 
     private void clickPrimary() {
-        if (mode == IslandView.EXPANDED) {
+        if (mode == IslandView.EXPANDED && !banner) {
             collapse();
+            return;
+        }
+        if (mode == IslandView.IDLE) {
+            openIdle();
             return;
         }
         IslandItem item = primary();
@@ -590,6 +787,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         IslandItem item = primary();
         if (mode == IslandView.EXPANDED) {
             collapse();
+        } else if (mode == IslandView.IDLE) {
+            openIdle();
         } else if (item != null) {
             expand(item);
         }
@@ -599,7 +798,22 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         float threshold = 24f * density;
         if (mode == IslandView.EXPANDED) {
             if (dy < -threshold && -dy > Math.abs(dx)) {
-                collapse();
+                if (banner) {
+                    dismissBanner();
+                } else {
+                    collapse();
+                }
+            } else if (banner && dy > threshold && dy > Math.abs(dx)) {
+                // Pulling a banner down keeps it open until the user closes it.
+                expanded = true;
+                haptics.expand(touch);
+                update();
+            }
+            return;
+        }
+        if (mode == IslandView.IDLE) {
+            if (dy > threshold && dy > Math.abs(dx)) {
+                openIdle();
             }
             return;
         }
@@ -607,9 +821,17 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if (item == null) {
             return;
         }
+        boolean sideways = Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy);
         if (dy > threshold && dy > Math.abs(dx)) {
             expand(item);
-        } else if (Math.abs(dx) > threshold && Math.abs(dx) > Math.abs(dy) && items.size() > 1) {
+        } else if (sideways && !onBubble && IslandItem.MEDIA.equals(item.kind)
+                && Prefs.SWIPE_TRACKS.equals(Prefs.choice(preferences, Prefs.SWIPE))) {
+            IslandItem.Action skip = dx < 0 ? item.next : item.previous;
+            if (skip != null) {
+                haptics.tick(touch);
+                run(skip);
+            }
+        } else if (sideways && items.size() > 1) {
             int index = indexOf(selectedId);
             if (index >= 0) {
                 selectedId = items.get(Math.floorMod(index + (dx < 0 ? 1 : -1), items.size())).id;
@@ -619,24 +841,44 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
     }
 
+    /** A swipe up on a banner sends it away. A ringing call stays as the compact island. */
+    private void dismissBanner() {
+        IslandItem item = primary();
+        if (item == null) {
+            return;
+        }
+        dismissed.add(item.id);
+        haptics.tick(touch);
+        if (item.dismiss != null) {
+            item.dismiss.run();
+        }
+        update();
+    }
+
     private void expand(IslandItem item) {
         selectedId = item.id;
         expanded = true;
+        idleOpen = false;
         haptics.expand(touch);
         update();
     }
 
     private void collapse() {
-        if (expanded) {
+        if (expanded || idleOpen) {
             expanded = false;
+            idleOpen = false;
             update();
         }
     }
 
     private void open(IslandItem item) {
         RectF from = new RectF(canvas.targetIsland());
-        if (expanded) {
+        if (expanded || idleOpen || banner) {
             expanded = false;
+            idleOpen = false;
+            if (banner) {
+                dismissed.add(item.id);
+            }
             update();
         }
         if (item.openIntent != null) {
@@ -707,7 +949,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
         void describe(IslandItem primary, IslandItem secondary, int state) {
             String text;
-            if (primary == null) {
+            if (idleOpen) {
+                text = "Island, clock and shortcuts";
+            } else if (primary == null) {
                 text = "Island";
             } else {
                 StringBuilder builder = new StringBuilder(primary.title);

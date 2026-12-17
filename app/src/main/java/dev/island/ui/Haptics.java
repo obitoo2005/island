@@ -9,6 +9,8 @@ import android.provider.Settings;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 
+import dev.island.Prefs;
+
 /**
  * Taptic-style feedback. Phones with haptic primitives (Pixel and other premium actuators) get
  * composed clicks, the closest Android gets to the Taptic Engine. Phones with tuned predefined
@@ -81,7 +83,8 @@ final class Haptics {
             return;
         }
         if (Settings.System.getInt(context.getContentResolver(),
-                Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) {
+                Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0
+                || !Prefs.on(Prefs.of(context), Prefs.HAPTICS)) {
             return;
         }
         try {

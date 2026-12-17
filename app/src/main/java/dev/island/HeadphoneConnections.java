@@ -1,6 +1,7 @@
 package dev.island;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -9,9 +10,10 @@ import android.os.Looper;
 
 import dev.island.ui.IslandItem;
 
-/** Briefly presents a newly attached listening device while Island is active. */
+/** Briefly presents a listening device that connects or disconnects while Island is active. */
 public final class HeadphoneConnections {
     private final AudioManager audio;
+    private final SharedPreferences preferences;
     private final Runnable changed;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable expire = this::clear;
@@ -19,8 +21,9 @@ public final class HeadphoneConnections {
     private IslandItem current;
     private int deviceId;
 
-    public HeadphoneConnections(Context context, Runnable changed) {
+    public HeadphoneConnections(Context context, SharedPreferences preferences, Runnable changed) {
         audio = context.getSystemService(AudioManager.class);
+        this.preferences = preferences;
         this.changed = changed;
     }
 
@@ -48,16 +51,19 @@ public final class HeadphoneConnections {
                 }
                 for (AudioDeviceInfo device : devices) {
                     if (device.isSink() && isHeadphone(device.getType())) {
-                        show(device);
+                        show(device, true);
                         return;
                     }
                 }
             }
 
             @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) {
-                if (callback != this || current == null) return;
+                if (callback != this) return;
                 for (AudioDeviceInfo device : devices) {
-                    if (device.getId() == deviceId) clear();
+                    if (device.isSink() && isHeadphone(device.getType())) {
+                        show(device, false);
+                        return;
+                    }
                 }
             }
         };
@@ -70,12 +76,17 @@ public final class HeadphoneConnections {
                 || type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || type == AudioDeviceInfo.TYPE_HEARING_AID;
     }
 
-    private void show(AudioDeviceInfo device) {
+    private void show(AudioDeviceInfo device, boolean connected) {
+        if (!Prefs.on(preferences, Prefs.EVENT_HEADPHONES)) return;
+        // Bluetooth headphones appear as two routes at once; keep the first one's notice.
+        if (connected && current != null && deviceId != device.getId() && current.subtitle.equals("Connected")) return;
         deviceId = device.getId();
         CharSequence name = device.getProductName();
-        current = new IslandItem.Builder("audio-route:" + deviceId, IslandItem.HEADPHONES)
+        current = new IslandItem.Builder("audio-route:" + deviceId + (connected ? ":on" : ":off"),
+                IslandItem.HEADPHONES)
                 .title(name == null || name.length() == 0 ? "Headphones" : name.toString())
-                .subtitle("Connected")
+                .subtitle(connected ? "Connected" : "Disconnected")
+                .accent(connected ? 0 : 0xff98989f)
                 .build();
         main.removeCallbacks(expire);
         main.postDelayed(expire, 3_500);

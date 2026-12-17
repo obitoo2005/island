@@ -7,9 +7,9 @@
     <string name="island_help">Android only lets accessibility services draw over the status bar, so the island needs this to sit where an iPhone\'s does. Island requests no accessibility events and never reads your screen. On Android 13 and later, if the switch is greyed out, open App info for Island, tap ⋮ and choose Allow restricted settings.</string>
     <string name="listener_help">Android grants broad notification access. Island uses it to find ongoing activities and media controls. Processing stays on your phone.</string>
     <string name="using_island">Using the island</string>
-    <string name="gestures">Tap the island to open the app. Touch and hold, or pull it down, for details and controls. Swipe sideways to switch between two activities. Swipe up or tap outside to close it.</string>
+    <string name="gestures">Tap the island to open the app. Touch and hold, or pull it down, for details and controls. Swipe sideways to switch between two activities. Swipe up or tap outside to close it. With nothing playing, touch the island for the time, battery and shortcuts. You can change what each gesture does below.</string>
     <string name="try_sample">Try sample activities</string>
-    <string name="sample_started">Sample music and timer are on the island for two minutes.</string>
+    <string name="sample_started">Sample music and timer are on the island for two minutes. A sample message arrives in a few seconds.</string>
     <string name="state_off">Off. Turn on Island when you’re ready.</string>
     <string name="state_access">Allow both permissions below to show live activities.</string>
     <string name="state_ready">On. The island appears when a supported activity starts.</string>
@@ -24,4 +24,63 @@
     <string name="recovery_title">Island is paused</string>
     <string name="recovery_restart">Android stopped Island’s accessibility service. Tap here, open Island, turn it off, then turn it on again.</string>
     <string name="recovery_enable">Island is on but can’t draw yet. Tap here, open Island and turn it on.</string>
+
+    <string name="reply">Reply</string>
+    <string name="reply_to">Reply to %s</string>
+    <string name="reply_hint">Message</string>
+    <string name="send">Send</string>
+    <string name="reply_sent">Sent</string>
+    <string name="reply_failed">The app didn’t accept the reply. Open it to answer.</string>
+
+    <string name="section_activities">Live activities</string>
+    <string name="pref_messages">Message banners</string>
+    <string name="pref_messages_help">New messages drop down from the island with Reply and Mark as read. Muted chats and Do Not Disturb are respected.</string>
+    <string name="pref_message_text">Show message text</string>
+    <string name="pref_message_clear">Swiping a banner away clears the notification</string>
+    <string name="pref_torch">Flashlight, with brightness</string>
+    <string name="pref_alarm">Upcoming alarm</string>
+    <string name="pref_alarm_help">Shows a moon in the last 12 hours before an alarm, with a sleep dial when opened.</string>
+    <string name="pref_alarm_set">Say when an alarm is set</string>
+    <string name="pref_recording">Screen and voice recording</string>
+    <string name="pref_network_speed">Network speed during downloads</string>
+    <string name="pref_dashboard">Time and shortcuts when idle</string>
+    <string name="pref_dashboard_help">Touch the empty island for the clock, date, battery, next alarm, flashlight and quick timers.</string>
+
+    <string name="section_events">Short notices</string>
+    <string name="pref_event_charging">Charging started and stopped</string>
+    <string name="pref_event_low_battery">Low battery</string>
+    <string name="pref_event_ringer">Ring, vibrate and silent</string>
+    <string name="pref_event_headphones">Headphones and speakers</string>
+    <string name="pref_event_wifi">Wi‑Fi connected and lost</string>
+    <string name="pref_event_airplane">Airplane mode</string>
+    <string name="pref_event_dnd">Do Not Disturb</string>
+    <string name="pref_event_usb">USB devices</string>
+    <string name="pref_event_brightness">Adaptive brightness</string>
+    <string name="pref_event_unlock">Unlocked</string>
+
+    <string name="section_gestures">Gestures</string>
+    <string name="pref_tap">Tap</string>
+    <string name="pref_double_tap">Double tap</string>
+    <string name="pref_long_press">Touch and hold</string>
+    <string name="pref_swipe">Swipe sideways</string>
+    <string name="pref_haptics">Haptic feedback</string>
+    <string name="action_open">Open the app</string>
+    <string name="action_expand">Show controls</string>
+    <string name="action_play_pause">Play or pause</string>
+    <string name="action_none">Nothing</string>
+    <string name="swipe_switch">Switch activity</string>
+    <string name="swipe_tracks">Previous or next track</string>
+
+    <string name="section_appearance">Size and position</string>
+    <string name="appearance_help">Use these if the island doesn’t sit exactly over your camera. The island turns red while you adjust it.</string>
+    <string name="pref_offset_x">Move left or right</string>
+    <string name="pref_offset_y">Move up or down</string>
+    <string name="pref_width">Width</string>
+    <string name="pref_height">Height</string>
+    <string name="pref_outline">Thin outline</string>
+    <string name="pref_motion">Motion</string>
+    <string name="motion_lively">Lively</string>
+    <string name="motion_smooth">Smooth</string>
+    <string name="motion_calm">Calm, no bounce</string>
+    <string name="reset_position">Reset size and position</string>
 </resources>

@@ -85,6 +85,7 @@ public final class MainActivity extends Activity {
                         .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listener.flattenToString()),
                 new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         findViewById(R.id.sample).setOnClickListener(view -> startPreview());
+        new SettingsPanel(this, preferences).build(findViewById(R.id.settings));
         handle(getIntent());
     }
 

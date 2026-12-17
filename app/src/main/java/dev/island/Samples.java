@@ -18,7 +18,7 @@ import java.util.List;
 
 import dev.island.ui.IslandItem;
 
-/** Sample music and timer activities, so the island can be tried without a real one. */
+/** Sample music, timer and message activities, so the island can be tried without a real one. */
 final class Samples {
     private static final String[][] TRACKS = {
             {"Evening Walk", "Island Sample"},
@@ -33,6 +33,8 @@ final class Samples {
     private static final long DURATION = 204_000L;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final Runnable END = Samples::stop;
+    private static final Runnable MESSAGE_IN = () -> showMessage(true);
+    private static final Runnable MESSAGE_OUT = () -> showMessage(false);
 
     private static Context app;
     private static PendingIntent openApp;
@@ -45,6 +47,7 @@ final class Samples {
     private static boolean timerRunning;
     private static long timerBase;
     private static long timerLeft;
+    private static boolean messageVisible;
 
     private Samples() {}
 
@@ -60,23 +63,42 @@ final class Samples {
         timerVisible = true;
         timerRunning = true;
         timerBase = SystemClock.elapsedRealtime() + 180_000L;
+        messageVisible = false;
         MAIN.removeCallbacks(END);
+        MAIN.removeCallbacks(MESSAGE_IN);
+        MAIN.removeCallbacks(MESSAGE_OUT);
         MAIN.postDelayed(END, 120_000L);
+        MAIN.postDelayed(MESSAGE_IN, 4_000L);
         publish();
     }
 
     static void stop() {
         MAIN.removeCallbacks(END);
+        MAIN.removeCallbacks(MESSAGE_IN);
+        MAIN.removeCallbacks(MESSAGE_OUT);
         IslandHub.preview(null);
     }
 
     private static void publish() {
         long now = SystemClock.elapsedRealtime();
-        List<IslandItem> items = new ArrayList<>(2);
+        List<IslandItem> items = new ArrayList<>(3);
+        if (messageVisible) {
+            Runnable done = () -> showMessage(false);
+            items.add(new IslandItem.Builder("sample:message", IslandItem.MESSAGE)
+                    .title("Sam")
+                    .subtitle("Are we still on for dinner at 7? I booked the table by the window.")
+                    .open(openApp)
+                    .banner(true)
+                    .dismiss(done)
+                    .action(new IslandItem.Action("Reply", IslandItem.Action.REPLY, null, done))
+                    .action(new IslandItem.Action("Mark as read", IslandItem.Action.MARK_READ, null, done))
+                    .build());
+        }
         if (timerVisible) {
             IslandItem.Builder timer = new IslandItem.Builder("sample:timer", IslandItem.TIMER)
                     .title("Tea")
                     .subtitle(timerRunning ? "3 min" : "Paused")
+                    .total(180_000L)
                     .open(openApp)
                     .action(new IslandItem.Action(timerRunning ? "Pause" : "Resume",
                             timerRunning ? IslandItem.Action.PAUSE : IslandItem.Action.RESUME, null,
@@ -96,6 +118,7 @@ final class Samples {
                 .accent(COLORS[track][2])
                 .open(openApp)
                 .media(playing, DURATION, Math.min(DURATION, at), now, 1f)
+                .seek(Samples::seekTo)
                 .controls(new IslandItem.Action("Previous", IslandItem.Action.DEFAULT, null, () -> skip(-1)),
                         new IslandItem.Action(playing ? "Pause" : "Play", playing
                                 ? IslandItem.Action.PAUSE : IslandItem.Action.RESUME, null, Samples::togglePlay),
@@ -114,6 +137,26 @@ final class Samples {
         positionTime = now;
         playing = !playing;
         publish();
+    }
+
+    private static void seekTo(long to) {
+        position = Math.max(0L, Math.min(DURATION, to));
+        positionTime = SystemClock.elapsedRealtime();
+        publish();
+    }
+
+    private static void showMessage(boolean show) {
+        if (messageVisible == show) {
+            return;
+        }
+        messageVisible = show;
+        MAIN.removeCallbacks(MESSAGE_OUT);
+        if (show) {
+            MAIN.postDelayed(MESSAGE_OUT, 6_000L);
+        }
+        if (IslandHub.previewing()) {
+            publish();
+        }
     }
 
     private static void skip(int direction) {
