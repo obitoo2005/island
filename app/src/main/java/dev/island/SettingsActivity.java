@@ -294,6 +294,26 @@ public final class SettingsActivity extends Activity {
         note(getString(R.string.charge_hint));
         toggle(getString(R.string.ringer_changes), "show_ringer", true);
         toggle(getString(R.string.headphones), "show_headphones", true);
+        section(getString(R.string.kira_section));
+        toggle(getString(R.string.kira_wifi), "notice_wifi", true);
+        toggle(getString(R.string.kira_airplane), "notice_airplane", true);
+        toggle(getString(R.string.kira_usb), "notice_usb", true);
+        toggle(getString(R.string.kira_hotspot), "notice_hotspot", true);
+        toggle(getString(R.string.kira_brightness), "notice_brightness", true);
+        toggle(getString(R.string.kira_low_battery), "notice_low_battery", true);
+        toggle(getString(R.string.kira_dnd), "notice_dnd", true);
+        toggle(getString(R.string.kira_pay), "notice_pay", true);
+        toggle(getString(R.string.kira_torch), "notice_torch", true);
+        toggle(getString(R.string.kira_unlock), "notice_unlock", false);
+        toggle(getString(R.string.kira_face), "face_unlock", true);
+        toggle(getString(R.string.kira_lyrics), "lyrics", false);
+        Switch alive = toggle(getString(R.string.kira_keep_alive), "keep_alive", false);
+        alive.setOnCheckedChangeListener((button, on) -> {
+            prefs.edit().putBoolean("keep_alive", on).apply();
+            if (on) KeepAlive.start(this);
+            else KeepAlive.stop(this);
+        });
+        card.addView(action(getString(R.string.kira_updates), () -> Updates.check(this)));
     }
 
     private void appearance() {
@@ -303,8 +323,10 @@ public final class SettingsActivity extends Activity {
         section(getString(R.string.motion));
         choice(R.string.speed, "look_speed", R.array.speed_names, 1, 0);
         choice(R.string.bounce, "look_bounce", R.array.bounce_names, 2, 0);
+        toggle(getString(R.string.kira_motion), "look_soft", true);
         section(getString(R.string.effects));
         toggle(getString(R.string.glow), "look_glow", false);
+        toggle(getString(R.string.kira_glass), "look_glass", false);
         toggle(getString(R.string.shadow), "look_shadow", false);
         toggle(getString(R.string.music_tint), "look_tint", true);
         choice(R.string.rounding, "look_corners", R.array.corners, 2, 0);

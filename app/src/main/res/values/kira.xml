@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_on">On</string>
+    <string name="notice_off">Off</string>
+    <string name="notice_airplane">Airplane mode</string>
+    <string name="notice_usb">USB</string>
+    <string name="notice_removed">Removed</string>
+    <string name="notice_hotspot">Hotspot</string>
+    <string name="notice_hotspot_detail">Sharing your connection</string>
+    <string name="notice_paid">Payment done</string>
+    <string name="notice_dnd">Do Not Disturb</string>
+    <string name="notice_unlocked">Unlocked</string>
+    <string name="notice_unplugged">Unplugged</string>
+    <string name="notice_wifi">Wi-Fi</string>
+    <string name="notice_disconnected">Disconnected</string>
+    <string name="notice_low_battery">Low battery</string>
+    <string name="notice_brightness">Brightness</string>
+    <string name="torch">Flashlight</string>
+    <string name="torch_off">Turn off</string>
+    <string name="keep_alive_channel">Keep the island running</string>
+    <string name="keep_alive_title">Island is running</string>
+    <string name="update_checking">Checking for updates</string>
+    <string name="update_found">Version %1$s is available</string>
+    <string name="update_none">You have the latest version</string>
+    <string name="update_unknown">Couldn\'t check for updates</string>
+    <string name="kira_section">Extra notices</string>
+    <string name="kira_airplane">Airplane mode</string>
+    <string name="kira_usb">USB connected or removed</string>
+    <string name="kira_hotspot">Hotspot</string>
+    <string name="kira_brightness">Brightness changes</string>
+    <string name="kira_pay">Tap to pay</string>
+    <string name="kira_dnd">Do Not Disturb</string>
+    <string name="kira_unlock">Unlock animation</string>
+    <string name="kira_face">Face unlock animation</string>
+    <string name="kira_wifi">Wi-Fi connected or lost</string>
+    <string name="kira_low_battery">Low battery</string>
+    <string name="kira_torch">Flashlight</string>
+    <string name="kira_lyrics">Synced lyrics (uses internet)</string>
+    <string name="kira_keep_alive">Keep running in background</string>
+    <string name="kira_motion">Soft expansion animation</string>
+    <string name="kira_glass">Liquid glass look</string>
+    <string name="kira_updates">Check for updates</string>
+</resources>

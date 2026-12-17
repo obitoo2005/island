@@ -146,13 +146,18 @@ public final class IslandListener extends NotificationListenerService {
                     showRinger(intent.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1));
                 }
             } else {
+                boolean wasActive = active;
                 refresh();
+                if (Intent.ACTION_USER_PRESENT.equals(action) && active && !wasActive) events.unlocked();
             }
         }
     };
 
     private MediaSessionManager media;
     private HeadphoneConnections headphones;
+    private SystemEvents events;
+    private Torch torch;
+    private Lyrics lyrics;
     private IslandItem charge;
     private IslandItem ringer;
     private SharedPreferences preferences;
@@ -185,6 +190,10 @@ public final class IslandListener extends NotificationListenerService {
             }
             scheduleRender();
         });
+        events = new SystemEvents(this, main, preferences, this::scheduleRender);
+        torch = new Torch(this, this::scheduleRender);
+        lyrics = new Lyrics(this::scheduleRender);
+        if (preferences.getBoolean("keep_alive", false)) dev.island.KeepAlive.start(this);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_USER_PRESENT);
@@ -258,6 +267,8 @@ public final class IslandListener extends NotificationListenerService {
         }
         syncMedia();
         headphones.setWatching(true);
+        events.setWatching(true);
+        torch.setWatching(true);
         scheduleRender();
     }
 
@@ -278,6 +289,8 @@ public final class IslandListener extends NotificationListenerService {
         charge = null;
         ringer = null;
         headphones.setWatching(false);
+        events.setWatching(false);
+        torch.setWatching(false);
         main.removeCallbacks(retryMedia);
         main.removeCallbacks(mediaHint);
         mediaWatch.stop();
@@ -356,6 +369,7 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     @Override public void onInterruptionFilterChanged(int filter) {
+        if (events != null) events.doNotDisturb(filter);
         if (active) onNotificationRankingUpdate(getCurrentRanking());
     }
 
@@ -1097,7 +1111,8 @@ public final class IslandListener extends NotificationListenerService {
             }
             boolean isPlaying = playing(state);
             if (!isPlaying && lingers() <= 0) return null;
-            if (cached != null) return cached;
+            dev.island.ui.LyricLines words = lyrics();
+            if (cached != null && cached.lyrics == words) return cached;
             loadArt();
             String title = metadata == null ? "" : text(metadata.getText(MediaMetadata.METADATA_KEY_TITLE), "");
             String artist = "";
@@ -1137,6 +1152,7 @@ public final class IslandListener extends NotificationListenerService {
                     .packageName(pkg)
                     .icon(appIcon(pkg))
                     .artwork(art)
+                    .lyrics(words)
                     .accent(tint)
                     .open(open)
                     .seek((actions & PlaybackState.ACTION_SEEK_TO) != 0 && duration > 0 ? controls::seekTo : null)
@@ -1149,6 +1165,15 @@ public final class IslandListener extends NotificationListenerService {
             }
             cached = item.build();
             return cached;
+        }
+
+        private dev.island.ui.LyricLines lyrics() {
+            if (metadata == null || lyrics == null || !preferences.getBoolean("lyrics", false)) return null;
+            String artist = text(metadata.getText(MediaMetadata.METADATA_KEY_ARTIST), "");
+            if (artist.isEmpty()) artist = text(metadata.getText(MediaMetadata.METADATA_KEY_ALBUM_ARTIST), "");
+            return lyrics.lookup(text(metadata.getText(MediaMetadata.METADATA_KEY_TITLE), ""), artist,
+                    text(metadata.getText(MediaMetadata.METADATA_KEY_ALBUM), ""),
+                    Math.max(0L, metadata.getLong(MediaMetadata.METADATA_KEY_DURATION)));
         }
 
         private String route() {
@@ -1269,6 +1294,12 @@ public final class IslandListener extends NotificationListenerService {
         if (ringer != null) items.add(ringer);
         IslandItem headphone = headphones.current();
         if (headphone != null) items.add(headphone);
+        IslandItem notice = events.current();
+        if (notice != null) items.add(notice);
+        IslandItem hotspot = events.hotspot();
+        if (hotspot != null) items.add(hotspot);
+        IslandItem light = preferences.getBoolean("notice_torch", true) ? torch.current() : null;
+        if (light != null) items.add(light);
         long expiry = Long.MAX_VALUE;
         for (Session session : players.values()) {
             IslandItem item;
@@ -1300,7 +1331,8 @@ public final class IslandListener extends NotificationListenerService {
             case IslandItem.ALERT:
             case IslandItem.RINGER:
             case IslandItem.CHARGING:
-            case IslandItem.HEADPHONES: return 1;
+            case IslandItem.HEADPHONES:
+            case IslandItem.NOTICE: return 1;
             case IslandItem.TRIP:
             case "calendar":
             case "travel":

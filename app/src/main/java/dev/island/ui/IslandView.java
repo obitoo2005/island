@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.graphics.Paint;
@@ -77,7 +78,7 @@ final class IslandView extends View {
         float gap;
         float availableHeight;
         int speed, bounce, rounding;
-        boolean glow, shadow, tint, economy;
+        boolean glow, shadow, tint, economy, soft, glass;
     }
 
     static final class Hit {
@@ -172,6 +173,9 @@ final class IslandView extends View {
     private final Glyphs glyphs = new Glyphs();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float sheenTop = Float.NaN;
+    private float sheenBottom = Float.NaN;
     private final Paint art = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final TextPaint label = text(600, false);
     private final TextPaint body = text(400, false);
@@ -530,6 +534,12 @@ final class IslandView extends View {
         width.configure(response, damping);
         height.configure(response, Math.min(1f, damping + 0.04f));
         opacity.configure(to == HIDDEN ? 0.3f : 0.2f, 1f);
+        if (m != null && m.soft) {
+            // Soft expansion: a timed ease, cubic-bezier(0.18, 0, 0.22, 1) over 370 ms.
+            centerX.tween(0.37f, 0.18f, 0f, 0.22f, 1f);
+            width.tween(0.37f, 0.18f, 0f, 0.22f, 1f);
+            height.tween(0.37f, 0.18f, 0f, 0.22f, 1f);
+        }
     }
 
     private float widthFor(int target, IslandItem item) {
@@ -893,8 +903,11 @@ final class IslandView extends View {
                 && IslandItem.MEDIA.equals(primary.kind) && primary.artwork != null;
         fill.setColor(tinted ? Color.rgb(Color.red(hue) / 7, Color.green(hue) / 7, Color.blue(hue) / 7)
                 : Color.BLACK);
-        fill.setAlpha(Math.round(255f * alpha));
+        fill.setAlpha(Math.round((m.glass && !tinted ? 0.68f * 255f : 255f) * alpha));
         canvas.drawRoundRect(shape, radius, radius, fill);
+        if (m.glass) {
+            glassSheen(canvas, shape, radius, alpha);
+        }
         if (!layers.isEmpty()) {
             if (canvas.isHardwareAccelerated()) {
                 // A rounded-rect outline clip is a GPU fast path; an arbitrary clip path is not.
@@ -1278,7 +1291,15 @@ final class IslandView extends View {
         paint(body, SECONDARY, a);
         body.setTextAlign(Paint.Align.LEFT);
         canvas.drawText(layer.subtitle, tx, ay + 43f * s, body);
-        if (!layer.output.isEmpty()) {
+        String sung = item.lyrics == null ? "" : item.lyrics.at(position(item));
+        if (!sung.isEmpty()) {
+            // Synced lyrics take the third line, under the artist.
+            body.setTextSize(13f * s * m.typeScale);
+            paint(body, WHITE, a);
+            float room = f.right - p - 40f * s - tx;
+            canvas.drawText(TextUtils.ellipsize(sung, body, room, TextUtils.TruncateAt.END).toString(),
+                    tx, ay + 62f * s, body);
+        } else if (!layer.output.isEmpty()) {
             body.setTextSize(13f * s * m.typeScale);
             paint(body, accent(item), a);
             canvas.drawText(layer.output, tx, ay + 62f * s, body);
@@ -1998,4 +2019,23 @@ final class IslandView extends View {
     private static float clamp(float value) {
         return Math.max(0f, Math.min(1f, value));
     }
+
+    /** Liquid glass: a see-through capsule, light falling from the top, and a bright rim. */
+    private void glassSheen(Canvas canvas, RectF shape, float radius, float alpha) {
+        if (shape.top != sheenTop || shape.bottom != sheenBottom) {
+            sheenTop = shape.top;
+            sheenBottom = shape.bottom;
+            sheen.setShader(new LinearGradient(0f, shape.top, 0f, shape.top + Math.min(shape.height(), 36f * m.s),
+                    0x40ffffff, 0x00ffffff, Shader.TileMode.CLAMP));
+        }
+        sheen.setAlpha(Math.round(255f * alpha));
+        canvas.drawRoundRect(shape, radius, radius, sheen);
+        float half = 0.5f * m.s;
+        box.set(shape.left + half, shape.top + half, shape.right - half, shape.bottom - half);
+        line.setStyle(Paint.Style.STROKE);
+        line.setStrokeWidth(1f * m.s);
+        paint(line, 0x52ffffff, alpha);
+        canvas.drawRoundRect(box, radius - half, radius - half, line);
+    }
+
 }

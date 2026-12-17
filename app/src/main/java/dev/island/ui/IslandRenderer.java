@@ -272,7 +272,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             }
             selectedId = arrived;
             expanded = false;
-            if (IslandItem.CHARGING.equals(incoming.kind) || IslandItem.RINGER.equals(incoming.kind)) {
+            if (IslandItem.CHARGING.equals(incoming.kind) || IslandItem.RINGER.equals(incoming.kind)
+                    || IslandItem.NOTICE.equals(incoming.kind)) {
                 if (orientationAllowed) haptics.notice(canvas);
             }
         }
@@ -311,7 +312,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private static boolean temporary(IslandItem item) {
         return IslandItem.ALERT.equals(item.kind) || IslandItem.RINGER.equals(item.kind)
-                || IslandItem.CHARGING.equals(item.kind) || IslandItem.HEADPHONES.equals(item.kind);
+                || IslandItem.CHARGING.equals(item.kind) || IslandItem.HEADPHONES.equals(item.kind)
+                || IslandItem.NOTICE.equals(item.kind);
     }
 
     private boolean sameTouchTarget() {
@@ -416,7 +418,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         } else if (expanded || (IslandItem.ALERT.equals(primary.kind) && !primary.compactAlert)) {
             // A new notification shows as an expanded card, like a banner in the island.
             next = IslandView.EXPANDED;
-        } else if (IslandItem.CHARGING.equals(primary.kind) || IslandItem.HEADPHONES.equals(primary.kind)) {
+        } else if (IslandItem.CHARGING.equals(primary.kind) || IslandItem.HEADPHONES.equals(primary.kind)
+                || IslandItem.NOTICE.equals(primary.kind)) {
             next = IslandView.WIDE;
         } else {
             next = IslandView.COMPACT;
@@ -750,6 +753,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.speed = preferences.getInt("look_speed", 1);
         next.bounce = preferences.getInt("look_bounce", 2);
         next.glow = preferences.getBoolean("look_glow", false);
+        next.soft = preferences.getBoolean("look_soft", true);
+        next.glass = preferences.getBoolean("look_glass", false);
         next.shadow = preferences.getBoolean("look_shadow", false);
         next.tint = preferences.getBoolean("look_tint", true);
         next.rounding = preferences.getInt("look_corners", 2);

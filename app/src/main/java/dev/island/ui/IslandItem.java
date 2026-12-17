@@ -19,6 +19,8 @@ public final class IslandItem {
     public static final String PROGRESS = "progress";
     public static final String CHARGING = "charging";
     public static final String HEADPHONES = "headphones";
+    /** A short system notice such as Wi-Fi, Do Not Disturb or a payment, shown wide for a moment. */
+    public static final String NOTICE = "notice";
     public static final String RINGER = "ringer";
     public static final String ACTIVITY = "activity";
     /** A new notification from any app, shown briefly as an expanded card. */
@@ -39,6 +41,8 @@ public final class IslandItem {
     /** Monochrome symbol, such as a notification's small icon. Tinted with the accent. */
     public final Drawable glyph;
     public final Bitmap artwork;
+    /** Media: time-synced lyrics for the track, or null. */
+    public final LyricLines lyrics;
     /** Zero means the default accent for the kind. */
     public final int accent;
     public final PendingIntent openIntent;
@@ -84,6 +88,7 @@ public final class IslandItem {
         icon = b.icon;
         glyph = b.glyph;
         artwork = b.artwork;
+        lyrics = b.lyrics;
         accent = b.accent;
         openIntent = b.openIntent;
         openAction = b.openAction;
@@ -227,6 +232,7 @@ public final class IslandItem {
         private Drawable icon;
         private Drawable glyph;
         private Bitmap artwork;
+        private LyricLines lyrics;
         private int accent;
         private PendingIntent openIntent;
         private Runnable openAction;
@@ -266,6 +272,7 @@ public final class IslandItem {
         public Builder icon(Drawable value) { icon = value; return this; }
         public Builder glyph(Drawable value) { glyph = value; return this; }
         public Builder artwork(Bitmap value) { artwork = value; return this; }
+        public Builder lyrics(LyricLines value) { lyrics = value; return this; }
         public Builder accent(int value) { accent = value; return this; }
         public Builder open(PendingIntent value) { openIntent = value; return this; }
         public Builder open(Runnable value) { openAction = value; return this; }

@@ -12,6 +12,12 @@ final class Spring {
     private final float precision;
     private double omega;
     private double zeta;
+    /** When above zero, the value follows a timed cubic Bézier ease instead of a spring. */
+    private double tweenSeconds;
+    private float x1, y1, x2, y2;
+    private float from;
+    private float lastTarget = Float.NaN;
+    private double elapsed;
 
     Spring(float initial, float precision) {
         value = initial;
@@ -24,12 +30,47 @@ final class Spring {
     void configure(float response, float dampingFraction) {
         omega = 2.0 * Math.PI / Math.max(0.02f, response);
         zeta = Math.max(0.05f, dampingFraction);
+        tweenSeconds = 0;
+    }
+
+    /** Moves to each new target over {@code seconds}, eased by the cubic Bézier (x1, y1, x2, y2). */
+    void tween(float seconds, float x1, float y1, float x2, float y2) {
+        tweenSeconds = Math.max(0.01f, seconds);
+        this.x1 = x1;
+        this.y1 = y1;
+        this.x2 = x2;
+        this.y2 = y2;
+        from = value;
+        lastTarget = Float.NaN;
+        elapsed = 0;
+    }
+
+    private static float bezier(float t, float a, float b) {
+        float u = 1f - t;
+        return 3f * u * u * t * a + 3f * u * t * t * b + t * t * t;
+    }
+
+    /** The eased progress at linear progress {@code p}, as CSS and Compose cubic Béziers define it. */
+    private float ease(float p) {
+        if (p <= 0f) return 0f;
+        if (p >= 1f) return 1f;
+        float t = p;
+        for (int i = 0; i < 8; i++) {
+            float x = bezier(t, x1, x2) - p;
+            float u = 1f - t;
+            float slope = 3f * u * u * x1 + 6f * u * t * (x2 - x1) + 3f * t * t * (1f - x2);
+            if (Math.abs(x) < 1e-5f || slope == 0f) break;
+            t = Math.max(0f, Math.min(1f, t - x / slope));
+        }
+        return bezier(t, y1, y2);
     }
 
     void snap(float to) {
         value = to;
         target = to;
         velocity = 0f;
+        lastTarget = to;
+        elapsed = 0;
     }
 
     boolean moving() {
@@ -40,6 +81,26 @@ final class Spring {
     boolean step(double dt) {
         if (!moving()) {
             return false;
+        }
+        if (tweenSeconds > 0) {
+            if (target != lastTarget) {
+                from = value;
+                lastTarget = target;
+                elapsed = 0;
+            }
+            elapsed += dt;
+            float p = (float) Math.min(1.0, elapsed / tweenSeconds);
+            if (p >= 1f) {
+                snap(target);
+                return false;
+            }
+            float before = value;
+            value = from + (target - from) * ease(p);
+            velocity = dt > 0 ? (float) ((value - before) / dt) : 0f;
+            if (velocity == 0f) {
+                velocity = Float.MIN_VALUE;
+            }
+            return true;
         }
         double x0 = value - target;
         double v0 = velocity;

@@ -2,7 +2,7 @@ name: Andronymic APK
 
 on:
   push:
-    branches: [astra-6.3, gpt-persistent]
+    branches: [astra-6.3, gpt-persistent, android10-support, claude/kira-on-7.0.3]
   pull_request:
     branches: [astra-6.3, gpt-persistent]
   workflow_dispatch:
@@ -85,7 +85,7 @@ jobs:
           "$tools/apksigner" verify --verbose Andronymic-7.0.3.apk
           "$tools/aapt" dump badging Andronymic-7.0.3.apk > badging.txt
           grep "^package: name='dev.island.astra'.*versionName='7.0.3'" badging.txt
-          if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|INTERNET)' badging.txt; then
+          if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO)' badging.txt; then
             echo 'Unexpected sensor permission in Andronymic'
             exit 1
           fi

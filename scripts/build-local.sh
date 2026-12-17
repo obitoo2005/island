@@ -70,7 +70,7 @@ grep -Fx "application-label:'$label'" "$tmp/badging"
 grep -F "launchable-activity: name='dev.island.MainActivity'" "$tmp/badging"
 grep -Fx "sdkVersion:'$minimum'" "$tmp/badging"
 grep -Fx "targetSdkVersion:'$target'" "$tmp/badging"
-if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|INTERNET)' "$tmp/badging"; then
+if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO)' "$tmp/badging"; then
     echo 'Unexpected sensor or internet permission' >&2
     exit 1
 fi
