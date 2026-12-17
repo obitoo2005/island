@@ -13,8 +13,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager "platforms;android-36"
+      # The runner image already has the Android SDK; only the platform may be missing.
+      - run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" || ls "$ANDROID_HOME/platforms"
       - run: sh ./gradlew --no-daemon :app:assemblePhoneTest :smoke:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
