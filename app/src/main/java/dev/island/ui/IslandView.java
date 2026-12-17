@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.graphics.Paint;
@@ -82,6 +83,8 @@ final class IslandView extends View {
         boolean shadow;
         /** Round, spinning artwork in the expanded player. */
         boolean vinyl;
+        /** Liquid Glass: a see-through capsule with a sheen and a light edge. */
+        boolean glass;
     }
 
     static final class Hit {
@@ -745,12 +748,15 @@ final class IslandView extends View {
             canvas.scale(scale, scale, shape.centerX(), shape.centerY());
         }
         fill.setColor(calibrating ? CALIBRATION : m.color);
-        fill.setAlpha(Math.round(255f * alpha));
+        fill.setAlpha(Math.round((calibrating ? 255f : Color.alpha(m.color)) * alpha));
         if (m.shadow && !calibrating) {
             fill.setShadowLayer(10f * m.s, 0f, 3f * m.s, Math.round(110f * alpha) << 24);
         }
         canvas.drawRoundRect(shape, radius, radius, fill);
         fill.clearShadowLayer();
+        if (m.glass && !calibrating) {
+            glassSheen(canvas, shape, radius, alpha);
+        }
         if (!layers.isEmpty()) {
             if (canvas.isHardwareAccelerated()) {
                 // A rounded-rect outline clip is a GPU fast path; an arbitrary clip path is not.
@@ -796,18 +802,40 @@ final class IslandView extends View {
         }
     }
 
+    private final Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float sheenTop = Float.NaN;
+    private float sheenBottom = Float.NaN;
+
+    /** Liquid Glass: light falling from the top of the capsule, and a bright rim. */
+    private void glassSheen(Canvas canvas, RectF shape, float radius, float alpha) {
+        if (shape.top != sheenTop || shape.bottom != sheenBottom) {
+            sheenTop = shape.top;
+            sheenBottom = shape.bottom;
+            sheen.setShader(new LinearGradient(0f, shape.top, 0f, shape.top + Math.min(shape.height(), 36f * m.s),
+                    0x40ffffff, 0x00ffffff, Shader.TileMode.CLAMP));
+        }
+        sheen.setAlpha(Math.round(255f * alpha));
+        canvas.drawRoundRect(shape, radius, radius, sheen);
+        float half = 0.5f * m.s;
+        box.set(shape.left + half, shape.top + half, shape.right - half, shape.bottom - half);
+        line.setStrokeWidth(1f * m.s);
+        paint(line, 0x52ffffff, alpha);
+        canvas.drawRoundRect(box, radius - half, radius - half, line);
+    }
+
     private void drawBubble(Canvas canvas, long now, float alpha, float islandRight) {
         float d = bubbleD.value * bubblePress.value;
         float cx = bubbleX.value;
         float cy = m.top + m.h / 2f;
         fill.setColor(m.color);
-        fill.setAlpha(Math.round(255f * alpha));
+        fill.setAlpha(Math.round(Color.alpha(m.color) * alpha));
         canvas.drawCircle(cx, cy, d / 2f, fill);
         if (m.outline) {
             line.setStrokeWidth(1f * m.s);
             paint(line, EDGE, alpha * clamp(bubbleD.value / m.h));
             canvas.drawCircle(cx, cy, d / 2f - 0.5f * m.s, line);
             fill.setColor(m.color);
+            fill.setAlpha(Math.round(Color.alpha(m.color) * alpha));
             fill.setAlpha(Math.round(255f * alpha));
         }
 

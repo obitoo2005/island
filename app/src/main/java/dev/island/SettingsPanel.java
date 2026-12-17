@@ -79,6 +79,7 @@ final class SettingsPanel {
         toggle(events, Prefs.EVENT_USB, R.string.pref_event_usb, 0);
         toggle(events, Prefs.EVENT_BRIGHTNESS, R.string.pref_event_brightness, 0);
         toggle(events, Prefs.EVENT_UNLOCK, R.string.pref_event_unlock, 0);
+        toggle(events, Prefs.FACE_UNLOCK, R.string.pref_face_unlock, R.string.pref_face_unlock_help);
         toggle(events, Prefs.EVENT_HOTSPOT, R.string.pref_event_hotspot, 0);
         toggle(events, Prefs.EVENT_PAY, R.string.pref_event_pay, R.string.pref_event_pay_help);
         permissionToggle(events, Prefs.HEADSET_BATTERY, R.string.pref_headset_battery, 0,
@@ -116,9 +117,9 @@ final class SettingsPanel {
                 new int[] {R.string.motion_lively, R.string.motion_smooth, R.string.motion_calm});
         choice(look, Prefs.COLOR, R.string.pref_color,
                 new String[] {Prefs.COLOR_BLACK, Prefs.COLOR_GRAPHITE, Prefs.COLOR_MIDNIGHT, Prefs.COLOR_PLUM,
-                        Prefs.COLOR_FOREST},
+                        Prefs.COLOR_FOREST, Prefs.COLOR_GLASS},
                 new int[] {R.string.color_black, R.string.color_graphite, R.string.color_midnight,
-                        R.string.color_plum, R.string.color_forest});
+                        R.string.color_plum, R.string.color_forest, R.string.color_glass});
         toggle(look, Prefs.SHADOW, R.string.pref_shadow, 0);
         choice(look, Prefs.PLAYER_STYLE, R.string.pref_player,
                 new String[] {Prefs.PLAYER_ARTWORK, Prefs.PLAYER_VINYL},

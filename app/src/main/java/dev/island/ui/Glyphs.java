@@ -50,6 +50,7 @@ public final class Glyphs {
     public static final int HOTSPOT = 37;
     public static final int CARD = 38;
     public static final int STEPS = 39;
+    public static final int FACE = 40;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint solid = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -435,6 +436,24 @@ public final class Glyphs {
                 canvas.drawOval(oval, fill);
                 oval.set(14.2f, 17.8f, 18f, 21.4f);
                 canvas.drawOval(oval, fill);
+                break;
+            case FACE:
+                // Face ID: four corner brackets around eyes, a nose and a smile.
+                stroke.setStrokeWidth(2f);
+                path.rewind();
+                path.moveTo(2.6f, 8f); path.lineTo(2.6f, 5f); path.quadTo(2.6f, 2.6f, 5f, 2.6f); path.lineTo(8f, 2.6f);
+                path.moveTo(16f, 2.6f); path.lineTo(19f, 2.6f); path.quadTo(21.4f, 2.6f, 21.4f, 5f); path.lineTo(21.4f, 8f);
+                path.moveTo(21.4f, 16f); path.lineTo(21.4f, 19f); path.quadTo(21.4f, 21.4f, 19f, 21.4f); path.lineTo(16f, 21.4f);
+                path.moveTo(8f, 21.4f); path.lineTo(5f, 21.4f); path.quadTo(2.6f, 21.4f, 2.6f, 19f); path.lineTo(2.6f, 16f);
+                canvas.drawPath(path, stroke);
+                canvas.drawLine(8.4f, 8.4f, 8.4f, 10.4f, stroke);
+                canvas.drawLine(15.6f, 8.4f, 15.6f, 10.4f, stroke);
+                path.rewind();
+                path.moveTo(12f, 8.6f); path.lineTo(12f, 13f); path.lineTo(10.8f, 13f);
+                canvas.drawPath(path, stroke);
+                path.rewind();
+                path.moveTo(8.6f, 16f); path.quadTo(12f, 18.4f, 15.4f, 16f);
+                canvas.drawPath(path, stroke);
                 break;
             default:
                 canvas.drawCircle(12f, 12f, 4.2f, fill);

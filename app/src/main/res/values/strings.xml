@@ -127,4 +127,7 @@
     <string name="update_none">You have the latest version.</string>
     <string name="update_found">Version %s is available.</string>
     <string name="update_unknown">Couldn’t check for updates right now.</string>
+    <string name="pref_face_unlock">Face unlock animation</string>
+    <string name="pref_face_unlock_help">When you unlock, the island shows a face frame that turns into a green check, like Face ID. It plays after any unlock, because Android doesn’t tell apps which method was used.</string>
+    <string name="color_glass">Liquid Glass</string>
 </resources>

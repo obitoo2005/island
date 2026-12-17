@@ -67,7 +67,9 @@ Calls take the main island first. Messages, charging, ringer, headphones and oth
 - **Headphone battery level** in the headphones notice.
 - **Contact photos** on message banners, apps the island ignores, and **Recent notifications**, the last 50 kept in memory.
 - **Scroll to top** as a gesture choice.
-- **Island color**, a soft shadow and a spinning record style for the player.
+- **Island color**, including **Liquid Glass**, a soft shadow and a spinning record style for the player.
+- **Face unlock animation**: a face frame that turns into a green check when you unlock.
+- **Hindi** translation.
 - **Keep Island running**, a quiet notification for phones whose battery saver closes it, and a Quick Settings tile.
 - **Check for updates** in Settings.
 

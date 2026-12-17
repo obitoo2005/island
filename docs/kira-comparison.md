@@ -68,13 +68,16 @@ At the owner's request, this branch now also adds the features that need interne
 | Colours, shadow, player style | Five island colours, a soft shadow and a spinning record |
 | Keep alive and Quick Settings tile | A quiet foreground notification and a tile that turns Island on and off |
 | Headphone battery and contact photos | Bluetooth battery broadcast and the contacts provider |
+| Liquid Glass | An island colour that is see-through, with a sheen from the top and a light rim |
+| Face unlock animation | A face frame that turns into a green check when you unlock |
+| Hindi | Every string translated |
 
 ## Still not here
 
 | Feature | Why |
 | --- | --- |
-| Face unlock animation and Shizuku toggles | Need Shizuku, an extra app with elevated access, which can't be added and tested from here |
+| Detecting face unlock itself, and Shizuku toggles | Need Shizuku, an extra app with elevated access, and hidden system calls. The face animation plays after any unlock instead |
 | Reading navigation and Clock app screens | Navigation and timers already come from their notifications |
-| Liquid Glass | A large visual system of its own |
-| Translations | Not added yet |
+| Blur behind Liquid Glass | Android can't blur only the area behind an overlay this shape |
+| Other languages | Only Hindi so far |
 | Tests on a phone | Nothing in this round has been run on a device yet |

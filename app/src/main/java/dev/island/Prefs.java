@@ -44,6 +44,7 @@ public final class Prefs {
     public static final String EVENT_UNLOCK = "event_unlock";
     public static final String EVENT_HOTSPOT = "event_hotspot";
     public static final String EVENT_PAY = "event_pay";
+    public static final String FACE_UNLOCK = "face_unlock";
     public static final String HEADSET_BATTERY = "headset_battery";
 
     // Gestures
@@ -78,6 +79,8 @@ public final class Prefs {
     public static final String COLOR_MIDNIGHT = "midnight";
     public static final String COLOR_PLUM = "plum";
     public static final String COLOR_FOREST = "forest";
+    /** A see-through tinted capsule with a light sheen and edge. */
+    public static final String COLOR_GLASS = "glass";
     public static final String PLAYER_ARTWORK = "artwork";
     public static final String PLAYER_VINYL = "vinyl";
 
@@ -98,6 +101,7 @@ public final class Prefs {
             case MESSAGE_CLEAR:
             case NETWORK_SPEED:
             case EVENT_UNLOCK:
+            case FACE_UNLOCK:
             case OUTLINE:
             case CONTACT_PHOTOS:
             case KEEP_ALIVE:
@@ -144,6 +148,7 @@ public final class Prefs {
             case COLOR_MIDNIGHT: return 0xff0b1a33;
             case COLOR_PLUM: return 0xff2a0f2e;
             case COLOR_FOREST: return 0xff0c2418;
+            case COLOR_GLASS: return 0xa61c1d24;
             default: return 0xff000000;
         }
     }

@@ -222,6 +222,17 @@ final class SystemEvents {
 
     void unlocked() {
         if (watching && on(Prefs.EVENT_UNLOCK)) {
+            if (on(Prefs.FACE_UNLOCK)) {
+                // A Face ID style sequence: the face frame first, then a green check in its place.
+                String id = "event:face:" + SystemClock.elapsedRealtime();
+                showAs(id, "", "", Glyphs.FACE, 0xffffffff, UNLOCK_SHOWN + 700L);
+                handler.postDelayed(() -> {
+                    if (current != null && current.id.equals(id)) {
+                        showAs(id, "Unlocked", "", Glyphs.CHECK, GREEN, UNLOCK_SHOWN);
+                    }
+                }, 650L);
+                return;
+            }
             show("unlock", "Unlocked", "", Glyphs.LOCK_OPEN, 0xffffffff, UNLOCK_SHOWN);
         }
     }
@@ -275,7 +286,12 @@ final class SystemEvents {
 
     private void show(String id, String title, String detail, int symbol, int color, long duration) {
         // A new id each time replays the entrance, as the ringer's bell does.
-        current = new IslandItem.Builder("event:" + id + ":" + SystemClock.elapsedRealtime(), IslandItem.EVENT)
+        showAs("event:" + id + ":" + SystemClock.elapsedRealtime(), title, detail, symbol, color, duration);
+    }
+
+    /** Shows a notice under a fixed id, so a second call changes it in place. */
+    private void showAs(String itemId, String title, String detail, int symbol, int color, long duration) {
+        current = new IslandItem.Builder(itemId, IslandItem.EVENT)
                 .title(title)
                 .subtitle(detail)
                 .symbol(symbol)
