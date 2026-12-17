@@ -51,11 +51,25 @@ Calls take the main island first. Messages, charging, ringer, headphones and oth
 
 ## How it works
 
-- **Window.** Android only lets accessibility overlays draw above the status bar, so Island is an accessibility service. It subscribes to no accessibility events, cannot read window content and performs no actions. It draws in a full-width window that never takes touches. A second, invisible window the size of the island takes touches on its own thread, so moving it never stalls a frame. Neither window is resized during an animation.
+- **Window.** Android only lets accessibility overlays draw above the status bar, so Island is an accessibility service. It subscribes to no accessibility events. It reads the window under the island and scrolls a list only when you pick the **Scroll to top** gesture. It draws in a full-width window that never takes touches. A second, invisible window the size of the island takes touches on its own thread, so moving it never stalls a frame. Neither window is resized during an animation.
 - **Motion.** Every size, position and opacity change is a closed-form spring with SwiftUI's response and damping parameters, stepped on the display's vsync. A gesture that interrupts an animation keeps its velocity. Content fades in through a blur and a slight scale-up. A second activity pinches off into its bubble through a liquid neck.
 - **Haptics.** Island uses the vibrator's composition primitives when the phone supports them and predefined effects otherwise. If neither works, it plays short pulses of 7 to 16 ms. It follows the system **Touch feedback** setting and Island's own **Haptic feedback** switch.
-- **Data.** A notification listener turns ongoing notifications and media sessions into island items. Artwork is scaled to 160 px once and cached. Nothing leaves the phone, and the app requests no internet permission. It asks only to see whether Wi‑Fi is connected, to set a timer in the clock app, to vibrate and to post its own status notification.
+- **Data.** A notification listener turns ongoing notifications and media sessions into island items. Artwork is scaled to 160 px once and cached. Since version 0.2.0 Island uses the internet for three things, each with its own switch: synced lyrics from LRCLIB (the song's title, artist, album and length are sent), weather from Open-Meteo (a city you type, or your approximate location), and **Check for updates**, which asks GitHub for the newest release only when you tap it. Location, physical activity, Bluetooth and contacts are asked for only when you turn on weather, steps, headphone battery or contact photos.
 - **Idle cost.** Island runs no periodic work. It draws only while something moves, when a clock ticks over, or while music is playing, when the waveform updates at about 30 fps. When the island is hidden, both windows are removed.
+
+## Added in 0.2.0
+
+- **Synced lyrics** under the open music player.
+- **Weather** beside the dashboard clock, and **today's steps** beside the date.
+- **Pinned apps**: up to four app shortcuts on the dashboard.
+- **Hotspot** on and off, and a hotspot activity while it stays on.
+- **Payment notices** from Google Wallet, Samsung Pay and PayPal, and from messages that mention an amount paid.
+- **Headphone battery level** in the headphones notice.
+- **Contact photos** on message banners, apps the island ignores, and **Recent notifications**, the last 50 kept in memory.
+- **Scroll to top** as a gesture choice.
+- **Island color**, a soft shadow and a spinning record style for the player.
+- **Keep Island running**, a quiet notification for phones whose battery saver closes it, and a Quick Settings tile.
+- **Check for updates** in Settings.
 
 ## Size and position
 

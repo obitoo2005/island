@@ -29,6 +29,15 @@ final class Messages {
     }
 
     /** The text the banner would show, used to tell a new message from a repost of the same one. */
+    private static final java.util.regex.Pattern AMOUNT = java.util.regex.Pattern.compile(
+            "[$€£¥₹₽]\\s?\\d(?:[\\d.,]*\\d)?|\\d(?:[\\d.,]*\\d)?\\s?(?:USD|EUR|GBP|INR|RUB|TRY|UAH|KZT|IDR|BRL|€|₽|₹|zł|kr)");
+
+    /** A money amount such as "$4.50" in a wallet's receipt, or null when there is none. */
+    static String amount(String text) {
+        java.util.regex.Matcher match = AMOUNT.matcher(text);
+        return match.find() ? match.group().trim() : null;
+    }
+
     static String fingerprint(Notification n) {
         Bundle last = lastMessage(n.extras);
         CharSequence text = last != null ? last.getCharSequence("text")

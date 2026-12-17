@@ -51,17 +51,30 @@ This branch closes most of the feature gap while keeping Island's privacy and pe
 
 Two new permissions were needed: seeing whether Wi‑Fi is connected (`ACCESS_NETWORK_STATE`) and asking the clock app to start a timer (`SET_ALARM`). Neither gives internet access.
 
-## What was left out, and why
+## Second round: the rest of Kira's features
 
-These Kira features would change what Island is, so they were left for a decision:
+At the owner's request, this branch now also adds the features that need internet, screen reading or extra permissions. They were written from scratch, not copied.
 
-| Feature | Why it isn't here |
+| Feature | How Island does it |
 | --- | --- |
-| Synced lyrics, weather, in-app updates | Each needs internet access. Island currently sends nothing off the phone |
-| Navigation and Clock app screen reading, wallet "Paid" notices, scroll to top | Each needs the accessibility service to read the screen. Island's service is draw-only today |
-| Face unlock animation and some toggles | Need Shizuku, an extra app with elevated access |
-| Step counter | Needs the physical activity permission |
-| Hotspot | Android only exposes it to system apps or through hidden APIs |
-| Pinned apps, notification history, per-app rules | Larger features that are worth designing on their own |
-| Liquid Glass and colour themes | Island deliberately matches the iPhone's black island |
-| Translations | Strings are ready to translate, but no translations were added |
+| Synced lyrics | LRCLIB, matched by title, artist, album and length |
+| Weather | Open-Meteo, from a typed city or approximate location |
+| In-app updates | Asks GitHub for the newest release when you tap **Check for updates** |
+| Scroll to top | A gesture choice that finds the biggest list on screen and scrolls it back |
+| Wallet "Paid" notices | From Google Wallet, Samsung Pay and PayPal notifications, and messages that mention an amount |
+| Step counter | The phone's step sensor, counted from midnight |
+| Hotspot | Android's hotspot broadcast |
+| Pinned apps, hidden apps, notification history | Dashboard shortcuts, an ignore list and the last 50 notifications in memory |
+| Colours, shadow, player style | Five island colours, a soft shadow and a spinning record |
+| Keep alive and Quick Settings tile | A quiet foreground notification and a tile that turns Island on and off |
+| Headphone battery and contact photos | Bluetooth battery broadcast and the contacts provider |
+
+## Still not here
+
+| Feature | Why |
+| --- | --- |
+| Face unlock animation and Shizuku toggles | Need Shizuku, an extra app with elevated access, which can't be added and tested from here |
+| Reading navigation and Clock app screens | Navigation and timers already come from their notifications |
+| Liquid Glass | A large visual system of its own |
+| Translations | Not added yet |
+| Tests on a phone | Nothing in this round has been run on a device yet |

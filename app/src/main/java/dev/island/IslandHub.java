@@ -27,6 +27,7 @@ public final class IslandHub {
     private static IslandItem dashboard;
     private static List<IslandItem> preview;
     private static Runnable sources;
+    private static Runnable scroller;
 
     private IslandHub() {}
 
@@ -46,6 +47,17 @@ public final class IslandHub {
     public static void requestFresh() {
         if (sources != null) {
             sources.run();
+        }
+    }
+
+    /** The accessibility service registers here to offer the Scroll to top gesture. */
+    public static void setScroller(Runnable scroll) {
+        scroller = scroll;
+    }
+
+    public static void scrollToTop() {
+        if (scroller != null) {
+            scroller.run();
         }
     }
 

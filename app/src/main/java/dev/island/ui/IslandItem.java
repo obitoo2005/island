@@ -84,6 +84,14 @@ public final class IslandItem {
     public final LongConsumer seek;
     /** Removes the activity at the user's request, for example a swiped-away message. */
     public final Runnable dismiss;
+    /** Media: time-synced lyrics for the track, or null. */
+    public final LyricLines lyrics;
+    /** A short extra fact, such as the weather on the dashboard. Empty when there is none. */
+    public final String note;
+    /** One of the island's own symbols drawn before {@link #note}; 0 for none. */
+    public final int noteSymbol;
+    /** Apps pinned to the dashboard, each opened by its action. */
+    public final List<Action> shortcuts;
 
     private IslandItem(Builder b) {
         id = b.id;
@@ -121,6 +129,11 @@ public final class IslandItem {
         output = b.output;
         seek = b.seek;
         dismiss = b.dismiss;
+        lyrics = b.lyrics;
+        note = b.note == null ? "" : b.note;
+        noteSymbol = b.noteSymbol;
+        shortcuts = b.shortcuts.isEmpty() ? Collections.emptyList()
+                : Collections.unmodifiableList(new ArrayList<>(b.shortcuts));
     }
 
     public boolean hasClock() {
@@ -212,6 +225,10 @@ public final class IslandItem {
         private Action output;
         private LongConsumer seek;
         private Runnable dismiss;
+        private LyricLines lyrics;
+        private String note;
+        private int noteSymbol;
+        private final List<Action> shortcuts = new ArrayList<>(4);
 
         public Builder(String id, String kind) {
             this.id = id;
@@ -254,6 +271,10 @@ public final class IslandItem {
             output = item.output;
             seek = item.seek;
             dismiss = item.dismiss;
+            lyrics = item.lyrics;
+            note = item.note;
+            noteSymbol = item.noteSymbol;
+            shortcuts.addAll(item.shortcuts);
         }
 
         public Builder title(String value) { title = value; return this; }
@@ -273,6 +294,20 @@ public final class IslandItem {
         public Builder wide(boolean value) { wide = value; return this; }
         public Builder seek(LongConsumer value) { seek = value; return this; }
         public Builder dismiss(Runnable value) { dismiss = value; return this; }
+        public Builder lyrics(LyricLines value) { lyrics = value; return this; }
+
+        public Builder note(String text, int symbolId) {
+            note = text;
+            noteSymbol = symbolId;
+            return this;
+        }
+
+        public Builder shortcut(Action value) {
+            if (value != null) {
+                shortcuts.add(value);
+            }
+            return this;
+        }
 
         public Builder extras(Action playerAction, Action route) {
             extra = playerAction;

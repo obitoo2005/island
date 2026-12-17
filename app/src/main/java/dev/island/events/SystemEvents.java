@@ -39,6 +39,7 @@ final class SystemEvents {
     private static final int BLUE = 0xff0a84ff;
     private static final int RED = 0xffff453a;
     private static final int YELLOW = 0xffffd60a;
+    private static final int GREEN = 0xff30d158;
 
     private final Context context;
     private final Handler handler;
@@ -53,6 +54,9 @@ final class SystemEvents {
     private int lastBattery = -1;
     private boolean lastPlugged;
     private boolean autoBrightness;
+    private boolean hotspotOn;
+    private static final String HOTSPOT_CHANGED = "android.net.wifi.WIFI_AP_STATE_CHANGED";
+    private static final int HOTSPOT_ENABLED = 13;
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
@@ -82,6 +86,19 @@ final class SystemEvents {
                 case Intent.ACTION_BATTERY_CHANGED:
                     battery(intent);
                     break;
+                case HOTSPOT_CHANGED: {
+                    boolean enabled = intent.getIntExtra("wifi_state", 0) == HOTSPOT_ENABLED;
+                    if (enabled == hotspotOn) break;
+                    hotspotOn = enabled;
+                    // The sticky broadcast repeats the current state on registration; stay quiet then.
+                    if (settled() && on(Prefs.EVENT_HOTSPOT)) {
+                        show("hotspot", "Hotspot", enabled ? "On" : "Off", Glyphs.HOTSPOT,
+                                enabled ? GREEN : GRAY, SHOWN);
+                    } else {
+                        changed.run();
+                    }
+                    break;
+                }
                 default:
                     break;
             }
@@ -150,6 +167,7 @@ final class SystemEvents {
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         filter.addAction(Intent.ACTION_BATTERY_CHANGED);
+        filter.addAction(HOTSPOT_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) {
             context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -165,6 +183,31 @@ final class SystemEvents {
             } catch (RuntimeException unavailable) {
                 // Without the network permission the notice simply never shows.
             }
+        }
+    }
+
+    /** While the hotspot is on, a small activity that stays on the island. */
+    IslandItem hotspot() {
+        if (!watching || !hotspotOn || !on(Prefs.EVENT_HOTSPOT)) return null;
+        return new IslandItem.Builder("hotspot", IslandItem.ACTIVITY)
+                .title("Hotspot")
+                .subtitle("Sharing this phone's connection")
+                .symbol(Glyphs.HOTSPOT)
+                .accent(GREEN)
+                .open(hotspotSettings())
+                .build();
+    }
+
+    private android.app.PendingIntent hotspotSettings() {
+        Intent intent = new Intent("android.settings.TETHER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return android.app.PendingIntent.getActivity(context, 40, intent,
+                android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** A wallet app said a payment went through. */
+    void paid(String detail) {
+        if (watching && on(Prefs.EVENT_PAY)) {
+            show("paid", "Paid", detail, Glyphs.CHECK, GREEN, 3_500L);
         }
     }
 

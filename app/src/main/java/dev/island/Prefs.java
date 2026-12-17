@@ -20,6 +20,16 @@ public final class Prefs {
     public static final String RECORDING = "recording";
     public static final String NETWORK_SPEED = "network_speed";
     public static final String DASHBOARD = "dashboard";
+    public static final String LYRICS = "lyrics";
+    public static final String WEATHER = "weather";
+    public static final String WEATHER_CITY = "weather_city";
+    public static final String WEATHER_FAHRENHEIT = "weather_fahrenheit";
+    public static final String STEPS = "steps";
+    public static final String PINNED = "pinned_apps";
+    public static final String HIDDEN_APPS = "hidden_apps";
+    public static final String HISTORY = "history";
+    public static final String CONTACT_PHOTOS = "contact_photos";
+    public static final String KEEP_ALIVE = "keep_alive";
 
     // Events
     public static final String EVENT_CHARGING = "event_charging";
@@ -32,6 +42,9 @@ public final class Prefs {
     public static final String EVENT_USB = "event_usb";
     public static final String EVENT_BRIGHTNESS = "event_brightness";
     public static final String EVENT_UNLOCK = "event_unlock";
+    public static final String EVENT_HOTSPOT = "event_hotspot";
+    public static final String EVENT_PAY = "event_pay";
+    public static final String HEADSET_BATTERY = "headset_battery";
 
     // Gestures
     public static final String TAP = "gesture_tap";
@@ -44,6 +57,8 @@ public final class Prefs {
     public static final String ACTION_EXPAND = "expand";
     public static final String ACTION_PLAY_PAUSE = "play_pause";
     public static final String ACTION_NONE = "none";
+    /** Scrolls the app on screen back to its top, like tapping an iPhone's status bar. */
+    public static final String ACTION_SCROLL_TOP = "scroll_top";
     public static final String SWIPE_SWITCH = "switch";
     public static final String SWIPE_TRACKS = "tracks";
 
@@ -54,6 +69,17 @@ public final class Prefs {
     public static final String HEIGHT = "height_percent";
     public static final String OUTLINE = "outline";
     public static final String MOTION = "motion";
+    public static final String COLOR = "capsule_color";
+    public static final String SHADOW = "shadow";
+    public static final String PLAYER_STYLE = "player_style";
+
+    public static final String COLOR_BLACK = "black";
+    public static final String COLOR_GRAPHITE = "graphite";
+    public static final String COLOR_MIDNIGHT = "midnight";
+    public static final String COLOR_PLUM = "plum";
+    public static final String COLOR_FOREST = "forest";
+    public static final String PLAYER_ARTWORK = "artwork";
+    public static final String PLAYER_VINYL = "vinyl";
 
     public static final String MOTION_LIVELY = "lively";
     public static final String MOTION_SMOOTH = "smooth";
@@ -73,7 +99,14 @@ public final class Prefs {
             case NETWORK_SPEED:
             case EVENT_UNLOCK:
             case OUTLINE:
+            case CONTACT_PHOTOS:
+            case KEEP_ALIVE:
+            case SHADOW:
                 return false;
+            case WEATHER_FAHRENHEIT: {
+                String country = java.util.Locale.getDefault().getCountry();
+                return "US".equals(country) || "LR".equals(country) || "MM".equals(country);
+            }
             default:
                 return true;
         }
@@ -90,10 +123,29 @@ public final class Prefs {
             case DOUBLE_TAP: fallback = ACTION_NONE; break;
             case SWIPE: fallback = SWIPE_SWITCH; break;
             case MOTION: fallback = MOTION_LIVELY; break;
+            case COLOR: fallback = COLOR_BLACK; break;
+            case PLAYER_STYLE: fallback = PLAYER_ARTWORK; break;
             default: fallback = ACTION_OPEN; break;
         }
         String value = preferences.getString(key, fallback);
         return value == null ? fallback : value;
+    }
+
+    /** Package names stored under {@code key}, such as pinned or hidden apps. */
+    public static java.util.Set<String> apps(SharedPreferences preferences, String key) {
+        java.util.Set<String> stored = preferences.getStringSet(key, null);
+        return stored == null ? java.util.Collections.emptySet() : new java.util.LinkedHashSet<>(stored);
+    }
+
+    /** The capsule's fill for a {@link #COLOR} choice. */
+    public static int capsule(String choice) {
+        switch (choice) {
+            case COLOR_GRAPHITE: return 0xff1c1c1e;
+            case COLOR_MIDNIGHT: return 0xff0b1a33;
+            case COLOR_PLUM: return 0xff2a0f2e;
+            case COLOR_FOREST: return 0xff0c2418;
+            default: return 0xff000000;
+        }
     }
 
     public static int number(SharedPreferences preferences, String key) {

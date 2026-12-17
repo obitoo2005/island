@@ -1,8 +1,29 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Wi-Fi connected and lost notices. Island has no internet permission. -->
+    <!-- Wi-Fi connected and lost notices. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Synced lyrics (LRCLIB), weather (Open-Meteo) and the update check (GitHub). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Weather for where you are, when no city is typed in. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Today's step count on the dashboard. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <!-- Headphone battery level. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Contact photos on message notices. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- The optional keep alive notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Pinned and hidden app pickers list launcher apps. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <!-- The dashboard's quick timers hand off to the clock app. -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <application
@@ -44,6 +65,25 @@
             <meta-data
                 android:name="android.accessibilityservice"
                 android:resource="@xml/island_service" />
+        </service>
+        <service
+            android:name=".KeepAlive"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the Dynamic Island overlay running when the battery saver would close it" />
+        </service>
+        <service
+            android:name=".IslandTile"
+            android:exported="true"
+            android:icon="@drawable/ic_island"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
         </service>
     </application>
 </manifest>

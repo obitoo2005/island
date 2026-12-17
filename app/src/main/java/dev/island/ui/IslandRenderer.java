@@ -516,6 +516,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.h = h;
         next.outline = Prefs.on(preferences, Prefs.OUTLINE);
         next.motion = Prefs.choice(preferences, Prefs.MOTION);
+        next.color = Prefs.capsule(Prefs.choice(preferences, Prefs.COLOR));
+        next.shadow = Prefs.on(preferences, Prefs.SHADOW);
+        next.vinyl = Prefs.PLAYER_VINYL.equals(Prefs.choice(preferences, Prefs.PLAYER_STYLE));
         next.idleW = Math.max(126f * s, hole == null ? 0f : hole.width() + h * 0.8f) * widthPercent / 100f;
         next.compactW = Math.min(screenWidth - 2f * margin, Math.max(232f * s, next.idleW + 2f * 46f * s));
         next.expandedW = screenWidth - 2f * margin;
@@ -727,6 +730,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 }
                 break;
             }
+            case Prefs.ACTION_SCROLL_TOP:
+                haptics.tick(touch);
+                dev.island.IslandHub.scrollToTop();
+                break;
             case Prefs.ACTION_NONE:
                 break;
             default:

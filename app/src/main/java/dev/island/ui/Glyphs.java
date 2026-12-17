@@ -42,6 +42,14 @@ public final class Glyphs {
     public static final int RECORD = 29;
     public static final int HEART = 30;
     public static final int BATTERY = 31;
+    public static final int SUN = 32;
+    public static final int CLOUD = 33;
+    public static final int RAIN = 34;
+    public static final int SNOW = 35;
+    public static final int STORM = 36;
+    public static final int HOTSPOT = 37;
+    public static final int CARD = 38;
+    public static final int STEPS = 39;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint solid = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -353,6 +361,80 @@ public final class Glyphs {
                 canvas.drawRoundRect(oval, 0.8f, 0.8f, fill);
                 oval.set(4.4f, 9.2f, 7.6f, 14.8f);
                 canvas.drawRoundRect(oval, 1.2f, 1.2f, fill);
+                break;
+            case SUN:
+                canvas.drawCircle(12f, 12f, 4.6f, fill);
+                stroke.setStrokeWidth(2f);
+                for (int i = 0; i < 8; i++) {
+                    double angle = Math.PI / 4.0 * i;
+                    float cos = (float) Math.cos(angle);
+                    float sin = (float) Math.sin(angle);
+                    canvas.drawLine(12f + cos * 7.4f, 12f + sin * 7.4f, 12f + cos * 9.8f, 12f + sin * 9.8f, stroke);
+                }
+                break;
+            case CLOUD:
+            case RAIN:
+            case SNOW:
+            case STORM: {
+                float lift = glyph == CLOUD ? 0f : -3.2f;
+                path.rewind();
+                path.addCircle(8.6f, 13.6f + lift, 4.4f, Path.Direction.CW);
+                path.addCircle(13.4f, 10.6f + lift, 5.6f, Path.Direction.CW);
+                path.addCircle(17.4f, 14.2f + lift, 3.8f, Path.Direction.CW);
+                oval.set(4.2f, 13.6f + lift, 21.2f, 18f + lift);
+                path.addRoundRect(oval, 2.2f, 2.2f, Path.Direction.CW);
+                canvas.drawPath(path, fill);
+                stroke.setStrokeWidth(1.9f);
+                if (glyph == RAIN) {
+                    canvas.drawLine(8.4f, 18.2f, 7.2f, 21.4f, stroke);
+                    canvas.drawLine(12.6f, 18.2f, 11.4f, 21.4f, stroke);
+                    canvas.drawLine(16.8f, 18.2f, 15.6f, 21.4f, stroke);
+                } else if (glyph == SNOW) {
+                    canvas.drawCircle(8f, 19.6f, 1.3f, fill);
+                    canvas.drawCircle(12.2f, 21.2f, 1.3f, fill);
+                    canvas.drawCircle(16.4f, 19.6f, 1.3f, fill);
+                } else if (glyph == STORM) {
+                    triangle(13.2f, 16.4f, 9.6f, 21.8f, 12.6f, 21f);
+                    canvas.drawPath(path, solid);
+                    triangle(12.6f, 21f, 11.8f, 23.6f, 15.2f, 19.2f);
+                    canvas.drawPath(path, solid);
+                }
+                break;
+            }
+            case HOTSPOT:
+                stroke.setStrokeWidth(2.1f);
+                canvas.drawCircle(12f, 12f, 2.2f, fill);
+                oval.set(6.6f, 6.6f, 17.4f, 17.4f);
+                canvas.drawArc(oval, 140f, 80f, false, stroke);
+                canvas.drawArc(oval, -40f, 80f, false, stroke);
+                oval.set(2.6f, 2.6f, 21.4f, 21.4f);
+                canvas.drawArc(oval, 140f, 80f, false, stroke);
+                canvas.drawArc(oval, -40f, 80f, false, stroke);
+                break;
+            case CARD:
+                oval.set(2.6f, 5.4f, 21.4f, 18.6f);
+                canvas.drawRoundRect(oval, 2.6f, 2.6f, fill);
+                {
+                    int keep = fill.getColor();
+                    fill.setColor(Color.BLACK);
+                    fill.setAlpha(Math.round(255f * clamped));
+                    oval.set(2.6f, 8.4f, 21.4f, 10.8f);
+                    canvas.drawRect(oval, fill);
+                    oval.set(5f, 14f, 10f, 15.6f);
+                    canvas.drawRoundRect(oval, 0.8f, 0.8f, fill);
+                    fill.setColor(keep);
+                    fill.setAlpha(a);
+                }
+                break;
+            case STEPS:
+                oval.set(5.4f, 3.2f, 10.6f, 12.8f);
+                canvas.drawOval(oval, fill);
+                oval.set(6.2f, 13.8f, 10f, 17.4f);
+                canvas.drawOval(oval, fill);
+                oval.set(13.4f, 7.2f, 18.6f, 16.8f);
+                canvas.drawOval(oval, fill);
+                oval.set(14.2f, 17.8f, 18f, 21.4f);
+                canvas.drawOval(oval, fill);
                 break;
             default:
                 canvas.drawCircle(12f, 12f, 4.2f, fill);

@@ -33,6 +33,10 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.AlarmClock;
+import android.provider.ContactsContract;
+import android.database.Cursor;
+import android.net.Uri;
+import android.Manifest;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.text.format.DateUtils;
@@ -67,6 +71,10 @@ public final class IslandListener extends NotificationListenerService {
     private static final long TRANSIENT = 3_000L;
     private static final long MESSAGE_SHOWN = 6_000L;
     /** Voice and screen recorders whose ongoing notification means "recording now". */
+    /** Wallet apps whose notifications after a tap-to-pay become a "Paid" notice. */
+    private static final Set<String> WALLETS = new HashSet<>(Arrays.asList(
+            "com.google.android.apps.walletnfcrel", "com.samsung.android.spay",
+            "com.samsung.android.samsungpay.gear", "com.paypal.android.p2pmobile"));
     private static final Set<String> RECORDERS = new HashSet<>(Arrays.asList(
             "com.google.android.apps.recorder", "com.sec.android.app.voicenote", "com.android.soundrecorder",
             "com.miui.screenrecorder", "com.coloros.soundrecorder", "com.oplus.soundrecorder",
@@ -128,6 +136,9 @@ public final class IslandListener extends NotificationListenerService {
     private Alarms alarms;
     private SystemEvents events;
     private NetworkRate rate;
+    private Lyrics lyrics;
+    private Weather weather;
+    private Steps steps;
     private IslandItem charge;
     private IslandItem ringer;
     private SharedPreferences preferences;
@@ -156,6 +167,10 @@ public final class IslandListener extends NotificationListenerService {
         alarms = new Alarms(this, main, this::scheduleRender);
         events = new SystemEvents(this, main, preferences, this::scheduleRender);
         rate = new NetworkRate(main, this::scheduleRender);
+        lyrics = new Lyrics(this::scheduleRender);
+        weather = new Weather(this, preferences, this::scheduleRender);
+        steps = new Steps(this, preferences);
+        if (Prefs.on(preferences, Prefs.KEEP_ALIVE)) dev.island.KeepAlive.start(this);
         IslandHub.setSources(this::scheduleRender);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
@@ -208,6 +223,7 @@ public final class IslandListener extends NotificationListenerService {
         headphones.setWatching(true);
         torch.setWatching(true);
         events.setWatching(true);
+        steps.setWatching(true);
         alarms.refresh(false);
         scheduleRender();
     }
@@ -223,6 +239,7 @@ public final class IslandListener extends NotificationListenerService {
         headphones.setWatching(false);
         torch.setWatching(false);
         events.setWatching(false);
+        steps.setWatching(false);
         alarms.stop();
         rate.setRunning(false);
         messages.clear();
@@ -267,9 +284,10 @@ public final class IslandListener extends NotificationListenerService {
         IslandItem previous = notifications.remove(sbn.getKey());
         Notification n = sbn.getNotification();
         if (n == null || n.visibility == Notification.VISIBILITY_SECRET
-                || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
+                || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0 || hidden(sbn.getPackageName())) {
             return previous != null;
         }
+        if (fresh && !sbn.isOngoing()) remember(sbn, n);
         if (!sbn.isOngoing()) {
             boolean shown = fresh && updateMessage(sbn);
             return previous != null || shown;
@@ -371,6 +389,24 @@ public final class IslandListener extends NotificationListenerService {
         return true;
     }
 
+    private boolean hidden(String pkg) {
+        return Prefs.apps(preferences, Prefs.HIDDEN_APPS).contains(pkg);
+    }
+
+    /** Keeps a short in-memory history, and turns wallet receipts into a "Paid" notice. */
+    private void remember(StatusBarNotification sbn, Notification n) {
+        String pkg = sbn.getPackageName();
+        if (getPackageName().equals(pkg)) return;
+        String title = text(n.extras.getCharSequence(Notification.EXTRA_TITLE), "");
+        String body = text(n.extras.getCharSequence(Notification.EXTRA_TEXT), "");
+        if (title.isEmpty() && body.isEmpty()) return;
+        if (on(Prefs.HISTORY)) History.add(sbn.getPostTime(), appLabel(pkg), title, body);
+        if (WALLETS.contains(pkg) && !Notification.CATEGORY_MESSAGE.equals(n.category)) {
+            String amount = Messages.amount(title + " " + body);
+            if (amount != null) events.paid(amount);
+        }
+    }
+
     private void describeCall(IslandItem.Builder item, Notification n, boolean chronometer) {
         Bundle e = n.extras;
         Person caller = null;
@@ -382,6 +418,7 @@ public final class IslandListener extends NotificationListenerService {
             caller = null;
         }
         Drawable avatar = load(caller != null && caller.getIcon() != null ? caller.getIcon() : n.getLargeIcon());
+        if (avatar == null && caller != null) avatar = contactPhoto(caller.getUri());
         if (avatar != null) item.avatar(avatar);
         if (caller != null && caller.getName() != null && caller.getName().length() > 0) {
             item.title(caller.getName().toString());
@@ -390,6 +427,31 @@ public final class IslandListener extends NotificationListenerService {
         int type = e.getInt("android.callType", 0);
         boolean ringing = type == 1 || type == 0 && n.fullScreenIntent != null && !chronometer;
         item.banner(ringing);
+    }
+
+    /** The caller's picture from Contacts, when that is turned on and allowed. */
+    private Drawable contactPhoto(String uri) {
+        if (uri == null || !on(Prefs.CONTACT_PHOTOS)
+                || checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return null;
+        }
+        Uri lookup;
+        if (uri.startsWith("tel:")) {
+            lookup = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI,
+                    Uri.encode(uri.substring(4)));
+        } else if (uri.startsWith("content://com.android.contacts")) {
+            lookup = Uri.parse(uri);
+        } else {
+            return null;
+        }
+        String[] columns = {ContactsContract.Contacts.PHOTO_URI};
+        try (Cursor cursor = getContentResolver().query(lookup, columns, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) return null;
+            String photo = cursor.getString(0);
+            return photo == null ? null : load(Icon.createWithContentUri(photo));
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
     }
 
     private static boolean isRecording(String pkg, String title, String detail, boolean chronometer) {
@@ -650,6 +712,12 @@ public final class IslandListener extends NotificationListenerService {
                 if (artist.isEmpty()) artist = text(metadata.getText(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE), "");
             }
             String pkg = controller.getPackageName();
+            if (hidden(pkg)) return null;
+            String album = metadata == null ? "" : text(metadata.getText(MediaMetadata.METADATA_KEY_ALBUM), "");
+            dev.island.ui.LyricLines words = on(Prefs.LYRICS) && !title.isEmpty()
+                    ? lyrics.lookup(title, artist, album, metadata == null ? 0L
+                            : Math.max(0L, metadata.getLong(MediaMetadata.METADATA_KEY_DURATION)))
+                    : null;
             if (title.isEmpty()) title = appLabel(pkg);
             long duration = metadata == null ? 0L : Math.max(0L, metadata.getLong(MediaMetadata.METADATA_KEY_DURATION));
             long actions = state.getActions();
@@ -688,6 +756,7 @@ public final class IslandListener extends NotificationListenerService {
                     .controls(back, toggle, forward)
                     .extras(extra, route)
                     .seek(seekable ? controls::seekTo : null)
+                    .lyrics(words)
                     .build();
         }
     }
@@ -816,6 +885,8 @@ public final class IslandListener extends NotificationListenerService {
         if (headphone != null) items.add(headphone);
         IslandItem notice = events.current();
         if (notice != null) items.add(notice);
+        IslandItem hotspot = events.hotspot();
+        if (hotspot != null) items.add(hotspot);
         if (on(Prefs.TORCH)) {
             IslandItem light = torch.item();
             if (light != null) items.add(light);
@@ -880,9 +951,15 @@ public final class IslandListener extends NotificationListenerService {
     private IslandItem dashboard() {
         long now = System.currentTimeMillis();
         BatteryManager battery = getSystemService(BatteryManager.class);
+        String date = DateUtils.formatDateTime(this, now, DateUtils.FORMAT_SHOW_WEEKDAY
+                | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_NO_YEAR | DateUtils.FORMAT_ABBREV_WEEKDAY);
+        int walked = steps.today();
+        if (walked >= 0) {
+            date += " · " + java.text.NumberFormat.getIntegerInstance().format(walked) + " steps";
+        }
         IslandItem.Builder panel = new IslandItem.Builder("dashboard", IslandItem.DASHBOARD)
-                .title(DateUtils.formatDateTime(this, now, DateUtils.FORMAT_SHOW_WEEKDAY
-                        | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_NO_YEAR))
+                .title(date)
+                .note(weather.summary(), weather.symbol())
                 .subtitle(alarms.summary())
                 .level(batteryLevel())
                 .accent(battery != null && battery.isCharging() ? 0xff30d158 : 0)
@@ -893,6 +970,14 @@ public final class IslandListener extends NotificationListenerService {
         }
         panel.action(new IslandItem.Action("5 min", IslandItem.Action.DEFAULT, timer(5), null));
         panel.action(new IslandItem.Action("15 min", IslandItem.Action.DEFAULT, timer(15), null));
+        int code = 200;
+        for (String pkg : Prefs.apps(preferences, Prefs.PINNED)) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch == null) continue;
+            panel.shortcut(new IslandItem.Action(appLabel(pkg), IslandItem.Action.DEFAULT,
+                    activity(code++, launch), null, appIcon(pkg)));
+            if (code == 204) break;
+        }
         return panel.build();
     }
 
