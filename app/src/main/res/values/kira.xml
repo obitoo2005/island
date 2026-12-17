@@ -40,4 +40,9 @@
     <string name="kira_motion">Soft expansion animation</string>
     <string name="kira_glass">Liquid glass look</string>
     <string name="kira_updates">Check for updates</string>
+    <string name="alarm_wake">Wake up %1$s</string>
+    <string name="alarm_sleep">%1$s of sleep</string>
+    <string name="kira_alarm">Next alarm at night</string>
+    <string name="kira_alarm_set">Alarm set banner</string>
+    <string name="island_tile">Island</string>
 </resources>

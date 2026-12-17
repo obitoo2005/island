@@ -304,6 +304,8 @@ public final class SettingsActivity extends Activity {
         toggle(getString(R.string.kira_dnd), "notice_dnd", true);
         toggle(getString(R.string.kira_pay), "notice_pay", true);
         toggle(getString(R.string.kira_torch), "notice_torch", true);
+        toggle(getString(R.string.kira_alarm), "notice_alarm", true);
+        toggle(getString(R.string.kira_alarm_set), "notice_alarm_set", true);
         toggle(getString(R.string.kira_unlock), "notice_unlock", false);
         toggle(getString(R.string.kira_face), "face_unlock", true);
         toggle(getString(R.string.kira_lyrics), "lyrics", false);

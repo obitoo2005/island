@@ -57,6 +57,13 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the notification island on screen while other apps run" />
         </service>
+        <service android:name="dev.island.IslandTile"
+            android:exported="true" android:icon="@drawable/ic_island"
+            android:label="@string/island_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE"/>
+            </intent-filter>
+        </service>
         <service android:name="dev.island.PrivacyTile"
             android:exported="true" android:icon="@drawable/ic_privacy"
             android:label="@string/privacy_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

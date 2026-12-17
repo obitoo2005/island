@@ -141,6 +141,11 @@ public final class IslandListener extends NotificationListenerService {
                 if (active) showCharge();
             } else if (Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
                 clearCharge.run();
+            } else if (android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED.equals(action)) {
+                if (active) {
+                    alarms.refresh(preferences.getBoolean("notice_alarm_set", true));
+                    scheduleRender();
+                }
             } else if (AudioManager.RINGER_MODE_CHANGED_ACTION.equals(action)) {
                 if (active && !isInitialStickyBroadcast()) {
                     showRinger(intent.getIntExtra(AudioManager.EXTRA_RINGER_MODE, -1));
@@ -158,6 +163,12 @@ public final class IslandListener extends NotificationListenerService {
     private SystemEvents events;
     private Torch torch;
     private Lyrics lyrics;
+    private Alarms alarms;
+    private static final java.util.Set<String> WALLETS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.google.android.apps.walletnfcrel", "com.samsung.android.spay",
+            "com.samsung.android.samsungpay.gear", "com.paypal.android.p2pmobile"));
+    private static final java.util.regex.Pattern AMOUNT = java.util.regex.Pattern.compile(
+            "[$€£¥₹₽]\\s?\\d(?:[\\d.,]*\\d)?|\\d(?:[\\d.,]*\\d)?\\s?(?:USD|EUR|GBP|INR|RUB|TRY|UAH|IDR|BRL|€|₽|₹|zł|kr)");
     private IslandItem charge;
     private IslandItem ringer;
     private SharedPreferences preferences;
@@ -193,6 +204,7 @@ public final class IslandListener extends NotificationListenerService {
         events = new SystemEvents(this, main, preferences, this::scheduleRender);
         torch = new Torch(this, this::scheduleRender);
         lyrics = new Lyrics(this::scheduleRender);
+        alarms = new Alarms(this, main, this::scheduleRender);
         if (preferences.getBoolean("keep_alive", false)) dev.island.KeepAlive.start(this);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
@@ -203,6 +215,7 @@ public final class IslandListener extends NotificationListenerService {
         filter.addAction(Intent.ACTION_POWER_CONNECTED);
         filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
         filter.addAction(AudioManager.RINGER_MODE_CHANGED_ACTION);
+        filter.addAction(android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -269,6 +282,7 @@ public final class IslandListener extends NotificationListenerService {
         headphones.setWatching(true);
         events.setWatching(true);
         torch.setWatching(true);
+        alarms.refresh(false);
         scheduleRender();
     }
 
@@ -291,6 +305,7 @@ public final class IslandListener extends NotificationListenerService {
         headphones.setWatching(false);
         events.setWatching(false);
         torch.setWatching(false);
+        alarms.stop();
         main.removeCallbacks(retryMedia);
         main.removeCallbacks(mediaHint);
         mediaWatch.stop();
@@ -394,6 +409,12 @@ public final class IslandListener extends NotificationListenerService {
                 if (posted) Diagnostics.record(pkg, blocked ? Reason.EXCLUDED : Reason.HIDDEN);
                 remove(key);
                 return;
+            }
+            if (posted && WALLETS.contains(pkg) && !Notification.CATEGORY_MESSAGE.equals(n.category)) {
+                CharSequence wt = n.extras.getCharSequence(Notification.EXTRA_TITLE);
+                CharSequence wb = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+                java.util.regex.Matcher paid = AMOUNT.matcher((wt == null ? "" : wt) + " " + (wb == null ? "" : wb));
+                if (paid.find()) events.paid(paid.group().trim());
             }
             // Messaging posts, including ongoing conversations with progress or a clock,
             // must pass through the alert policy before any content reaches drawing or TalkBack.
@@ -1300,6 +1321,10 @@ public final class IslandListener extends NotificationListenerService {
         if (hotspot != null) items.add(hotspot);
         IslandItem light = preferences.getBoolean("notice_torch", true) ? torch.current() : null;
         if (light != null) items.add(light);
+        IslandItem alarmBanner = alarms.banner();
+        if (alarmBanner != null) items.add(alarmBanner);
+        IslandItem upcoming = preferences.getBoolean("notice_alarm", true) ? alarms.upcoming() : null;
+        if (upcoming != null) items.add(upcoming);
         long expiry = Long.MAX_VALUE;
         for (Session session : players.values()) {
             IslandItem item;
