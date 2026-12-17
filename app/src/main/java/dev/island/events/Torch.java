@@ -85,6 +85,22 @@ final class Torch {
                 .build();
     }
 
+    boolean available() {
+        return cameras != null && cameraId != null;
+    }
+
+    boolean on() {
+        return on;
+    }
+
+    void toggle() {
+        try {
+            cameras.setTorchMode(cameraId, !on);
+        } catch (CameraAccessException | RuntimeException ignored) {
+            // The camera is busy.
+        }
+    }
+
     private void turnOff() {
         try {
             cameras.setTorchMode(cameraId, false);

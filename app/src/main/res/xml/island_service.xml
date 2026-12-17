@@ -3,7 +3,7 @@
     android:description="@string/service_description"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault"
-    android:canRetrieveWindowContent="false"
+    android:canRetrieveWindowContent="true"
     android:isAccessibilityTool="false"
     android:notificationTimeout="1000"
     android:settingsActivity="dev.island.MainActivity" />

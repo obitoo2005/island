@@ -78,7 +78,9 @@ final class IslandView extends View {
         float gap;
         float availableHeight;
         int speed, bounce, rounding;
-        boolean glow, shadow, tint, economy, soft, glass;
+        boolean glow, shadow, tint, economy, soft, glass, vinyl;
+        /** The island's fill colour; black unless a colour was picked. */
+        int color = Color.BLACK;
     }
 
     static final class Hit {
@@ -902,7 +904,7 @@ final class IslandView extends View {
         boolean tinted = m.tint && mode == EXPANDED && primary != null
                 && IslandItem.MEDIA.equals(primary.kind) && primary.artwork != null;
         fill.setColor(tinted ? Color.rgb(Color.red(hue) / 7, Color.green(hue) / 7, Color.blue(hue) / 7)
-                : Color.BLACK);
+                : m.color);
         fill.setAlpha(Math.round((m.glass && !tinted ? 0.68f * 255f : 255f) * alpha));
         canvas.drawRoundRect(shape, radius, radius, fill);
         if (m.glass) {
@@ -990,7 +992,7 @@ final class IslandView extends View {
         float d = bubbleD.value * bubblePress.value;
         float cx = bubbleX.value;
         float cy = m.top + m.h / 2f;
-        fill.setColor(Color.BLACK);
+        fill.setColor(m.color);
         fill.setAlpha(Math.round(255f * alpha));
         canvas.drawCircle(cx, cy, d / 2f, fill);
 
@@ -1811,6 +1813,11 @@ final class IslandView extends View {
     private String[] activityLines(IslandItem item, float width) {
         body.setTextSize(14f * m.cardScale);
         float textWidth = width - (18f + 46f + 12f + 18f) * m.cardScale;
+        int newline = item.subtitle.indexOf('\n');
+        if (newline >= 0) {
+            return new String[]{fit(item.subtitle.substring(0, newline), body, textWidth),
+                    fit(item.subtitle.substring(newline + 1), body, textWidth)};
+        }
         int separator = item.subtitle.indexOf(" · ");
         if (separator > 0 && body.measureText(item.subtitle) > textWidth) {
             String first = item.subtitle.substring(0, separator);
@@ -1837,6 +1844,8 @@ final class IslandView extends View {
                 default -> radius;
             };
         }
+        boolean disc = m.vinyl && IslandItem.MEDIA.equals(item.kind);
+        if (disc) radius = size / 2f;
         Bitmap bitmap = item.artwork;
         if (bitmap != null && !bitmap.isRecycled()) {
             if (layer.shaderSource != bitmap) {
@@ -1847,12 +1856,24 @@ final class IslandView extends View {
             matrix.setScale(scale, scale);
             matrix.postTranslate(x - (bitmap.getWidth() * scale - size) / 2f,
                     y - (bitmap.getHeight() * scale - size) / 2f);
+            if (disc) {
+                // A record turning at 33 1/3 rpm while the track plays.
+                matrix.postRotate((position(item) % 1800L) * 0.2f, x + size / 2f, y + size / 2f);
+            }
             layer.shader.setLocalMatrix(matrix);
             art.setShader(layer.shader);
             art.setAlpha(Math.round(255f * a));
             box.set(x, y, x + size, y + size);
             canvas.drawRoundRect(box, radius, radius, art);
             art.setShader(null);
+            if (disc) {
+                float c = size / 2f;
+                paint(line, 0x30ffffff, a);
+                line.setStrokeWidth(Math.max(1f, size * 0.015f));
+                canvas.drawCircle(x + c, y + c, c * 0.62f, line);
+                paint(fill, Color.BLACK, a);
+                canvas.drawCircle(x + c, y + c, c * 0.16f, fill);
+            }
         } else if (item.icon != null) {
             drawable(canvas, item.icon, x, y, size, a, 0);
         } else {

@@ -26,6 +26,23 @@ public final class IslandHub {
 
     private IslandHub() {}
 
+    /** The id of the card the idle island opens into when tapped. */
+    public static final String DASHBOARD = "dashboard";
+    private static Runnable idleTap;
+
+    /** The notification listener builds the dashboard card when the idle island is tapped. */
+    public static void onIdleTap(Runnable action) {
+        idleTap = action;
+    }
+
+    public static void idleTapped() {
+        if (idleTap != null) idleTap.run();
+    }
+
+    public static boolean dashboardEnabled(android.content.Context context) {
+        return idleTap != null && IslandConfig.prefs(context).getBoolean("dashboard", true);
+    }
+
     public static void publish(List<IslandItem> items, boolean present) {
         publish(items, present, 0);
     }

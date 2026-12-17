@@ -1,39 +1,306 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
-    <string name="app_name">Island</string>
-    <string name="intro">आपकी स्क्रीन के ऊपर Dynamic Island में संगीत, कॉल, टाइमर और रास्ते की जानकारी।</string>
-    <string name="enable_island">Island चालू करें</string>
-    <string name="show_idle">कुछ न चलने पर भी island दिखाएँ</string>
-    <string name="using_island">Island का इस्तेमाल</string>
-    <string name="gestures">App खोलने के लिए island पर टैप करें। जानकारी और controls के लिए दबाकर रखें या नीचे खींचें। दो गतिविधियों के बीच बदलने के लिए बगल में स्वाइप करें। बंद करने के लिए ऊपर स्वाइप करें या बाहर टैप करें। कुछ न चलने पर समय, बैटरी और shortcuts के लिए island को छुएँ। हर gesture क्या करे, यह आप नीचे बदल सकते हैं।</string>
+    <string name="local_output">यह डिवाइस</string>
+    <string name="remote_output">रिमोट प्लेबैक</string>
+    <string name="unfavorite">पसंदीदा से हटाएँ</string>
+    <string name="like">पसंद</string>
+    <string name="unlike">पसंद हटाएँ</string>
+    <string name="charging">चार्ज हो रहा है</string>
+    <string name="charge_eta">%1$s तक पूरा</string>
+    <string name="silent">साइलेंट</string>
+    <string name="vibrate">कंपन</string>
+    <string name="ring">रिंग</string>
+    <string name="new_notification">नई सूचना</string>
+    <string name="grouped_title">%1$d · %2$s</string>
+    <string name="queued_title">+%1$d  %2$s</string>
+    <string name="previous_activity">पिछली गतिविधि</string>
+    <string name="next_activity">अगली गतिविधि</string>
+    <string name="pin">पिन करें</string>
+    <string name="unpin">पिन हटाएँ</string>
+    <string name="stack_position">%2$d में से %1$d</string>
+    <string name="stack_count">%1$d / %2$d</string>
+    <string name="stack_more">+%1$d</string>
+    <string name="pinned">%1$s पिन किया</string>
+    <string name="unpinned">%1$s से पिन हटाया</string>
+    <string name="show_details">विवरण दिखाएँ</string>
+    <string name="collapse">बंद करें</string>
+    <string name="reply">जवाब</string>
+    <string name="a11y_progress">चल रहा है</string>
+    <string name="a11y_expanded">खुला हुआ</string>
+    <string name="a11y_also">साथ में %1$s</string>
+    <string name="a11y_microphone">माइक्रोफ़ोन चालू</string>
+    <string name="a11y_camera">कैमरा इस्तेमाल में</string>
+    <string name="a11y_reply">जवाब दे सकते हैं</string>
+    <string name="seek_back">10 सेकंड पीछे</string>
+    <string name="seek_forward">10 सेकंड आगे</string>
+    <string name="dismiss">हटाएँ</string>
+    <string name="open_to_reply">जवाब देने के लिए ऐप खोलें</string>
+    <string name="intro">आपके कैमरे के आसपास सूचनाएँ, संगीत और लाइव गतिविधियाँ।</string>
+    <string name="enable_island">Andronymic चालू करें</string>
+    <string name="show_idle">खाली पिल दिखती रहे</string>
+    <string name="using_island">आइलैंड का इस्तेमाल</string>
+    <string name="gestures">ऐप खोलने के लिए आइलैंड पर टैप करें। विवरण और बटन के लिए दबाकर रखें या नीचे खींचें। गतिविधि बदलने के लिए बगल में स्वाइप करें। बंद करने के लिए ऊपर स्वाइप करें या बाहर टैप करें।</string>
     <string name="try_sample">नमूना गतिविधियाँ आज़माएँ</string>
-    <string name="sample_started">नमूना संगीत और टाइमर दो मिनट के लिए island पर हैं। कुछ सेकंड में एक नमूना संदेश आएगा।</string>
-    <string name="state_off">बंद है। तैयार हों तो Island चालू करें।</string>
-    <string name="state_ready">चालू है। कोई समर्थित गतिविधि शुरू होने पर island दिखता है।</string>
-    <string name="island_grant">Accessibility में Island चालू करें</string>
-    <string name="island_manage">Accessibility · चालू</string>
-    <string name="listener_grant">Notification की पहुँच दें</string>
-    <string name="listener_manage">Notification की पहुँच · मिली हुई</string>
-    <string name="settings_unavailable">Android Settings खोलें और यह अनुमति खोजें।</string>
-    <string name="service_description">Status bar के ऊपर Dynamic Island बनाता है और उसके touch संभालता है। Island कोई accessibility event नहीं माँगता। वह स्क्रीन सिर्फ़ तब पढ़ता है और list स्क्रॉल करता है जब आप Scroll to top gesture चुनते हैं।</string>
-    <string name="recovery_channel">Island की स्थिति</string>
-    <string name="recovery_title">Island रुका हुआ है</string>
-    <string name="recovery_restart">Android ने Island की accessibility service रोक दी। यहाँ टैप करें, Island खोलें, उसे बंद करें और फिर चालू करें।</string>
-    <string name="recovery_enable">Island चालू है पर अभी दिख नहीं सकता। यहाँ टैप करें, Island खोलें और उसे चालू करें।</string>
-    <string name="reply">जवाब दें</string>
-    <string name="reply_to">%s को जवाब</string>
+    <string name="sample_started">नमूना संगीत और टाइमर दो मिनट के लिए आइलैंड पर हैं।</string>
+    <string name="state_off">सेटअप शुरू करने के लिए इसे चालू करें।</string>
+    <string name="state_ready">आपका आइलैंड तैयार है।</string>
+    <string name="island_grant">एक्सेसिबिलिटी चालू करें</string>
+    <string name="island_manage">एक्सेसिबिलिटी  ·  चालू</string>
+    <string name="listener_grant">सूचना अनुमति दें</string>
+    <string name="listener_manage">सूचना अनुमति  ·  चालू</string>
+    <string name="settings_unavailable">Android सेटिंग खोलें और यह अनुमति खोजें।</string>
+    <string name="service_description">Andronymic स्टेटस बार के ऊपर एक इंटरैक्टिव पिल बनाता है। ऊपर तक स्क्रॉल चालू करने पर, यह सिर्फ़ तब स्क्रीन पर खुले ऐप की स्क्रॉल होने वाली सूची ढूँढता है जब आप खाली आइलैंड पर टैप करते या दबाकर रखते हैं, और उसे ऊपर ले जाता है। यह और कुछ नहीं पढ़ता और कुछ नहीं रखता।</string>
+    <string name="recovery_channel">Andronymic स्थिति</string>
+    <string name="recovery_title">Andronymic रुका हुआ है</string>
+    <string name="recovery_restart">Android ने एक्सेसिबिलिटी सेवा रोक दी। यहाँ टैप करें, Andronymic चुनें, फिर सेवा बंद करके दोबारा चालू करें।</string>
+    <string name="recovery_enable">आइलैंड दिखाने के लिए यहाँ टैप करें और एक्सेसिबिलिटी में Andronymic चालू करें।</string>
+    <string name="customize">Andronymic को अपने हिसाब से बनाएँ</string>
+    <string name="about">बारे में</string>
+    <string name="about_title">Andronymic के बारे में</string>
+    <string name="back">वापस</string>
+    <string name="version">संस्करण</string>
+    <string name="build_number">बिल्ड</string>
+    <string name="android_version">Android</string>
+    <string name="unknown_value">उपलब्ध नहीं</string>
+    <string name="about_privacy">Andronymic कैसे काम करता है</string>
+    <string name="about_access">एक्सेसिबिलिटी से Andronymic दूसरे ऐप के ऊपर आइलैंड बनाता है। यह स्क्रीन सिर्फ़ ऊपर तक स्क्रॉल के लिए पढ़ता है, और तभी जब आप उसे चालू करें।</string>
+    <string name="about_notifications">Andronymic सूचनाएँ इसी डिवाइस पर संभालता है। जवाब भेजने पर असली ऐप उसे पहुँचाता है।</string>
+    <string name="preview_disabled">प्रीव्यू के लिए Andronymic चालू करें।</string>
+    <string name="preview_setup">पहले Andronymic और उसकी एक्सेसिबिलिटी सेवा चालू करें।</string>
+    <string name="privacy_help">स्क्रीन साझा करते समय आइलैंड छिपाएँ। Android की सूचनाएँ दिखती रहती हैं। एक टैप के लिए क्विक सेटिंग में Andronymic प्राइवेसी जोड़ें।</string>
+    <string name="privacy_description">%1$s %2$s</string>
+    <string name="privacy_hidden">सामग्री छिपी है</string>
+    <string name="privacy_off">बंद</string>
+    <string name="indicators_help">नारंगी का मतलब माइक्रोफ़ोन चालू है या कॉल म्यूट नहीं है। कैमरा इस्तेमाल में हो तो हरा पहले दिखता है। Andronymic कभी कोई सेंसर नहीं खोलता।</string>
+    <string name="exclude_title">Andronymic से हटाएँ</string>
+    <string name="excluded_label">Andronymic से हटाया गया</string>
+    <string name="reply_window">Andronymic जवाब</string>
+    <string name="touch_window">Andronymic बटन</string>
+    <string name="state_connecting">Android के जुड़ने का इंतज़ार…</string>
+    <string name="setup_detail">अगर आप असली Island इस्तेमाल करते हैं तो पहले उसका ओवरले बंद करें।</string>
+    <string name="state_draw">आइलैंड दिखाने के लिए एक्सेसिबिलिटी चाहिए।</string>
+    <string name="state_listen">संदेश और लाइव गतिविधियों के लिए एक और कदम।</string>
+    <string name="step_draw">कदम 2 / 3</string>
+    <string name="step_listen">कदम 3 / 3</string>
+    <string name="title_draw">आइलैंड दिखाएँ</string>
+    <string name="title_listen">अपनी सूचनाएँ जोड़ें</string>
+    <string name="hint_draw">Andronymic स्टेटस बार के ऊपर बनाने के लिए एक्सेसिबिलिटी इस्तेमाल करता है। यह स्क्रीन सिर्फ़ ऊपर तक स्क्रॉल के लिए पढ़ता है, अगर आप उसे चालू करें।</string>
+    <string name="hint_listen">सूचना अनुमति से Andronymic संदेश, संगीत और लाइव गतिविधियों के लिए आपकी सूचनाएँ पढ़ता है। वे इसी फ़ोन पर रहती हैं।</string>
+    <string name="action_draw">सेटिंग में Andronymic चुनें और चालू करें। फिर यहाँ लौटें।</string>
+    <string name="action_listen">Andronymic चुनें, अनुमति दें और यहाँ लौटें।</string>
+    <string name="manage_access">अनुमतियाँ संभालें</string>
+    <string name="hide_access">अनुमतियाँ छिपाएँ</string>
+    <string name="optional_alerts">रिकवरी अलर्ट की अनुमति दें (वैकल्पिक)</string>
+    <string name="alerts_help">Android आइलैंड रोक दे तो अलर्ट पाएँ।</string>
+    <string name="state_paused">Android अभी नहीं जुड़ा। अनुमतियाँ जाँचें या Andronymic फिर खोलें।</string>
+    <string name="state_hidden">तैयार। कोई गतिविधि शुरू होने पर आइलैंड दिखेगा।</string>
+    <string name="use_access">प्रीव्यू आज़माने के लिए एक्सेसिबिलिटी चालू करें।</string>
+    <string name="test_haptics">कंपन जाँचें</string>
+    <string name="width_auto">अपने आप · %1$d%%</string>
+    <string name="width_manual">%1$d%%  ↺</string>
+    <string name="excluded_count">हटाए गए ऐप · %1$d ›</string>
+    <string name="privacy_tile">Andronymic प्राइवेसी</string>
+    <string name="sharing_private">प्राइवेसी मोड चालू है। इसे Andronymic की सेटिंग या क्विक सेटिंग में बंद करें।</string>
+    <string name="profiles_hint">प्रोफ़ाइल में दिखावट, इशारे, समय और ऐप नियम रहते हैं। लोड करने पर ये सेटिंग बदल जाती हैं। मुख्य स्विच, गेम मोड, हाथ वाली प्राइवेसी, जाँच और Android अनुमतियाँ वैसी ही रहती हैं।</string>
+    <string name="profiles_local">इस फ़ोन पर सेव</string>
+    <string name="profiles_empty">अभी कोई प्रोफ़ाइल सेव नहीं है।</string>
+    <string name="profile_save">मौजूदा सेटअप सेव करें</string>
+    <string name="profile_name">प्रोफ़ाइल का नाम</string>
+    <string name="profile_limit">नया नाम रखें या कोई प्रोफ़ाइल मिटाएँ। ज़्यादा से ज़्यादा 20 प्रोफ़ाइल रख सकते हैं।</string>
+    <string name="profile_saved">प्रोफ़ाइल सेव हो गई</string>
+    <string name="profile_loaded">सेटिंग लागू हो गई</string>
+    <string name="profile_delete">मिटाएँ</string>
+    <string name="profile_delete_prompt">इस फ़ोन से %1$s मिटाएँ?</string>
+    <string name="profile_overwrite">%1$s को मौजूदा सेटिंग से बदलें?</string>
+    <string name="profile_replace">बदलें</string>
+    <string name="profile_apply">ये सेटिंग लागू करें?</string>
+    <string name="profile_confirm">इससे आपकी दिखावट, समय, संदेश प्राइवेसी और ऐप नियम बदल जाएँगे। वापस आना चाहें तो पहले मौजूदा सेटअप सेव कर लें।</string>
+    <string name="profile_apply_action">लागू करें</string>
+    <string name="profile_export">सेटिंग एक्सपोर्ट करें</string>
+    <string name="profile_import">सेटिंग इंपोर्ट करें</string>
+    <string name="profile_help">JSON फ़ाइल में आपके नियमों वाले ऐप के नाम होते हैं। कोई संदेश, आर्टवर्क या अनुमति एक्सपोर्ट नहीं होती। कोई निजी जगह चुनें।</string>
+    <string name="profile_exported">सेटिंग एक्सपोर्ट हो गई</string>
+    <string name="profile_error">यह सेटिंग फ़ाइल पढ़ी या लिखी नहीं जा सकी। फ़ाइल जाँचकर फिर कोशिश करें।</string>
+    <string name="profile_invalid">सेटिंग फ़ाइल सही नहीं है। आपकी सेटिंग नहीं बदली।</string>
+    <string name="profile_transfer">सेटिंग ले जाएँ</string>
+    <string name="studio">प्रीव्यू स्टूडियो</string>
+    <string name="studio_hint">आइलैंड पर दो मिनट आज़माने के लिए एक नमूना चुनें। खोलने के लिए पिल दबाकर रखें। असली कॉल आने पर प्रीव्यू बंद हो जाता है।</string>
+    <string name="preview_music">संगीत का प्रीव्यू</string>
+    <string name="stop_preview">प्रीव्यू रोकें</string>
+    <string name="reset_preview">प्रीव्यू रीसेट करें</string>
+    <string name="preview_call">प्रीव्यू से पहले कॉल खत्म करें।</string>
+    <string name="preview_none">नमूना चुनें</string>
+    <string name="preview_active">%1$s का प्रीव्यू</string>
+    <string name="preview_private">गतिविधियों का प्रीव्यू देखने के लिए प्राइवेसी मोड बंद करें।</string>
+    <string name="sample_no_close">यहाँ के बटन सिर्फ़ नमूना डेटा बदलते हैं।</string>
+    <string name="play">चलाएँ</string>
+    <string name="pause">रोकें</string>
+    <string name="resume">फिर चलाएँ</string>
+    <string name="skip_previous">पिछला</string>
+    <string name="skip_next">अगला</string>
+    <string name="cancel">रद्द करें</string>
+    <string name="paused">रुका हुआ</string>
+    <string name="decline">मना करें</string>
+    <string name="answer">उठाएँ</string>
+    <string name="sample_call">नमूना कॉल</string>
+    <string name="end_call">कॉल काटें</string>
+    <string name="shuffle">शफ़ल</string>
+    <string name="repeat">रिपीट</string>
+    <string name="favorite">पसंदीदा</string>
+    <string name="timer">टाइमर</string>
+    <string name="headphones">हेडफ़ोन</string>
+    <string name="connected">जुड़ गया</string>
+    <string name="sample_earbuds">Studio Buds</string>
+    <string name="sample_minutes">12 मिनट</string>
+    <string name="sender_visible">भेजने वाला और संदेश दिखाएँ</string>
+    <string name="sender_visible_help">स्क्रीनशॉट और रिकॉर्डिंग में आइलैंड भी आता है। संदेश की झलक छिपाने के लिए इसे बंद करें।</string>
+    <string name="card_duration">कार्ड कितनी देर दिखे</string>
+    <string name="styles_help">अलग-अलग ऐप के लिए कार्ड का स्टाइल बदलें। सामान्य फ़िल्टर फिर भी लागू रहेंगे।</string>
+    <string name="quick_reply">तुरंत जवाब</string>
+    <string name="quick_reply_help">समर्थित संदेशों पर जवाब का तीर दिखाएँ। आपका लिखा सिर्फ़ भेजें वाला तीर ही भेजता है।</string>
+    <string name="try_reply">नमूना जवाब आज़माएँ</string>
+    <string name="sample_reply_app">नमूना</string>
+    <string name="sample_reply_done">यह सिर्फ़ नमूना था। कुछ नहीं भेजा गया।</string>
+    <string name="exclude_help">हटाए गए ऐप अलर्ट, मीडिया और लाइव गतिविधियों में नहीं दिखते।</string>
+    <string name="private_mode">प्राइवेसी मोड</string>
+    <string name="indicators">माइक्रोफ़ोन और कैमरा संकेत</string>
+    <string name="mic_square">माइक्रोफ़ोन के लिए चौकोर निशान</string>
+    <string name="sensor_help">ये संकेत आपके फ़ोन पर निर्भर हैं। सेंसर के इस्तेमाल की पुष्टि के लिए Android के अपने प्राइवेसी संकेत देखें।</string>
+    <string name="lockscreen">लॉक स्क्रीन पर पिल दिखाएँ</string>
+    <string name="lockscreen_help">लॉक होने पर सिर्फ़ खाली पिल दिखती है। संदेश, आर्टवर्क और बटन अनलॉक के बाद दिखते हैं। स्क्रीन बंद होने पर पिल छिप जाती है।</string>
+    <string name="reset_widths">सभी चौड़ाई रीसेट करें</string>
+    <string name="reset_geometry">आकार और जगह रीसेट करें</string>
+    <string name="idle_width">खाली पिल</string>
+    <string name="height">ऊँचाई</string>
+    <string name="horizontal">बाएँ / दाएँ</string>
+    <string name="vertical">ऊपर / नीचे</string>
+    <string name="card_corners">खुले कार्ड के कोने</string>
+    <string name="pill_hint">जगह हर जगह लागू होती है। 50% पर ऊँचाई, जगह और कोने अपने आप हो जाते हैं। चौड़ाई रीसेट करने के लिए उसकी वैल्यू पर टैप करें।</string>
+    <string name="media_width">संगीत और वीडियो</string>
+    <string name="expanded_player">खुला प्लेयर</string>
+    <string name="player_size">प्लेयर की सामग्री का आकार</string>
+    <string name="player_hint">प्लेयर देखने के लिए संगीत वाली पिल को दबाकर रखें। स्लाइडर आर्टवर्क, टेक्स्ट और बटन एक साथ बदलता है। 50% अपने आप है।</string>
+    <string name="custom_cards">अपने हिसाब से कार्ड का आकार</string>
+    <string name="custom_hint">फ़ोन के हिसाब से कार्ड रखने के लिए बंद रखें। हाथ से चौड़ाई और पिल की ऊँचाई व कोने इस्तेमाल करने के लिए चालू करें।</string>
+    <string name="activity_width">संदेश, कॉल और गतिविधियाँ</string>
+    <string name="charging_width">चार्जिंग और हेडफ़ोन</string>
+    <string name="expanded_width">खुले कार्ड</string>
+    <string name="ringer_changes">रिंगर में बदलाव</string>
+    <string name="haptic">कंपन फ़ीडबैक</string>
+    <string name="vibrate_events">चार्जिंग और रिंगर बदलने पर कंपन</string>
+    <string name="haptic_system">Android सेटिंग में टच कंपन जाँचें</string>
+    <string name="haptic_help">खोलते समय मज़बूत टैप और बटन व स्वाइप पर हल्की टिक महसूस करें। प्राइवेसी संकेत चुप रहते हैं।</string>
+    <string name="collapse_timer">अपने आप बंद</string>
+    <string name="collapse_help">हाथ से खोले गए पैनल खुले रखने के लिए बंद चुनें। प्लेयर समर्थन करे तो संगीत की टाइमलाइन खींचकर आगे-पीछे करें।</string>
+    <string name="widths_reset">चौड़ाई रीसेट हो गई</string>
+    <string name="geometry_reset">आकार और जगह रीसेट हो गई</string>
+    <string name="width_description">%1$s की चौड़ाई</string>
+    <string name="width_reset">%1$s की चौड़ाई अपने आप पर रीसेट करें, %2$d%%</string>
+    <string name="auto_percent">अपने आप, %1$d%%</string>
+    <string name="plain_percent">%1$d%%</string>
+    <string name="seconds">%1$d सेकंड</string>
+    <string name="reply_to">%1$s को जवाब</string>
+    <string name="write_reply">जवाब लिखें</string>
     <string name="send">भेजें</string>
-    <string name="reply_sent">भेज दिया</string>
-    <string name="reply_failed">App ने जवाब नहीं लिया। जवाब देने के लिए उसे खोलें।</string>
-    <string name="keep_alive_channel">Island चालू रखें</string>
-    <string name="keep_alive_title">Island चल रहा है</string>
-    <string name="update_checking">Update देख रहे हैं…</string>
-    <string name="update_none">आपके पास नया version है।</string>
-    <string name="update_found">Version %s उपलब्ध है।</string>
-    <string name="update_unknown">अभी update नहीं देख पाए।</string>
+    <string name="reply_sent">जवाब ऐप को दे दिया गया</string>
+    <string name="reply_failed">जवाब नहीं जा सका। ताज़ा संदेश खोलें।</string>
+    <string name="build_code">%1$d</string>
+    <string name="sample_reply_hint">यहाँ लिखकर देखें</string>
+    <string name="player_unavailable">यह प्लेयर अभी नहीं खुल सकता।</string>
+    <string name="tools">आज़माएँ और समस्या सुलझाएँ</string>
+    <string name="configuration">अपने हिसाब से बनाएँ</string>
+    <string name="studio_fit">प्रीव्यू देखते हुए बदलें</string>
+    <string name="notification_mode">सूचना मोड</string>
+    <string name="choice_label">%1$s  ·  %2$s  ›</string>
+    <string name="group_count">बातचीत में संदेश गिनें</string>
+    <string name="group_help">अपडेट एक ही कार्ड में आते हैं। दोहराया गया टेक्स्ट गिनती नहीं बढ़ाता।</string>
+    <string name="system_events">सिस्टम घटनाएँ</string>
+    <string name="live_updates">सूचना अपडेट</string>
+    <string name="per_app">ऐप के हिसाब से गतिविधि नियम</string>
+    <string name="rule_detail">हटाया गया ऐप या बंद सामान्य स्विच हमेशा लागू होता है। इस ऐप की सिर्फ़ वह गतिविधि छिपाने के लिए बॉक्स खाली करें।</string>
+    <string name="global_off">%1$s  ·  हर जगह बंद</string>
+    <string name="rule_count">यहाँ छिपे · %1$d</string>
+    <string name="follow_global">सामान्य सेटिंग मानें</string>
+    <string name="rule_footnote">टेक्स्ट पहचान अंग्रेज़ी में स्थिति वाले वाक्य ढूँढती है। इसे बंद करने पर भी सामान्य सूचनाएँ और ढाँचे वाली गतिविधियाँ मिलती रहेंगी।</string>
+    <string name="event_hint">ये कार्ड संगत सूचनाओं से बनते हैं। फ़्लाइट और ट्रेन की स्थिति, बैटरी और स्कोर ऐप पर निर्भर हैं। हॉटस्पॉट और स्क्रीन रिकॉर्डिंग के लिए चालू सिस्टम सूचना चाहिए। कैलेंडर अलर्ट के लिए आगे का समय चाहिए।</string>
+    <string name="charge_estimate">पूरा चार्ज होने का अनुमानित समय दिखाएँ</string>
+    <string name="charge_hint">सिर्फ़ तब दिखता है जब Android अनुमान देता है।</string>
+    <string name="stack">गतिविधि गिनती बबल</string>
+    <string name="stack_help">तीन या ज़्यादा गतिविधियाँ चलने पर बाकी को साइड बबल में गिनें। बदलने के लिए बगल में स्वाइप करें।</string>
+    <string name="switcher">गतिविधि बदलने वाला</string>
+    <string name="try_switcher">दो गतिविधियाँ आज़माएँ</string>
+    <string name="gesture_title">पिल के इशारे</string>
+    <string name="gesture_tap">टैप</string>
+    <string name="gesture_hold">दबाकर रखें</string>
+    <string name="gesture_double">दो बार टैप</string>
+    <string name="reverse">बगल के स्वाइप उल्टे करें</string>
+    <string name="gesture_help">विवरण के लिए कभी भी नीचे खींचें। दो बार टैप चालू हो तो एक टैप दूसरे टैप का थोड़ा इंतज़ार करता है।</string>
+    <string name="display">डिस्प्ले</string>
+    <string name="landscape">लैंडस्केप में दिखाएँ</string>
+    <string name="fullscreen">फ़ुल-स्क्रीन ऐप और गेम</string>
+    <string name="fullscreen_help">Android जो स्टेटस बार की स्थिति बताता है, वही इस्तेमाल होती है। कुछ फ़ोन ओवरले के लिए स्टेटस बार दिखाए रखते हैं। आइलैंड हाथ से छिपाने के लिए गेम मोड इस्तेमाल करें।</string>
+    <string name="game_mode">गेम मोड</string>
+    <string name="game_help">इसे बंद करने तक पूरा आइलैंड रुका रहता है। Android की सूचनाएँ नहीं बदलतीं।</string>
+    <string name="presets">अपने आप दिखावट</string>
+    <string name="preset_help">अपने आप वाली चौड़ाई और ऊँचाई बदलें। हाथ से रखी चौड़ाई नहीं बदलती। संतुलित डिफ़ॉल्ट है।</string>
+    <string name="motion">गति</string>
+    <string name="speed">एनिमेशन की रफ़्तार</string>
+    <string name="bounce">स्प्रिंग की ताकत</string>
+    <string name="effects">इफ़ेक्ट</string>
+    <string name="glow">रंगीन चमक</string>
+    <string name="shadow">हल्की छाया</string>
+    <string name="music_tint">प्लेयर में एल्बम के रंग</string>
+    <string name="rounding">आर्टवर्क के कोने</string>
+    <string name="economy">बैटरी बचाने वाली वेवफ़ॉर्म</string>
+    <string name="economy_help">वेवफ़ॉर्म स्थिर रखें और खुली टाइमलाइन हर सेकंड एक बार अपडेट करें। Android की पावर सेविंग भी इसे चालू करती है।</string>
+    <string name="playback">प्लेबैक</string>
+    <string name="linger">रुके प्लेयर रखें</string>
+    <string name="media_actions">प्लेयर के अतिरिक्त बटन दिखाएँ</string>
+    <string name="media_help">शफ़ल, रिपीट और पसंदीदा तभी दिखते हैं जब प्लेयर ये देता है।</string>
+    <string name="output">ऑडियो आउटपुट दिखाएँ</string>
+    <string name="output_hint">Android जो रास्ता बताता है वह दिखाता है, या डिवाइस का नाम न हो तो लोकल या रिमोट प्लेबैक लिखता है।</string>
+    <string name="choose_app">ऐप चुनें</string>
+    <string name="why">यह क्यों नहीं दिखा?</string>
+    <string name="decisions">हाल के फ़ैसले याद रखें</string>
+    <string name="diagnostic_help">हर ऐप का सिर्फ़ आख़िरी कारण मेमोरी में रहता है। कोई संदेश, लोग, आर्टवर्क या इतिहास सेव नहीं होता। बंद करने या लॉक करने पर सूची साफ़ हो जाती है।</string>
+    <string name="clear_decisions">फ़ैसले साफ़ करें</string>
+    <string name="cleared">फ़ैसले साफ़ हो गए</string>
+    <string name="diagnostic_none">कोई हाल का फ़ैसला नहीं। फ़ैसले चालू करें और नई सूचना का इंतज़ार करें।</string>
+    <string name="diagnostic_status">%1$s  ·  %2$s</string>
+    <string name="diagnostic_age">%1$s\n%2$s</string>
+    <string name="service_ready">जुड़ा हुआ</string>
+    <string name="service_missing">अनुमति चाहिए</string>
+    <string name="service_waiting">Android का इंतज़ार</string>
+    <string name="overlay_status">एक्सेसिबिलिटी ओवरले</string>
+    <string name="listener_status">सूचना सुनने वाला</string>
+    <string name="media_status">संगीत सेशन</string>
+    <string name="why_preview">अभी नमूने असली कार्ड को ढक रहे हैं।</string>
+    <string name="why_game">गेम मोड आइलैंड छिपा रहा है।</string>
+    <string name="why_disabled">Andronymic बंद है।</string>
+    <string name="why_off">हाल के फ़ैसले बंद हैं।</string>
+    <string name="settings_for_app">गतिविधि नियम</string>
+    <string name="review_settings">सेटिंग देखें</string>
+    <string name="fix_access">Android सेटिंग खोलें</string>
+    <string name="retry_connection">सूचनाएँ और संगीत फिर से जोड़ें</string>
+    <string name="schedule_label">समय के हिसाब से छिपाएँ</string>
+    <string name="schedule_help">स्थानीय समय इस्तेमाल होता है। रात भर का समय अगले दिन खत्म होता है। हाथ से चालू प्राइवेसी मोड इन घंटों के बाहर भी आइलैंड छिपाए रखता है।</string>
+    <string name="from">से</string>
+    <string name="until">तक</string>
+    <string name="time_choice">%1$s  ·  %2$s</string>
+    <string name="time_invalid">शुरू और खत्म का अलग समय चुनें।</string>
+    <string name="active_schedule">आपके समय के हिसाब से छिपा है</string>
+    <string name="privacy_schedule_tile">तय समय पर</string>
+    <string name="privacy_game_tile">गेम मोड</string>
+    <string name="done">हो गया</string>
+    <string name="save">सेव करें</string>
+    <string name="reset">रीसेट</string>
+    <string name="style_title">सूचना स्टाइल</string>
+    <string name="search">ऐप खोजें</string>
+    <string name="exclude_first">पहले इस ऐप को हटाए गए ऐप से निकालें</string>
     <string name="notice_on">चालू</string>
     <string name="notice_off">बंद</string>
     <string name="notice_airplane">हवाई जहाज़ मोड</string>
+    <string name="notice_usb">USB</string>
     <string name="notice_removed">हटाया गया</string>
     <string name="notice_hotspot">हॉटस्पॉट</string>
     <string name="notice_hotspot_detail">आपका कनेक्शन साझा हो रहा है</string>
@@ -41,20 +308,281 @@
     <string name="notice_dnd">परेशान न करें</string>
     <string name="notice_unlocked">अनलॉक</string>
     <string name="notice_unplugged">चार्जर हटाया</string>
+    <string name="notice_wifi">Wi-Fi</string>
     <string name="notice_disconnected">डिस्कनेक्ट</string>
     <string name="notice_low_battery">बैटरी कम है</string>
     <string name="notice_brightness">चमक</string>
     <string name="torch">टॉर्च</string>
     <string name="torch_off">बंद करें</string>
+    <string name="keep_alive_channel">आइलैंड चालू रखें</string>
+    <string name="keep_alive_title">आइलैंड चल रहा है</string>
+    <string name="update_checking">अपडेट देख रहे हैं</string>
+    <string name="update_found">संस्करण %1$s उपलब्ध है</string>
+    <string name="update_none">आपके पास नया संस्करण है</string>
+    <string name="update_unknown">अपडेट नहीं देख सके</string>
     <string name="kira_section">अतिरिक्त सूचनाएँ</string>
-    <string name="kira_lyrics">गाने के बोल (इंटरनेट से)</string>
+    <string name="kira_airplane">हवाई जहाज़ मोड</string>
+    <string name="kira_usb">USB जुड़ा या हटा</string>
+    <string name="kira_hotspot">हॉटस्पॉट</string>
+    <string name="kira_brightness">चमक में बदलाव</string>
+    <string name="kira_pay">टैप करके भुगतान</string>
+    <string name="kira_dnd">परेशान न करें</string>
+    <string name="kira_unlock">अनलॉक एनिमेशन</string>
+    <string name="kira_face">फ़ेस अनलॉक एनिमेशन</string>
+    <string name="kira_wifi">Wi-Fi जुड़ा या टूटा</string>
+    <string name="kira_low_battery">बैटरी कम</string>
+    <string name="kira_torch">टॉर्च</string>
+    <string name="kira_lyrics">गाने के बोल साथ-साथ (इंटरनेट से)</string>
     <string name="kira_keep_alive">बैकग्राउंड में चलता रखें</string>
     <string name="kira_motion">नरम खुलने वाला एनिमेशन</string>
     <string name="kira_glass">लिक्विड ग्लास लुक</string>
     <string name="kira_updates">अपडेट देखें</string>
-    <string name="kira_torch">टॉर्च</string>
     <string name="alarm_wake">%1$s पर उठना है</string>
     <string name="alarm_sleep">%1$s की नींद</string>
     <string name="kira_alarm">रात में अगला अलार्म</string>
     <string name="kira_alarm_set">अलार्म सेट होने पर बैनर</string>
+    <string name="island_tile">आइलैंड</string>
+    <string name="dash_steps">%1$s कदम</string>
+    <string name="dash_battery">%1$d%% बैटरी</string>
+    <string name="dash_alarm">अलार्म %1$s</string>
+    <string name="dash_timer">%1$d मिनट</string>
+    <string name="dash_section">खाली आइलैंड</string>
+    <string name="dash_enable">घड़ी कार्ड के लिए खाली आइलैंड पर टैप करें</string>
+    <string name="dash_hint">कार्ड में तारीख, मौसम, कदम, बैटरी और अगला अलार्म दिखता है, साथ में टॉर्च, पिन किए ऐप और टाइमर।</string>
+    <string name="dash_weather">मौसम (इंटरनेट से)</string>
+    <string name="dash_city">मौसम की जगह: %1$s</string>
+    <string name="dash_city_auto">आपकी लोकेशन</string>
+    <string name="dash_city_title">मौसम के लिए शहर</string>
+    <string name="dash_fahrenheit">फ़ारेनहाइट में दिखाएँ</string>
+    <string name="dash_steps_toggle">आज के कदम</string>
+    <string name="dash_pinned">पिन किए ऐप</string>
+    <string name="scroll_top">ऊपर तक स्क्रॉल</string>
+    <string name="scroll_top_hint">स्क्रीन पर खुले ऐप को सबसे ऊपर ले जाने के लिए खाली आइलैंड पर टैप करें, या घड़ी कार्ड चालू हो तो उसे दबाकर रखें।</string>
+    <string name="network_speed">डाउनलोड पर स्पीड दिखाएँ</string>
+    <string name="history">हाल की सूचनाएँ रखें</string>
+    <string name="history_show">हाल की सूचनाएँ</string>
+    <string name="history_empty">अभी कुछ नहीं। सूची फ़ोन रीस्टार्ट होने तक ही रहती है।</string>
+    <string name="history_clear">साफ़ करें</string>
+    <string name="kira_size">Kira पिल का आकार (104 x 31 dp)</string>
+    <string name="vinyl">विनाइल रिकॉर्ड आर्टवर्क</string>
+    <string name="island_color">आइलैंड का रंग</string>
+    <string-array name="profile_actions">
+        <item>लोड करें</item>
+        <item>मौजूदा सेटअप से बदलें</item>
+        <item>मिटाएँ</item>
+    </string-array>
+    <string-array name="preview_names">
+        <item>छोटा संदेश</item>
+        <item>खुला संदेश</item>
+        <item>आने वाली कॉल</item>
+        <item>टाइमर</item>
+        <item>संगीत</item>
+        <item>नेविगेशन</item>
+        <item>खाने की डिलीवरी</item>
+        <item>डाउनलोड</item>
+        <item>चार्जिंग</item>
+        <item>हेडफ़ोन</item>
+        <item>रिंगर</item>
+        <item>कैलेंडर</item>
+        <item>लाइव स्कोर</item>
+        <item>फ़्लाइट</item>
+        <item>ट्रेन</item>
+        <item>ब्लूटूथ बैटरी</item>
+        <item>हॉटस्पॉट</item>
+        <item>स्क्रीन रिकॉर्डिंग</item>
+        <item>दो गतिविधियाँ</item>
+        <item>गतिविधियों का ढेर</item>
+    </string-array>
+    <string-array name="sample_titles">
+        <item>माया</item>
+        <item>परिवार चैट</item>
+        <item>एलेक्स मॉर्गन</item>
+        <item>चाय</item>
+        <item>शाम की सैर</item>
+        <item>300 मीटर में दाएँ मुड़ें</item>
+        <item>रास्ते में</item>
+        <item>मैप डाउनलोड</item>
+        <item>चार्जिंग</item>
+        <item>Studio Buds</item>
+        <item>कंपन</item>
+        <item>डिज़ाइन समीक्षा</item>
+        <item>हार्बर बनाम सिटी</item>
+        <item>फ़्लाइट AB 218</item>
+        <item>ट्रेन 42</item>
+        <item>Studio Buds</item>
+        <item>मोबाइल हॉटस्पॉट</item>
+        <item>स्क्रीन रिकॉर्डिंग</item>
+        <item>दो गतिविधियाँ</item>
+        <item>गतिविधियों का ढेर</item>
+    </string-array>
+    <string-array name="sample_bodies">
+        <item>जल्दी मिलते हैं</item>
+        <item>छह बजे कैफ़े के पास मिलो। तुम्हारी सीट रखी है।</item>
+        <item>आने वाली कॉल</item>
+        <item>3 मिनट</item>
+        <item>Andronymic नमूना</item>
+        <item>पार्क एवेन्यू की ओर</item>
+        <item>आपका ऑर्डर 12 मिनट में आएगा</item>
+        <item>42% · डाउनलोड हो रहा है</item>
+        <item>35 मिनट में पूरा</item>
+        <item>जुड़ गया</item>
+        <item>कंपन</item>
+        <item>15 मिनट में शुरू</item>
+        <item>2–1 · दूसरा हाफ़</item>
+        <item>बोर्डिंग · गेट C8</item>
+        <item>प्लेटफ़ॉर्म 4 · समय पर</item>
+        <item>बैटरी 76%</item>
+        <item>2 डिवाइस जुड़े</item>
+        <item>रिकॉर्डिंग चल रही है</item>
+        <item></item>
+        <item></item>
+    </string-array>
+    <string-array name="sample_tracks">
+        <item>शाम की सैर</item>
+        <item>सुनहरा पल</item>
+        <item>रात की ड्राइव</item>
+    </string-array>
+    <string-array name="screen_titles">
+        <item>अपने हिसाब से बनाएँ</item>
+        <item>सूचनाएँ</item>
+        <item>आकार और जगह</item>
+        <item>लाइव गतिविधियाँ</item>
+        <item>प्राइवेसी</item>
+        <item>बटन और कंपन</item>
+        <item>पिल और जगह</item>
+        <item>संगीत प्लेयर</item>
+        <item>गतिविधि कार्ड</item>
+        <item>प्रीव्यू स्टूडियो</item>
+        <item>जाँच</item>
+        <item>दिखावट</item>
+        <item>प्रोफ़ाइल और ट्रांसफ़र</item>
+        <item>जवाब और बदलने वाला</item>
+    </string-array>
+    <string-array name="screen_details">
+        <item>अपने हिसाब से बनाएँ</item>
+        <item>संदेश स्टाइल, जवाब और ऐप</item>
+        <item>पिल, प्लेयर और पॉप-अप</item>
+        <item>कॉल, संगीत और सिस्टम घटनाएँ</item>
+        <item>संकेत, समय और लॉक स्क्रीन</item>
+        <item>इशारे, कंपन और अपने आप बंद</item>
+        <item>चौड़ाई, ऊँचाई और जगह</item>
+        <item>आर्टवर्क, प्लेबैक बटन और चौड़ाई</item>
+        <item>संदेश, कॉल और अलर्ट</item>
+        <item>नमूना आज़माएँ और फ़िट बदलें</item>
+        <item>कनेक्शन और कार्ड के फ़ैसले जाँचें</item>
+        <item>प्रीसेट, गति और इफ़ेक्ट</item>
+        <item>सेटअप सेव करें या दूसरे फ़ोन पर ले जाएँ</item>
+        <item>तुरंत जवाब और गतिविधि के तीर</item>
+    </string-array>
+    <string-array name="notification_modes">
+        <item>बंद</item>
+        <item>ज़रूरी</item>
+        <item>स्मार्ट</item>
+        <item>सभी</item>
+    </string-array>
+    <string-array name="notification_hints">
+        <item>लाइव गतिविधियाँ चालू रहती हैं। संदेश कार्ड छिपे रहते हैं।</item>
+        <item>सिर्फ़ ज़्यादा ज़रूरी अलर्ट कार्ड खोलते हैं।</item>
+        <item>ज़्यादा ज़रूरी अलर्ट कार्ड खोलते हैं। सामान्य अलर्ट छोटे रहते हैं।</item>
+        <item>हर योग्य अलर्ट के लिए कार्ड दिखाएँ। साइलेंट चैनल और परेशान न करें चुप रहते हैं।</item>
+    </string-array>
+    <string-array name="style_options">
+        <item>सामान्य सेटिंग मानें</item>
+        <item>हमेशा छोटा</item>
+        <item>खुला कार्ड</item>
+        <item>सिर्फ़ ऐप का नाम</item>
+        <item>संदेश कार्ड चुप</item>
+    </string-array>
+    <string-array name="kinds">
+        <item>कॉल</item>
+        <item>संगीत और वीडियो</item>
+        <item>टाइमर और अलार्म</item>
+        <item>नेविगेशन</item>
+        <item>डिलीवरी और सवारी</item>
+        <item>डाउनलोड और प्रगति</item>
+        <item>दूसरी चालू गतिविधियाँ</item>
+        <item>कैलेंडर उलटी गिनती</item>
+        <item>लाइव स्कोर</item>
+        <item>फ़्लाइट और ट्रेन</item>
+        <item>हॉटस्पॉट</item>
+        <item>स्क्रीन रिकॉर्डिंग</item>
+        <item>ब्लूटूथ बैटरी</item>
+        <item>स्थिति वाला टेक्स्ट पहचानें</item>
+    </string-array>
+    <string-array name="gesture_options">
+        <item>ऐप खोलें</item>
+        <item>खोलें</item>
+        <item>अगली गतिविधि</item>
+        <item>पिन करें या हटाएँ</item>
+        <item>चलाएँ या रोकें</item>
+    </string-array>
+    <string-array name="double_options">
+        <item>बंद</item>
+        <item>खोलें</item>
+        <item>अगली गतिविधि</item>
+        <item>पिन करें या हटाएँ</item>
+        <item>चलाएँ या रोकें</item>
+        <item>ऐप खोलें</item>
+    </string-array>
+    <string-array name="fullscreen_modes">
+        <item>दिखता रहे</item>
+        <item>खाली पिल छिपाएँ</item>
+        <item>आइलैंड छिपाएँ</item>
+    </string-array>
+    <string-array name="preset_names">
+        <item>छोटा</item>
+        <item>संतुलित</item>
+        <item>बड़ा</item>
+    </string-array>
+    <string-array name="speed_names">
+        <item>आराम से</item>
+        <item>सामान्य</item>
+        <item>तेज़</item>
+        <item>तुरंत</item>
+    </string-array>
+    <string-array name="bounce_names">
+        <item>कोई नहीं</item>
+        <item>हल्का</item>
+        <item>सामान्य</item>
+        <item>ज़्यादा</item>
+    </string-array>
+    <string-array name="corners">
+        <item>चौकोर</item>
+        <item>हल्के गोल</item>
+        <item>गोल</item>
+        <item>पूरा गोल</item>
+    </string-array>
+    <string-array name="linger_options">
+        <item>तुरंत छिपाएँ</item>
+        <item>30 सेकंड</item>
+        <item>1 मिनट</item>
+        <item>3 मिनट</item>
+        <item>5 मिनट</item>
+        <item>15 मिनट</item>
+        <item>30 मिनट</item>
+    </string-array>
+    <string-array name="diagnostics_reasons">
+        <item>दिखाने योग्य</item>
+        <item>दूसरी बातचीत के पीछे इंतज़ार</item>
+        <item>दोहराई गई सामग्री</item>
+        <item>संदेश कार्ड चुप हैं</item>
+        <item>शांत चैनल या ज़रूरत से कम</item>
+        <item>परेशान न करें ने रोका</item>
+        <item>हटाया गया ऐप</item>
+        <item>Android प्राइवेसी सेटिंग ने छिपाया</item>
+        <item>इस पोस्ट के लिए कोई कार्ड नहीं</item>
+        <item>गतिविधि बंद है</item>
+        <item>दिखाने का समय खत्म</item>
+        <item>सिर्फ़ ऐप का नाम दिख रहा है</item>
+        <item>सूचना पढ़ी नहीं जा सकी</item>
+        <item>नमूना गतिविधियों ने ढका</item>
+    </string-array>
+    <string-array name="island_colors">
+        <item>काला</item>
+        <item>ग्रेफ़ाइट</item>
+        <item>गहरा नीला</item>
+        <item>बैंगनी</item>
+        <item>हरा</item>
+        <item>वाइन</item>
+    </string-array>
 </resources>

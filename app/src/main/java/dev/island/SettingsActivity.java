@@ -316,6 +316,102 @@ public final class SettingsActivity extends Activity {
             else KeepAlive.stop(this);
         });
         card.addView(action(getString(R.string.kira_updates), () -> Updates.check(this)));
+        section(getString(R.string.dash_section));
+        toggle(getString(R.string.dash_enable), "dashboard", true);
+        note(getString(R.string.dash_hint));
+        Switch sky = toggle(getString(R.string.dash_weather), "weather", false);
+        sky.setOnCheckedChangeListener((button, on) -> {
+            prefs.edit().putBoolean("weather", on).apply();
+            if (on && prefs.getString("weather_city", "").isEmpty()
+                    && checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION}, 41);
+            }
+        });
+        Button city = action("", () -> {});
+        Runnable showCity = () -> {
+            String saved = prefs.getString("weather_city", "");
+            city.setText(getString(R.string.dash_city, saved.isEmpty() ? getString(R.string.dash_city_auto) : saved));
+        };
+        showCity.run();
+        city.setOnClickListener(v -> {
+            android.widget.EditText field = new android.widget.EditText(this);
+            field.setSingleLine(true);
+            field.setText(prefs.getString("weather_city", ""));
+            new AlertDialog.Builder(this).setTitle(R.string.dash_city_title).setView(field)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> {
+                        prefs.edit().putString("weather_city", field.getText().toString().trim()).apply();
+                        showCity.run();
+                    })
+                    .setNegativeButton(android.R.string.cancel, null).show();
+        });
+        card.addView(city);
+        toggle(getString(R.string.dash_fahrenheit), "weather_f", false);
+        Switch walk = toggle(getString(R.string.dash_steps_toggle), "steps", false);
+        walk.setOnCheckedChangeListener((button, on) -> {
+            prefs.edit().putBoolean("steps", on).apply();
+            if (on && android.os.Build.VERSION.SDK_INT >= 29
+                    && checkSelfPermission(android.Manifest.permission.ACTIVITY_RECOGNITION)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.ACTIVITY_RECOGNITION}, 42);
+            }
+            dev.island.events.IslandListener.refreshIfConnected();
+        });
+        card.addView(action(getString(R.string.dash_pinned), this::pickPinned));
+        toggle(getString(R.string.scroll_top), "scroll_top", false);
+        note(getString(R.string.scroll_top_hint));
+        toggle(getString(R.string.network_speed), "network_speed", true);
+        toggle(getString(R.string.history), "history", true);
+        card.addView(action(getString(R.string.history_show), this::showHistory));
+    }
+
+    private void pickPinned() {
+        android.content.pm.PackageManager pm = getPackageManager();
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+        java.util.List<android.content.pm.ResolveInfo> found = pm.queryIntentActivities(home, 0);
+        java.util.TreeMap<String, String> apps = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (android.content.pm.ResolveInfo info : found) {
+            String pkg = info.activityInfo.packageName;
+            if (getPackageName().equals(pkg)) continue;
+            apps.put(String.valueOf(info.loadLabel(pm)) + "\u0000" + pkg, pkg);
+        }
+        String[] labels = new String[apps.size()];
+        String[] packages = new String[apps.size()];
+        java.util.Set<String> chosen = new java.util.LinkedHashSet<>();
+        for (String pkg : prefs.getString("pinned_apps", "").split(",")) if (!pkg.isEmpty()) chosen.add(pkg);
+        boolean[] checked = new boolean[apps.size()];
+        int i = 0;
+        for (java.util.Map.Entry<String, String> e : apps.entrySet()) {
+            labels[i] = e.getKey().substring(0, e.getKey().indexOf('\u0000'));
+            packages[i] = e.getValue();
+            checked[i] = chosen.contains(packages[i]);
+            i++;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.dash_pinned)
+                .setMultiChoiceItems(labels, checked, (d, which, on) -> {
+                    if (on) chosen.add(packages[which]);
+                    else chosen.remove(packages[which]);
+                })
+                .setPositiveButton(android.R.string.ok, (d, w) ->
+                        prefs.edit().putString("pinned_apps", String.join(",", chosen)).apply())
+                .setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void showHistory() {
+        java.util.List<dev.island.events.History.Entry> entries = dev.island.events.History.entries();
+        StringBuilder text = new StringBuilder();
+        java.text.DateFormat clock = android.text.format.DateFormat.getTimeFormat(this);
+        for (dev.island.events.History.Entry e : entries) {
+            if (text.length() > 0) text.append("\n\n");
+            text.append(clock.format(new java.util.Date(e.time))).append("  ").append(e.app).append('\n')
+                    .append(e.title);
+            if (!e.text.isEmpty()) text.append(" · ").append(e.text);
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.history_show)
+                .setMessage(text.length() == 0 ? getString(R.string.history_empty) : text)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNeutralButton(R.string.history_clear, (d, w) -> dev.island.events.History.clear())
+                .show();
     }
 
     private void appearance() {
@@ -326,9 +422,12 @@ public final class SettingsActivity extends Activity {
         choice(R.string.speed, "look_speed", R.array.speed_names, 1, 0);
         choice(R.string.bounce, "look_bounce", R.array.bounce_names, 2, 0);
         toggle(getString(R.string.kira_motion), "look_soft", true);
+        toggle(getString(R.string.kira_size), "look_kira_size", true);
         section(getString(R.string.effects));
         toggle(getString(R.string.glow), "look_glow", false);
         toggle(getString(R.string.kira_glass), "look_glass", false);
+        toggle(getString(R.string.vinyl), "look_vinyl", false);
+        choice(R.string.island_color, "look_color", R.array.island_colors, 0, 0);
         toggle(getString(R.string.shadow), "look_shadow", false);
         toggle(getString(R.string.music_tint), "look_tint", true);
         choice(R.string.rounding, "look_corners", R.array.corners, 2, 0);

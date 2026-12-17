@@ -307,7 +307,26 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             cancelGesture();
             scheduleClose();
         }
+        if (wantDashboard && ids.contains(IslandHub.DASHBOARD) && present && !privateMode) {
+            // The idle island was tapped: open the clock, weather and shortcuts card.
+            wantDashboard = false;
+            IslandItem dashboard = items.get(indexOf(IslandHub.DASHBOARD));
+            expand(dashboard);
+            return;
+        }
         update();
+    }
+
+    private boolean wantDashboard;
+
+    /** The idle island takes touches only for the dashboard or scroll to top. */
+    private boolean idleTouch() {
+        return IslandHub.dashboardEnabled(context) || preferences.getBoolean("scroll_top", false);
+    }
+
+    private void scrollToTop() {
+        if (!preferences.getBoolean("scroll_top", false)) return;
+        if (context instanceof dev.island.IslandService service) service.scrollToTop();
     }
 
     private static boolean temporary(IslandItem item) {
@@ -552,7 +571,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void syncTouch() {
-        if (privateMode || mode == IslandView.HIDDEN || mode == IslandView.IDLE || !canvasAttached) {
+        if (privateMode || mode == IslandView.HIDDEN || !canvasAttached
+                || mode == IslandView.IDLE && (!idleTouch() || !IslandConfig.unlocked(context))) {
             removeTouch();
             return;
         }
@@ -738,6 +758,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if (fit.below) hole = null;
         float h = fit.height * density;
         float top = fit.top * density;
+        boolean kiraSize = !classic && preferences.getBoolean("look_kira_size", true);
+        if (kiraSize) {
+            // Kira's resting pill: 104 x 31 dp, kept centred on the camera.
+            float kh = 31f * density;
+            top = Math.max(0f, top - (kh - h) / 2f);
+            h = kh;
+        }
         float cx = (hole == null ? screenWidth / 2f : hole.exactCenterX())
                 + IslandConfig.offset(preferences, "shape_x", -48, 48) * density;
         // A smaller idle pill must not shrink text and touch targets in the expanded player.
@@ -755,6 +782,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.glow = preferences.getBoolean("look_glow", false);
         next.soft = preferences.getBoolean("look_soft", true);
         next.glass = preferences.getBoolean("look_glass", false);
+        next.vinyl = preferences.getBoolean("look_vinyl", false);
+        int[] colors = {0xff000000, 0xff1c1c1e, 0xff0b1a33, 0xff2a1036, 0xff0d2a1a, 0xff3a0d12};
+        next.color = colors[Math.max(0, Math.min(colors.length - 1, preferences.getInt("look_color", 0)))];
         next.shadow = preferences.getBoolean("look_shadow", false);
         next.tint = preferences.getBoolean("look_tint", true);
         next.rounding = preferences.getInt("look_corners", 2);
@@ -767,7 +797,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.h = h;
         next.cutoutLeft = hole == null ? 0f : hole.left;
         next.cutoutRight = hole == null ? 0f : hole.right;
-        next.idleW = density * IslandConfig.width(preferences, widths.idle);
+        next.idleW = density * (kiraSize && !preferences.contains(widths.idle.key) && !preferences.contains(widths.idle.percentKey)
+                ? Math.max(104, hole == null ? 0 : Math.round(hole.width() / density) + 16)
+                : IslandConfig.width(preferences, widths.idle));
         next.musicW = density * IslandConfig.width(preferences, widths.music);
         next.compactW = density * (classic ? widths.compact.auto : IslandConfig.width(preferences, widths.compact));
         next.wideW = density * (classic ? widths.banner.auto : IslandConfig.width(preferences, widths.banner));
@@ -911,6 +943,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         longFired = true;
         canvas.setPressedPart(IslandView.PART_NONE);
+        if (mode == IslandView.IDLE) {
+            scrollToTop();
+            return;
+        }
         IslandItem target = onBubble ? secondaryFor(primary()) : primary();
         if (target != null) {
             cancelPendingTap();
@@ -939,6 +975,15 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             IslandItem item = secondaryFor(primary());
             if (item != null) {
                 open(item);
+            }
+            return;
+        }
+        if (mode == IslandView.IDLE && interactive()) {
+            if (IslandHub.dashboardEnabled(context)) {
+                wantDashboard = true;
+                IslandHub.idleTapped();
+            } else {
+                scrollToTop();
             }
             return;
         }

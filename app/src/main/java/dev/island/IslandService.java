@@ -110,4 +110,60 @@ public final class IslandService extends AccessibilityService {
             renderer = null;
         }
     }
+
+    private final android.os.Handler scroller = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /**
+     * Scroll to top: finds the largest scrollable list in the app on screen and pages it back to
+     * the start. It reads the window only at that moment, and keeps nothing.
+     */
+    public void scrollToTop() {
+        android.view.accessibility.AccessibilityNodeInfo root;
+        try {
+            root = getRootInActiveWindow();
+        } catch (RuntimeException unavailable) {
+            return;
+        }
+        if (root == null || getPackageName().equals(String.valueOf(root.getPackageName()))) return;
+        android.view.accessibility.AccessibilityNodeInfo list = largestScrollable(root, 0);
+        if (list == null) return;
+        scroller.removeCallbacksAndMessages(null);
+        page(list, 0);
+    }
+
+    private void page(android.view.accessibility.AccessibilityNodeInfo list, int count) {
+        boolean moved;
+        try {
+            moved = list.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+        } catch (RuntimeException gone) {
+            moved = false;
+        }
+        if (moved && count < 40) scroller.postDelayed(() -> page(list, count + 1), 60L);
+    }
+
+    private static android.view.accessibility.AccessibilityNodeInfo largestScrollable(
+            android.view.accessibility.AccessibilityNodeInfo node, int depth) {
+        if (node == null || depth > 40) return null;
+        android.view.accessibility.AccessibilityNodeInfo best = null;
+        long bestArea = 0;
+        if (node.isScrollable() && node.isVisibleToUser()) {
+            android.graphics.Rect r = new android.graphics.Rect();
+            node.getBoundsInScreen(r);
+            best = node;
+            bestArea = (long) r.width() * r.height();
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            android.view.accessibility.AccessibilityNodeInfo found = largestScrollable(node.getChild(i), depth + 1);
+            if (found == null) continue;
+            android.graphics.Rect r = new android.graphics.Rect();
+            found.getBoundsInScreen(r);
+            long area = (long) r.width() * r.height();
+            if (area > bestArea) {
+                best = found;
+                bestArea = area;
+            }
+        }
+        return best;
+    }
+
 }

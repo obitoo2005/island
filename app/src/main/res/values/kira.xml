@@ -45,4 +45,36 @@
     <string name="kira_alarm">Next alarm at night</string>
     <string name="kira_alarm_set">Alarm set banner</string>
     <string name="island_tile">Island</string>
+    <string name="dash_steps">%1$s steps</string>
+    <string name="dash_battery">%1$d%% battery</string>
+    <string name="dash_alarm">Alarm %1$s</string>
+    <string name="dash_timer">%1$d min</string>
+    <string name="dash_section">Idle island</string>
+    <string name="dash_enable">Tap the idle island for the clock card</string>
+    <string name="dash_hint">The card shows the date, weather, steps, battery and next alarm, with the flashlight, pinned apps and quick timers.</string>
+    <string name="dash_weather">Weather (uses internet)</string>
+    <string name="dash_city">Weather place: %1$s</string>
+    <string name="dash_city_auto">your location</string>
+    <string name="dash_city_title">City for the weather</string>
+    <string name="dash_fahrenheit">Show Fahrenheit</string>
+    <string name="dash_steps_toggle">Steps today</string>
+    <string name="dash_pinned">Pinned apps</string>
+    <string name="scroll_top">Scroll to top</string>
+    <string name="scroll_top_hint">Tap the idle island, or hold it when the clock card is on, to scroll the app on screen back to the top.</string>
+    <string name="network_speed">Download speed on downloads</string>
+    <string name="history">Keep recent notifications</string>
+    <string name="history_show">Recent notifications</string>
+    <string name="history_empty">Nothing yet. The list is kept only until the phone restarts.</string>
+    <string name="history_clear">Clear</string>
+    <string name="kira_size">Kira pill size (104 x 31 dp)</string>
+    <string name="vinyl">Vinyl record artwork</string>
+    <string name="island_color">Island color</string>
+    <string-array name="island_colors">
+        <item>Black</item>
+        <item>Graphite</item>
+        <item>Navy</item>
+        <item>Plum</item>
+        <item>Forest</item>
+        <item>Wine</item>
+    </string-array>
 </resources>

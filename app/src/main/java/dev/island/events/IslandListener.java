@@ -164,6 +164,11 @@ public final class IslandListener extends NotificationListenerService {
     private Torch torch;
     private Lyrics lyrics;
     private Alarms alarms;
+    private Weather weather;
+    private Steps steps;
+    private NetworkRate rate;
+    private long dashboardUntil;
+    private final Runnable dashboardEnd = () -> { dashboardUntil = 0; scheduleRender(); };
     private static final java.util.Set<String> WALLETS = new java.util.HashSet<>(java.util.Arrays.asList(
             "com.google.android.apps.walletnfcrel", "com.samsung.android.spay",
             "com.samsung.android.samsungpay.gear", "com.paypal.android.p2pmobile"));
@@ -205,6 +210,16 @@ public final class IslandListener extends NotificationListenerService {
         torch = new Torch(this, this::scheduleRender);
         lyrics = new Lyrics(this::scheduleRender);
         alarms = new Alarms(this, main, this::scheduleRender);
+        weather = new Weather(this, preferences, this::scheduleRender);
+        steps = new Steps(this, preferences);
+        rate = new NetworkRate(main, this::scheduleRender);
+        IslandHub.onIdleTap(() -> {
+            if (!active) return;
+            dashboardUntil = android.os.SystemClock.uptimeMillis() + 8_000L;
+            main.removeCallbacks(dashboardEnd);
+            main.postDelayed(dashboardEnd, 8_000L);
+            scheduleRender();
+        });
         if (preferences.getBoolean("keep_alive", false)) dev.island.KeepAlive.start(this);
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
@@ -283,6 +298,7 @@ public final class IslandListener extends NotificationListenerService {
         events.setWatching(true);
         torch.setWatching(true);
         alarms.refresh(false);
+        steps.setWatching(true);
         scheduleRender();
     }
 
@@ -306,6 +322,9 @@ public final class IslandListener extends NotificationListenerService {
         events.setWatching(false);
         torch.setWatching(false);
         alarms.stop();
+        steps.setWatching(false);
+        rate.setRunning(false);
+        dashboardUntil = 0;
         main.removeCallbacks(retryMedia);
         main.removeCallbacks(mediaHint);
         mediaWatch.stop();
@@ -409,6 +428,13 @@ public final class IslandListener extends NotificationListenerService {
                 if (posted) Diagnostics.record(pkg, blocked ? Reason.EXCLUDED : Reason.HIDDEN);
                 remove(key);
                 return;
+            }
+            if (posted && preferences.getBoolean("history", true)) {
+                CharSequence ht = n.extras.getCharSequence(Notification.EXTRA_TITLE);
+                CharSequence hb = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+                if (ht != null || hb != null) {
+                    History.add(sbn.getPostTime(), appLabel(pkg), ht == null ? "" : ht.toString(), hb == null ? "" : hb.toString());
+                }
             }
             if (posted && WALLETS.contains(pkg) && !Notification.CATEGORY_MESSAGE.equals(n.category)) {
                 CharSequence wt = n.extras.getCharSequence(Notification.EXTRA_TITLE);
@@ -1021,6 +1047,85 @@ public final class IslandListener extends NotificationListenerService {
         }
     }
 
+    /** Adds the phone's download and upload speed to downloads, when that is turned on. */
+    private void showRates(List<IslandItem> items) {
+        boolean downloading = false;
+        if (preferences.getBoolean("network_speed", true)) {
+            for (IslandItem item : items) downloading |= IslandItem.PROGRESS.equals(item.kind);
+        }
+        rate.setRunning(downloading);
+        String speed = rate.text();
+        if (!downloading || speed.isEmpty()) return;
+        for (int i = 0; i < items.size(); i++) {
+            IslandItem item = items.get(i);
+            if (!IslandItem.PROGRESS.equals(item.kind)) continue;
+            items.set(i, item.withSubtitle(item.subtitle.isEmpty() ? speed : item.subtitle + " · " + speed));
+        }
+    }
+
+    /** What the idle island opens into: the time, weather, steps, next alarm and shortcuts. */
+    private IslandItem dashboard() {
+        long now = System.currentTimeMillis();
+        String time = android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(now));
+        String date = android.text.format.DateUtils.formatDateTime(this, now,
+                android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY | android.text.format.DateUtils.FORMAT_SHOW_DATE
+                        | android.text.format.DateUtils.FORMAT_NO_YEAR | android.text.format.DateUtils.FORMAT_ABBREV_ALL);
+        StringBuilder first = new StringBuilder(date);
+        String warm = weather.summary();
+        if (!warm.isEmpty()) first.append(" · ").append(warm);
+        int walked = steps.today();
+        if (walked >= 0) first.append(" · ").append(getString(R.string.dash_steps,
+                java.text.NumberFormat.getIntegerInstance().format(walked)));
+        StringBuilder second = new StringBuilder();
+        android.os.BatteryManager battery = getSystemService(android.os.BatteryManager.class);
+        int level = battery == null ? -1 : battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        if (level >= 0 && level <= 100) second.append(getString(R.string.dash_battery, level));
+        String alarm = alarms.summary();
+        if (!alarm.isEmpty()) second.append(second.length() == 0 ? "" : " · ").append(alarm);
+        int symbol = preferences.getBoolean("weather", false) && !warm.isEmpty() ? weather.symbol()
+                : dev.island.ui.Symbols.TIMER;
+        IslandItem.Builder panel = new IslandItem.Builder(IslandHub.DASHBOARD, IslandItem.ACTIVITY)
+                .title(time)
+                .subtitle(second.length() == 0 ? first.toString() : first + "\n" + second)
+                .glyph(new dev.island.ui.Symbol(symbol))
+                .accent(0xff0a84ff)
+                .open(activity(1, new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)));
+        int count = 0;
+        if (torch.available() && preferences.getBoolean("notice_torch", true)) {
+            panel.action(new IslandItem.Action(getString(torch.on() ? R.string.torch_off : R.string.torch),
+                    IslandItem.Action.DEFAULT, null, torch::toggle));
+            count++;
+        }
+        for (String pkg : pinnedApps()) {
+            if (count == 3) break;
+            Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch == null) continue;
+            panel.action(new IslandItem.Action(appLabel(pkg), IslandItem.Action.DEFAULT, activity(200 + count, launch), null));
+            count++;
+        }
+        if (count < 3) panel.action(new IslandItem.Action(getString(R.string.dash_timer, 5), IslandItem.Action.DEFAULT, timer(5), null));
+        if (count < 2) panel.action(new IslandItem.Action(getString(R.string.dash_timer, 15), IslandItem.Action.DEFAULT, timer(15), null));
+        return panel.build();
+    }
+
+    private java.util.List<String> pinnedApps() {
+        String saved = preferences.getString("pinned_apps", "");
+        java.util.List<String> apps = new java.util.ArrayList<>();
+        for (String pkg : saved.split(",")) if (!pkg.trim().isEmpty()) apps.add(pkg.trim());
+        return apps;
+    }
+
+    private PendingIntent timer(int minutes) {
+        return activity(100 + minutes, new Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, minutes * 60)
+                .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true));
+    }
+
+    private PendingIntent activity(int code, Intent intent) {
+        return PendingIntent.getActivity(this, code, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
     private final class Session extends MediaController.Callback {
         final MediaController controller;
         final long number = ++sessionNumber;
@@ -1325,6 +1430,8 @@ public final class IslandListener extends NotificationListenerService {
         if (alarmBanner != null) items.add(alarmBanner);
         IslandItem upcoming = preferences.getBoolean("notice_alarm", true) ? alarms.upcoming() : null;
         if (upcoming != null) items.add(upcoming);
+        if (dashboardUntil > android.os.SystemClock.uptimeMillis()) items.add(dashboard());
+        showRates(items);
         long expiry = Long.MAX_VALUE;
         for (Session session : players.values()) {
             IslandItem item;

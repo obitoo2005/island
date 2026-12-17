@@ -93,6 +93,14 @@ final class Alarms {
                 .build();
     }
 
+    /** "Alarm 7:30" for the dashboard when it rings within a day, or an empty string. */
+    String summary() {
+        if (next == null) return "";
+        long left = next.getTriggerTime() - System.currentTimeMillis();
+        if (left <= 0 || left >= 24L * 3_600_000L) return "";
+        return context.getString(R.string.dash_alarm, time(next.getTriggerTime()));
+    }
+
     private void clearBanner() {
         handler.removeCallbacks(clearBanner);
         if (banner == null) return;

@@ -53,7 +53,7 @@
     <string name="listener_grant">Allow notification access</string>
     <string name="listener_manage">Notification access  ·  On</string>
     <string name="settings_unavailable">Open Android Settings and search for this permission.</string>
-    <string name="service_description">Andronymic draws an interactive pill over the status bar. It cannot read your screen or perform actions for you.</string>
+    <string name="service_description">Andronymic draws an interactive pill over the status bar. If you turn on Scroll to top, it looks for the scrolling list in the app on screen only when you tap or hold the idle island, and scrolls it up. It reads nothing else and keeps nothing.</string>
     <string name="recovery_channel">Andronymic status</string>
     <string name="recovery_title">Andronymic is paused</string>
     <string name="recovery_restart">Android paused the accessibility service. Tap here, select Andronymic, then turn the service off and on again.</string>
@@ -67,7 +67,7 @@
     <string name="android_version">Android</string>
     <string name="unknown_value">Unavailable</string>
     <string name="about_privacy">How Andronymic works</string>
-    <string name="about_access">Accessibility lets Andronymic draw the island above other apps. It can’t read your screen.</string>
+    <string name="about_access">Accessibility lets Andronymic draw the island above other apps. It reads the screen only for Scroll to top, and only if you turn that on.</string>
     <string name="about_notifications">Andronymic handles notifications on this device. When you send a reply, the original app delivers it.</string>
     <string name="preview_disabled">Enable Andronymic to use the preview.</string>
     <string name="preview_setup">Enable Andronymic and its accessibility service first.</string>
@@ -88,7 +88,7 @@
     <string name="step_listen">STEP 3 OF 3</string>
     <string name="title_draw">Show the island</string>
     <string name="title_listen">Connect your notifications</string>
-    <string name="hint_draw">Andronymic uses Accessibility to draw above the status bar. It can’t read your screen.</string>
+    <string name="hint_draw">Andronymic uses Accessibility to draw above the status bar. It reads the screen only for Scroll to top, if you turn that on.</string>
     <string name="hint_listen">Notification access lets Andronymic read your notifications for messages, music and live activities. They stay on this phone.</string>
     <string name="action_draw">In Settings, select Andronymic and turn it on. Then come back here.</string>
     <string name="action_listen">Choose Andronymic, allow access and return here.</string>

@@ -116,6 +116,49 @@ public final class IslandItem {
         level = b.level;
     }
 
+    private IslandItem(IslandItem o, String newSubtitle) {
+        id = o.id;
+        kind = o.kind;
+        title = o.title;
+        subtitle = newSubtitle;
+        output = o.output;
+        packageName = o.packageName;
+        source = o.source;
+        icon = o.icon;
+        glyph = o.glyph;
+        artwork = o.artwork;
+        lyrics = o.lyrics;
+        accent = o.accent;
+        openIntent = o.openIntent;
+        openAction = o.openAction;
+        dismiss = o.dismiss;
+        actions = o.actions;
+        clockBase = o.clockBase;
+        countDown = o.countDown;
+        progress = o.progress;
+        indeterminate = o.indeterminate;
+        compactTitle = o.compactTitle;
+        milestones = o.milestones;
+        expiresAt = o.expiresAt;
+        compactAlert = o.compactAlert;
+        reply = o.reply;
+        seek = o.seek;
+        playing = o.playing;
+        duration = o.duration;
+        position = o.position;
+        positionTime = o.positionTime;
+        speed = o.speed;
+        previous = o.previous;
+        toggle = o.toggle;
+        next = o.next;
+        level = o.level;
+    }
+
+    /** The same item with another second line, such as a download with its speed. */
+    public IslandItem withSubtitle(String value) {
+        return new IslandItem(this, value == null ? "" : value);
+    }
+
     public boolean hasClock() {
         return clockBase != NO_CLOCK;
     }
