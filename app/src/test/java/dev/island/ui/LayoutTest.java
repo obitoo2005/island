@@ -81,12 +81,20 @@ public final class LayoutTest {
         for (boolean mic : new boolean[] {false, true}) {
             for (boolean phone : new boolean[] {false, true}) {
                 for (boolean mute : new boolean[] {false, true}) {
-                    assert PrivacyDot.choose(mic, phone, mute, true) == PrivacyDot.CAMERA;
                     int expected = !mute && (mic || phone) ? PrivacyDot.MIC : PrivacyDot.NONE;
+                    assert PrivacyDot.choose(mic, phone, mute, true) == (PrivacyDot.CAMERA | expected);
                     assert PrivacyDot.choose(mic, phone, mute, false) == expected;
                 }
             }
         }
+        for (float density : new float[] {1f, 1.5f, 2.75f, 4f}) {
+            float r = 3.4f * density;
+            float x = PrivacyDot.timerAnchor(200f, r, density);
+            assert Math.abs(200f - x - r - 5f * density) < .001f;
+        }
+        assert PrivacyDot.travelY(16, 33, 0, 7) == 16;
+        assert PrivacyDot.travelY(16, 33, .5f, 7) == 7;
+        assert PrivacyDot.travelY(16, 33, 1, 7) == 33;
         assert PrivacyDot.position(110, 180, 0, 0, 7) == 145;
         assert PrivacyDot.position(110, 180, 135, 155, 7) == 162;
         assert PrivacyDot.position(110, 180, 150, 178, 7) == 143;

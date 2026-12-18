@@ -58,6 +58,8 @@ final class ProfileSchema {
             case "hold" -> n >= 2 && n <= 10;
             case "schedule_start", "schedule_end" -> n >= 0 && n < 1440;
             case "shape_preset", "shape_player_size" -> n >= -1 && n <= 1;
+            case "lock_width_tenths" -> n >= 640 && n <= 40960;
+            case "lock_height_tenths" -> n >= 220 && n <= 640;
             case "shape_h" -> n >= -8 && n <= 14;
             case "shape_x" -> n >= -48 && n <= 48;
             case "shape_y" -> n >= -16 && n <= 32;

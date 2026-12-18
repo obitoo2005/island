@@ -54,7 +54,8 @@ final class IslandView extends View {
 
     /** Island geometry in pixels. {@code s} converts Apple points into pixels for this phone. */
     static final class Metrics {
-        float s;
+        float s, density, lockW, lockH;
+        boolean lockWidthSet;
         float compactScale;
         float cardScale;
         float typeScale;
@@ -156,6 +157,7 @@ final class IslandView extends View {
         BitmapShader shader;
         long clockSecond = Long.MIN_VALUE;
         String clockText = "";
+        float callTitleWidth = -1f;
         long mediaSecond = -1;
         long mediaRemainingSecond = -1;
         String mediaTime = "";
@@ -224,7 +226,9 @@ final class IslandView extends View {
     private final Spring bubbleX = new Spring(0f, 0.2f);
     private final Spring bubbleD = new Spring(0f, 0.2f);
     private final Spring bubblePress = new Spring(1f, 0.0004f);
-    private final Spring[] springs = {centerX, width, height, opacity, press, stretchX, stretchY, bubbleX,
+    private final Spring callExpansion = new Spring(0f, .001f);
+    private float compactDotX, expandedTimerRight;
+    private final Spring[] springs = {callExpansion, centerX, width, height, opacity, press, stretchX, stretchY, bubbleX,
             bubbleD, bubblePress};
 
     private final ArrayList<Layer> layers = new ArrayList<>(3);
@@ -388,6 +392,13 @@ final class IslandView extends View {
         snapAll();
     }
 
+    private boolean lockedIdle;
+
+    void setLockedIdle(boolean locked) {
+        if (lockedIdle != locked) controlsChanged = true;
+        lockedIdle = locked;
+    }
+
     void setScene(IslandItem nextPrimary, int nextMode, IslandItem nextSecondary) {
         if (m == null) {
             primary = nextPrimary;
@@ -487,6 +498,13 @@ final class IslandView extends View {
                 layers.add(layer);
             }
         }
+        if (timedCall(nextPrimary)) {
+            float target = nextMode == EXPANDED ? 1f : 0f;
+            if (!timedCall(primary) || m.reduced) callExpansion.snap(target);
+            else callExpansion.target = target;
+            if (nextMode == EXPANDED) expandedTimerRight = targetIsland.right - 18f * m.cardScale;
+            else if (nextMode == COMPACT) compactDotX = liveLayer().alert.dotX;
+        } else callExpansion.snap(0f);
         primary = nextPrimary;
         mode = nextMode;
         switchDirection = 0;
@@ -550,6 +568,7 @@ final class IslandView extends View {
         }
         centerX.configure(response, damping);
         width.configure(response, damping);
+        callExpansion.configure(response, damping);
         height.configure(response, Math.min(1f, damping + 0.04f));
         opacity.configure(to == HIDDEN ? 0.3f : 0.2f, 1f);
     }
@@ -557,8 +576,10 @@ final class IslandView extends View {
     private float widthFor(int target, IslandItem item) {
         boolean music = item != null && IslandItem.MEDIA.equals(item.kind);
         switch (target) {
-            case IDLE: return m.idleW;
-            case COMPACT: return music ? m.musicW : m.compactW;
+            case IDLE: return lockedIdle && m.lockWidthSet ? m.lockW : m.idleW;
+            case COMPACT:
+                if (item != null && IslandItem.LOCK.equals(item.kind)) return m.lockW;
+                return music ? m.musicW : m.compactW;
             case WIDE: return m.wideW;
             case EXPANDED: return music ? m.playerW : m.expandedW;
             default: return m.idleW * 0.5f;
@@ -569,6 +590,8 @@ final class IslandView extends View {
         if (target == HIDDEN) {
             return m.h * 0.7f;
         }
+        if (target == IDLE && lockedIdle) return m.lockH;
+        if (target == COMPACT && item != null && IslandItem.LOCK.equals(item.kind)) return m.lockH;
         if (target != EXPANDED || item == null) {
             return m.h;
         }
@@ -992,9 +1015,34 @@ final class IslandView extends View {
         canvas.restoreToCount(save);
     }
 
+    private static boolean timedCall(IslandItem item) {
+        return item != null && IslandItem.CALL.equals(item.kind) && item.hasClock();
+    }
+
     private void drawIndicator(Canvas canvas, float alpha) {
         float s = m.compactScale;
         float r = 3.4f * s;
+        if (timedCall(primary) && (mode == COMPACT || mode == EXPANDED)) {
+            Layer layer = liveLayer();
+            float t = clamp(callExpansion.value);
+            digits.setTextSize(18f * m.cardScale);
+            float timerLeft = expandedTimerRight - digits.measureText(clock(layer));
+            float endX = PrivacyDot.timerAnchor(timerLeft, r, m.density);
+            float endY = m.headerInset + 38f * m.cardScale + (digits.ascent() + digits.descent()) / 2f;
+            float x = compactDotX + (endX - compactDotX) * t;
+            float y = PrivacyDot.travelY(m.h / 2f, endY, t, 7f * s);
+            boolean both = indicator == (PrivacyDot.CAMERA | PrivacyDot.MIC);
+            // Orbit the second dot below the first as the pair changes sides.
+            float dx = both ? 11f * s * (float) Math.cos(Math.PI * t) : 0f;
+            float dy = both ? 11f * s * (float) Math.sin(Math.PI * t) : 0f;
+            float pad = 5f * s;
+            x = Math.max(shape.left + pad - Math.min(0, dx),
+                    Math.min(shape.right - pad - Math.max(0, dx), x));
+            y = shape.top + Math.max(pad, Math.min(shape.height() - pad - dy, y));
+            if (both) drawDot(canvas, x + dx, y + dy, r, alpha, true);
+            drawDot(canvas, x, y, r, alpha, indicator == PrivacyDot.CAMERA);
+            return;
+        }
         // Keep expanded headings, compact titles and the camera glass clear.
         boolean centered = mode == IDLE || (mode == COMPACT && primary != null && !isActivity(primary));
         float y = shape.top + Math.min(shape.height() / 2f, centered ? m.h / 2f : 6.4f * s);
@@ -1021,10 +1069,15 @@ final class IslandView extends View {
             }
         }
         if (Float.isNaN(x) || shape.height() < 3f * r) return;
+        drawDot(canvas, x, y, r, alpha, (indicator & PrivacyDot.CAMERA) != 0);
+    }
+
+    private void drawDot(Canvas canvas, float x, float y, float r, float alpha, boolean camera) {
+        float s = m.compactScale;
         paint(fill, Color.BLACK, alpha);
         canvas.drawCircle(x, y, r + 1.3f * s, fill);
-        paint(fill, indicator == PrivacyDot.CAMERA ? GREEN : ORANGE, alpha);
-        if (indicator == PrivacyDot.MIC && squareMic) {
+        paint(fill, camera ? GREEN : ORANGE, alpha);
+        if (!camera && squareMic) {
             canvas.drawRoundRect(x - r, y - r, x + r, y + r, 0.7f * s, 0.7f * s, fill);
         } else canvas.drawCircle(x, y, r, fill);
     }
@@ -1236,8 +1289,17 @@ final class IslandView extends View {
                 drawBell(canvas, layer, x, y, size, accent, a, now);
                 break;
             case IslandItem.LOCK:
-                drawLock(canvas, item, x, y, size, a, now);
-                break;
+                // Keep the motif centered, using the larger clear segment around a lens.
+                float center = f.centerX();
+                float span = f.width();
+                if (m.cutoutRight > m.cutoutLeft && m.cutoutLeft < f.right && m.cutoutRight > f.left) {
+                    float before = m.cutoutLeft - f.left, after = f.right - m.cutoutRight;
+                    span = Math.max(before, after);
+                    center = before >= after ? f.left + span / 2f : f.right - span / 2f;
+                }
+                size = Math.min(f.height(), span) * (23f / 33f);
+                drawLock(canvas, item, center - size / 2f, cy - size / 2f, size, a, now);
+                return;
             default:
                 symbol(canvas, item, x, y, size, accent, a);
                 break;
@@ -1250,6 +1312,7 @@ final class IslandView extends View {
         if (item.hasClock()) {
             digits.setTextSize(15f * s);
             float available = right - layer.alert.titleLeft;
+            if (timedCall(item) && indicator == (PrivacyDot.MIC | PrivacyDot.CAMERA)) available -= 11f * s;
             float measured = digits.measureText(clock(layer));
             if (measured > available) digits.setTextSize(15f * s * Math.max(1f, available) / measured);
             paint(digits, accent, a);
@@ -1619,7 +1682,23 @@ final class IslandView extends View {
         }
         float tx = ix + size + 12f * s;
         label.setTextSize(16f * s);
-        paint(label, WHITE, a);
+        if (timedCall(item)) {
+            digits.setTextSize(18f * s);
+            float room = f.right - p - tx - digits.measureText(clock(layer)) - 10f * s;
+            if (indicator != PrivacyDot.NONE) {
+                room -= 5f * m.density + 6.8f * m.compactScale;
+                if (indicator == (PrivacyDot.MIC | PrivacyDot.CAMERA)) room -= 11f * m.compactScale;
+            }
+            // Refit only when the timer gains a digit or a sensor changes.
+            if (room != layer.callTitleWidth) {
+                layer.callTitleWidth = room;
+                layer.title = fit(item.title, label, room);
+            }
+        }
+        // Keep the name clear of the moving dots even if the spring reverses mid-fade.
+        float nameAlpha = timedCall(item) && timedCall(primary) && indicator != PrivacyDot.NONE
+                ? clamp((callExpansion.value - .92f) / .08f) : 1f;
+        paint(label, WHITE, a * nameAlpha);
         label.setTextAlign(Paint.Align.LEFT);
         canvas.drawText(layer.title, tx, iy + 20f * s, label);
         body.setTextSize(14f * s);
@@ -2038,13 +2117,14 @@ final class IslandView extends View {
         if (item.hasClock()) {
             digits.setTextSize(18f * s);
             clockWidth = digits.measureText("00:00:00") + 10f * s;
+            layer.callTitleWidth = -1f;
         } else if (rateVisible(item, EXPANDED)) {
             clockWidth = 80f * s;
         } else if (showsBattery(item)) {
             clockWidth = 40f * s;
         }
         label.setTextSize(16f * s);
-        layer.title = fit(item.title, label, f.right - p - clockWidth - tx);
+        if (!timedCall(item)) layer.title = fit(item.title, label, f.right - p - clockWidth - tx);
         String[] lines = activityLines(item, f.width());
         layer.subtitle = lines[0];
         layer.detail = lines[1];

@@ -12,6 +12,10 @@ public final class ProfileTest {
             assert ProfileSchema.allowed("show_" + kind, true);
             assert ProfileSchema.allowed(ActivityRules.key("org.example", kind), false);
         }
+        assert ProfileSchema.allowed("lock_width_tenths", 1965);
+        assert !ProfileSchema.allowed("lock_width_tenths", 639);
+        assert ProfileSchema.allowed("lock_height_tenths", 521);
+        assert !ProfileSchema.allowed("lock_height_tenths", 641);
         assert ProfileSchema.allowed("schedule_start", 1439);
         assert !ProfileSchema.allowed("schedule_start", 1440);
         assert !ProfileSchema.allowed("hold", 0);

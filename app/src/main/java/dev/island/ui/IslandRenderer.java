@@ -140,7 +140,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         } else if ("output".equals(key) || "media_actions".equals(key)) {
             refreshConfiguration();
             IslandHub.refreshSamples();
-        } else if (IslandConfig.geometry(key) || "landscape".equals(key) || "fullscreen".equals(key)
+        } else if (IslandConfig.geometry(key) || IslandConfig.lockGeometry(key)
+                || "landscape".equals(key) || "fullscreen".equals(key)
                 || key != null && key.startsWith("look_")) refreshConfiguration();
         else if ("auto_close".equals(key)) scheduleClose();
         else if ("privacy_dots".equals(key) || "mic_square".equals(key) || "stack".equals(key) || "activity_switcher".equals(key)
@@ -245,7 +246,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         present = enabled && awake && (anonymous || !locked) && !IslandConfig.privateSharing(context);
         if (present != wasPresent) dev.island.events.LifecycleTrace.present(
                 present ? "renderer: shown" : "renderer: hidden", present);
-        if (!present || anonymous != privateMode || (!isPresent && !items.isEmpty())) {
+        boolean leavingLock = wasPrivate || items.size() == 1 && IslandItem.LOCK.equals(items.get(0).kind);
+        if (!present || anonymous != privateMode || (!isPresent && !items.isEmpty() && !leavingLock)) {
             cancelGesture();
             main.removeCallbacks(closePanel);
             focus.reset();
@@ -254,8 +256,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             pinnedId = null;
             cancelPendingTap();
             expanded = false;
-            canvas.blank();
-            removeWindows();
+            // Only an anonymous surface may survive the transition out of keyguard.
+            if (!present || anonymous || !leavingLock) {
+                canvas.blank();
+                removeWindows();
+            }
         }
         privateMode = anonymous;
         if ((!present || privateMode || !isPresent) && composer != null) composer.close();
@@ -543,6 +548,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             removeWindows();
             return;
         }
+        canvas.setLockedIdle(privateMode && next == IslandView.IDLE);
         canvas.setScene(primary, next, next == IslandView.EXPANDED ? null : secondary);
         if (!canvasAttached && next != IslandView.HIDDEN) {
             canvasParams.height = Math.max(canvas.maximumHeight(), canvas.requiredHeight());
@@ -883,6 +889,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.headerInset = hole == null ? 0f : Math.max(0f,
                 Math.min(28f * density, hole.bottom + 4f * density - top - 18f * s));
         next.s = s;
+        next.density = density;
         next.cardScale = PillBounds.cardScale(s);
         next.typeScale = PillBounds.typeScale(context.getResources().getConfiguration().fontScale);
         next.speed = preferences.getInt("look_speed", 1);
@@ -911,6 +918,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.idleW = density * IslandConfig.width(preferences, widths.idle);
         next.musicW = density * IslandConfig.width(preferences, widths.music);
         next.compactW = density * (classic ? widths.compact.auto : IslandConfig.width(preferences, widths.compact));
+        next.lockWidthSet = preferences.contains(IslandConfig.LOCK_WIDTH + IslandConfig.FINE);
+        next.lockW = density * IslandConfig.lockDimension(preferences, IslandConfig.LOCK_WIDTH,
+                next.compactW / density, Math.max(64, widths.idle.min), widths.compact.max);
+        next.lockH = density * IslandConfig.lockDimension(preferences, IslandConfig.LOCK_HEIGHT,
+                h / density, 22, 64);
         next.wideW = density * (classic ? widths.banner.auto : IslandConfig.width(preferences, widths.banner));
         next.playerW = density * IslandConfig.width(preferences, widths.player);
         next.player = new PlayerLayout(shortSide, s, next.playerW,
@@ -1406,8 +1418,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 if (primary.dismiss != null) options.add(local(R.string.dismiss, "dismiss", primary.dismiss));
                 if (stack != null) options.addAll(stack.actions());
             }
-            if (dot == PrivacyDot.MIC) text.append(". ").append(context.getString(R.string.a11y_microphone));
-            if (dot == PrivacyDot.CAMERA) text.append(". ").append(context.getString(R.string.a11y_camera));
+            if ((dot & PrivacyDot.MIC) != 0) text.append(". ").append(context.getString(R.string.a11y_microphone));
+            if ((dot & PrivacyDot.CAMERA) != 0) text.append(". ").append(context.getString(R.string.a11y_camera));
             String description = text.toString();
             touchHandler.post(() -> {
                 boolean same = describedItem != null && describedItem.sameTarget(primary)

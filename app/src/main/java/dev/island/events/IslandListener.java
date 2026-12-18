@@ -85,7 +85,7 @@ public final class IslandListener extends NotificationListenerService {
     private final Runnable clearRinger = () -> { ringer = null; scheduleRender(); };
     private final SharedPreferences.OnSharedPreferenceChangeListener preferencesChanged =
             (prefs, key) -> {
-                if (IslandConfig.geometry(key)) return;
+                if (IslandConfig.geometry(key) || IslandConfig.lockGeometry(key)) return;
                 if (Diagnostics.KEY.equals(key)) Diagnostics.setEnabled(prefs.getBoolean(key, false));
                 if ("media_actions".equals(key) || "output".equals(key) || ActivityRules.affectsCards(key)) {
                     for (Session session : players.values()) session.invalidate();

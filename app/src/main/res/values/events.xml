@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Lock and unlock -->
+    <string name="lock_width">Lock-screen island width</string>
+    <string name="lock_height">Lock-screen island height</string>
+    <string name="lock_size_help">Start a preview, then adjust the whole capsule. Tap a value to enter a size in dp. Auto restores the original size.</string>
+    <string name="lock_range">Enter a size from %1$s to %2$s dp.</string>
+    <string name="preview_locked">Preview locked island</string>
+    <string name="preview_unlocked">Preview unlocked island</string>
+    <string name="reset_lock_size">Reset lock-screen dimensions</string>
     <string name="lock_locked">Locked</string>
     <string name="lock_unlocked">Unlocked</string>
     <string name="lock_motifs">Lock and unlock</string>

@@ -152,6 +152,10 @@ public final class IslandConfig {
 
     /** The Auto fit for the current display and saved shape, without any manual vertical shift. */
     public static IslandFit fit(Context context) {
+        return fit(context, false);
+    }
+
+    static IslandFit fit(Context context, boolean classic) {
         WindowManager windows = context.getSystemService(WindowManager.class);
         float density = context.getResources().getDisplayMetrics().density;
         Rect bounds = Compat.maximumBounds(windows);
@@ -160,9 +164,20 @@ public final class IslandConfig {
         return new IslandFit((float) Math.floor(Math.min(bounds.width(), bounds.height()) / density),
                 statusBar(context, windows) / density,
                 hole == null ? 0 : hole.width() / density, hole == null ? 0 : hole.top / density,
-                hole == null ? 0 : hole.height() / density, offset(p, "shape_h", -8, 14), 0,
+                hole == null ? 0 : hole.height() / density, classic ? 0 : offset(p, "shape_h", -8, 14), 0,
                 p.getInt(PRESET, 0), hole == null ? .5f : hole.exactCenterX() / bounds.width(),
                 p.getInt(CAMERA, IslandFit.CAMERA_AUTO));
+    }
+
+    public static final String LOCK_WIDTH = "lock_width", LOCK_HEIGHT = "lock_height";
+
+    public static boolean lockGeometry(String key) {
+        return (LOCK_WIDTH + FINE).equals(key) || (LOCK_HEIGHT + FINE).equals(key);
+    }
+
+    public static float lockDimension(SharedPreferences prefs, String key, float auto, float min, float max) {
+        if (!prefs.contains(key + FINE)) return auto;
+        return Math.min(max, Math.max(min, prefs.getInt(key + FINE, 0) / 10f));
     }
 
     public static boolean geometry(String key) {

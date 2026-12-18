@@ -305,6 +305,7 @@ public final class SettingsActivity extends Activity {
         toggle(getString(R.string.unlock_motif), dev.island.ui.IslandRenderer.UNLOCK_MOTIF, true);
         choice(R.string.unlock_length, dev.island.ui.IslandRenderer.UNLOCK_LENGTH, R.array.unlock_lengths, 1, 0);
         note(getString(R.string.unlock_motif_help));
+        lockDimensions();
         card.addView(action(getString(R.string.catalogue), this::catalogue));
         Advanced.settings(this);
     }
@@ -356,6 +357,26 @@ public final class SettingsActivity extends Activity {
         }));
     }
 
+    private void lockDimensions() {
+        IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
+        boolean classic = !prefs.getBoolean(IslandConfig.CUSTOM_CARDS, false);
+        float width = classic ? widths.compact.auto : IslandConfig.width(prefs, widths.compact);
+        note(getString(R.string.lock_size_help));
+        Runnable refreshWidth = fineControl(getString(R.string.lock_width), IslandConfig.LOCK_WIDTH,
+                0, 0, Math.max(64, widths.idle.min), widths.compact.max, false, width);
+        Runnable refreshHeight = fineControl(getString(R.string.lock_height), IslandConfig.LOCK_HEIGHT,
+                0, 0, 22, 64, true, IslandConfig.fit(this, classic).height);
+        card.addView(action(getString(R.string.preview_locked), () -> Samples.start(this, Samples.Kind.LOCKED)));
+        card.addView(action(getString(R.string.preview_unlocked), () -> Samples.start(this, Samples.Kind.UNLOCK)));
+        card.addView(action(getString(R.string.stop_preview), Samples::stop));
+        card.addView(action(getString(R.string.reset_lock_size), () -> {
+            prefs.edit().remove(IslandConfig.LOCK_WIDTH + IslandConfig.FINE)
+                    .remove(IslandConfig.LOCK_HEIGHT + IslandConfig.FINE).apply();
+            refreshWidth.run();
+            refreshHeight.run();
+        }));
+    }
+
     /**
      * A position offset from Auto with 0.1 dp steps, buttons and typed input. The range comes
      * from this display, so the pill can reach the top edge whatever Auto picked. Offsets saved
@@ -363,6 +384,12 @@ public final class SettingsActivity extends Activity {
      */
     private void positionControl(String name, String key, int legacyMin, int legacyMax,
                                  float min, float max, boolean vertical) {
+        fineControl(name, key, legacyMin, legacyMax, min, max, vertical, Float.NaN);
+    }
+
+    private Runnable fineControl(String name, String key, int legacyMin, int legacyMax,
+                                 float min, float max, boolean vertical, float autoSize) {
+        boolean dimension = !Float.isNaN(autoSize);
         String fine = key + IslandConfig.FINE;
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -382,10 +409,11 @@ public final class SettingsActivity extends Activity {
         float[] current = new float[1];
         Runnable refresh = () -> {
             boolean automatic = !prefs.contains(fine) && !prefs.contains(key) && !prefs.contains(key + "_percent");
-            current[0] = Math.max(min, Math.min(max, IslandConfig.position(prefs, key, legacyMin, legacyMax)));
+            current[0] = dimension ? IslandConfig.lockDimension(prefs, key, autoSize, min, max)
+                    : Math.max(min, Math.min(max, IslandConfig.position(prefs, key, legacyMin, legacyMax)));
             seek.setProgress(Math.round((current[0] - min) * 10f));
             String shown = automatic ? getString(R.string.width_auto_action)
-                    : getString(R.string.offset_dp, String.format(java.util.Locale.getDefault(), "%+.1f", current[0]));
+                    : getString(R.string.offset_dp, String.format(java.util.Locale.getDefault(), dimension ? "%.1f" : "%+.1f", current[0]));
             value.setText(shown);
             value.setContentDescription(getString(R.string.offset_edit, name, shown));
             Compat.stateDescription(seek, shown);
@@ -411,9 +439,11 @@ public final class SettingsActivity extends Activity {
         float[] deltas = {-1f, -.1f, .1f, 1f};
         for (int i = 0; i < 4; i++) {
             float delta = deltas[i];
-            Button nudge = action(getString(labels[i]), () -> store.accept(current[0] + delta));
+            String step = dimension ? String.format(java.util.Locale.getDefault(), "%+.1f", delta)
+                    : getString(labels[i]);
+            Button nudge = action(step, () -> store.accept(current[0] + delta));
             nudge.setGravity(Gravity.CENTER);
-            nudge.setContentDescription(getString(labels[i]) + ", " + name);
+            nudge.setContentDescription(step + ", " + name);
             nudges.addView(nudge, new LinearLayout.LayoutParams(0, -2, 1));
         }
         card.addView(nudges);
@@ -424,7 +454,7 @@ public final class SettingsActivity extends Activity {
             input.setText(String.format(java.util.Locale.ROOT, "%.1f", current[0]));
             input.setSelectAllOnFocus(true);
             new AlertDialog.Builder(this).setTitle(name)
-                    .setMessage(getString(R.string.offset_range, String.format(java.util.Locale.getDefault(), "%.1f", min),
+                    .setMessage(getString(dimension ? R.string.lock_range : R.string.offset_range, String.format(java.util.Locale.getDefault(), "%.1f", min),
                             String.format(java.util.Locale.getDefault(), "%.1f", max)))
                     .setView(input)
                     .setPositiveButton(android.R.string.ok, (d, w) -> {
@@ -440,6 +470,7 @@ public final class SettingsActivity extends Activity {
                     })
                     .setNegativeButton(android.R.string.cancel, null).show();
         });
+        return refresh;
     }
 
     private void playerOptions() {

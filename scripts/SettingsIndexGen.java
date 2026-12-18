@@ -22,7 +22,7 @@ public final class SettingsIndexGen {
     private static final Pattern METHOD = Pattern.compile(
             "\\n    (?:private |static |final )*(?:void|Switch|Button)\\s+(\\w+)\\([^)]*\\)\\s*\\{");
     private static final Pattern LABEL = Pattern.compile(
-            "\\b(?:toggle|section|slider|action|text)\\(getString\\(R\\.string\\.(\\w+)\\)"
+            "\\b(?:toggle|section|slider|fineControl|action|text)\\(getString\\(R\\.string\\.(\\w+)\\)"
                     + "|\\bchoice\\(R\\.string\\.(\\w+)");
     private static final Pattern CALL = Pattern.compile("(?:this::|\\b)(\\w+)\\(?");
     private static final Pattern ROOT = Pattern.compile("case (\\w+): (\\w+)\\(\\); break;");

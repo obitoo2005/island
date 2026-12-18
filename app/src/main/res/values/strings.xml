@@ -75,7 +75,7 @@
     <string name="privacy_description">%1$s %2$s</string>
     <string name="privacy_hidden">Content hidden</string>
     <string name="privacy_off">Off</string>
-    <string name="indicators_help">Orange indicates microphone activity or an unmuted phone call. Green takes priority when a camera is busy. Andronymic never opens either sensor.</string>
+    <string name="indicators_help">Orange indicates microphone activity or an unmuted phone call. Green indicates camera use. During an ongoing call, both indicators can appear together. Andronymic never opens either sensor.</string>
     <string name="exclude_title">Exclude from Andronymic</string>
     <string name="excluded_label">Excluded from Andronymic</string>
     <string name="reply_window">Andronymic reply</string>
