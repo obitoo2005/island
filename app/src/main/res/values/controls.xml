@@ -54,6 +54,15 @@
         <item>Reduced motion</item>
         <item>Custom</item>
     </string-array>
+    <string name="material">Card material</string>
+    <string name="material_help">The pill over the camera stays black. Frosted is a simulated look and does not blur the screen behind it. Colours are lifted where needed so text stays readable.</string>
+    <string-array name="materials">
+        <item>OLED black</item>
+        <item>Artwork and app colour</item>
+        <item>Translucent</item>
+        <item>Frosted look (simulated)</item>
+        <item>Monochrome</item>
+    </string-array>
     <string-array name="camera_modes">
         <item>Auto</item>
         <item>Beside the camera</item>

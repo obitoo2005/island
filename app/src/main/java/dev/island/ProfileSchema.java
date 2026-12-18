@@ -58,6 +58,7 @@ final class ProfileSchema {
             case "shape_y" -> n >= -16 && n <= 32;
             case "shape_r" -> n >= -18 && n <= 12;
             case "shape_camera" -> n >= 0 && n <= 2;
+            case "look_material" -> n >= 0 && n <= 4;
             case "shape_x_tenths" -> n >= -4096 && n <= 4096;
             case "shape_y_tenths" -> n >= -1200 && n <= 1200;
             case "shape_w" -> n >= -512 && n <= 512;

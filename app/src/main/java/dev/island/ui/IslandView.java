@@ -77,6 +77,8 @@ final class IslandView extends View {
         float gap;
         float availableHeight;
         int speed, bounce, rounding;
+        /** Expanded card material, one of the Material constants. */
+        int material;
         /** Reduce motion: cross-fades only, no overshoot, blur, scale, slide or stretch. */
         boolean reduced;
         boolean glow, shadow, tint, economy;
@@ -254,6 +256,10 @@ final class IslandView extends View {
     }
     private long lastFrame;
     private boolean settled = true;
+    private final android.graphics.LinearGradient frost = new android.graphics.LinearGradient(0, 0, 0, 1,
+            new int[] {0x1fffffff, 0x08ffffff, 0x00ffffff}, new float[] {0f, .35f, 1f}, Shader.TileMode.CLAMP);
+    private final android.graphics.Matrix frostMatrix = new android.graphics.Matrix();
+    private final Paint frostPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     /** Screen offset of this window's top edge that Android would not let the renderer undo. */
     private int originY;
     private float durationScale = 1f;
@@ -912,10 +918,25 @@ final class IslandView extends View {
         }
         boolean tinted = m.tint && mode == EXPANDED && primary != null
                 && IslandItem.MEDIA.equals(primary.kind) && primary.artwork != null;
-        fill.setColor(tinted ? Color.rgb(Color.red(hue) / 7, Color.green(hue) / 7, Color.blue(hue) / 7)
-                : Color.BLACK);
-        fill.setAlpha(Math.round(255f * alpha));
+        int surface = Material.surface(m.material, hue, mode == EXPANDED && primary != null, tinted);
+        fill.setColor(surface);
+        fill.setAlpha(Math.round(Color.alpha(surface) * alpha));
         canvas.drawRoundRect(shape, radius, radius, fill);
+        if (mode == EXPANDED && Material.frosted(m.material)) {
+            // Simulated frost: a soft top highlight and a hairline edge. Nothing behind the
+            // island is sampled or blurred.
+            frostMatrix.setScale(1f, Math.max(1f, shape.height()));
+            frostMatrix.postTranslate(0, shape.top);
+            frost.setLocalMatrix(frostMatrix);
+            frostPaint.setShader(frost);
+            frostPaint.setAlpha(Math.round(255f * alpha));
+            canvas.drawRoundRect(shape, radius, radius, frostPaint);
+            paint(line, 0x2effffff, alpha);
+            line.setStrokeWidth(Math.max(1f, .75f * m.s));
+            box.set(shape);
+            box.inset(line.getStrokeWidth() / 2f, line.getStrokeWidth() / 2f);
+            canvas.drawRoundRect(box, radius, radius, line);
+        }
         if (!layers.isEmpty()) {
             if (canvas.isHardwareAccelerated()) {
                 // A rounded-rect outline clip is a GPU fast path; an arbitrary clip path is not.
@@ -1999,7 +2020,25 @@ final class IslandView extends View {
                 item.playing ? item.speed : 0f, item.duration);
     }
 
-    private static int accent(IslandItem item) {
+    private int accentIn, accentMaterial = -1, accentOut;
+    private boolean accentCall;
+
+    /** The item's colour, lifted where needed so it reads on every card material. */
+    private int accent(IslandItem item) {
+        int base = baseAccent(item);
+        int material = m == null ? Material.OLED : m.material;
+        boolean call = IslandItem.CALL.equals(item.kind);
+        if (base != accentIn || material != accentMaterial || call != accentCall) {
+            accentIn = base;
+            accentMaterial = material;
+            accentCall = call;
+            accentOut = Material.readable(base,
+                    Material.surface(material, base, true, m != null && m.tint), material, call);
+        }
+        return accentOut;
+    }
+
+    private static int baseAccent(IslandItem item) {
         if (IslandItem.CALL.equals(item.kind)) return GREEN;
         if (item.accent != 0) {
             return item.accent;

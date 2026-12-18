@@ -410,6 +410,8 @@ public final class SettingsActivity extends Activity {
         toggle(getString(R.string.reduce_motion), MotionStyle.REDUCE, false);
         note(getString(R.string.reduce_motion_help));
         section(getString(R.string.effects));
+        choice(R.string.material, dev.island.ui.Material.KEY, R.array.materials, dev.island.ui.Material.OLED, 0);
+        note(getString(R.string.material_help));
         toggle(getString(R.string.glow), "look_glow", false);
         toggle(getString(R.string.shadow), "look_shadow", false);
         toggle(getString(R.string.music_tint), "look_tint", true);

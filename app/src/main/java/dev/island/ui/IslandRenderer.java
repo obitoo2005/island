@@ -789,6 +789,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.speed = preferences.getInt("look_speed", 1);
         next.bounce = preferences.getInt("look_bounce", 2);
         next.reduced = preferences.getBoolean(dev.island.MotionStyle.REDUCE, false);
+        next.material = Math.max(0, Math.min(Material.COUNT - 1, preferences.getInt(Material.KEY, Material.OLED)));
         next.glow = preferences.getBoolean("look_glow", false);
         next.shadow = preferences.getBoolean("look_shadow", false);
         next.tint = preferences.getBoolean("look_tint", true);
