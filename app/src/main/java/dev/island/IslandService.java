@@ -39,6 +39,8 @@ public final class IslandService extends AccessibilityService {
                     || Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
                 dev.island.events.LifecycleTrace.note(c, Intent.ACTION_USER_PRESENT.equals(intent.getAction())
                         ? "service: user present" : "service: screen on", false);
+                // The keyguard can still report locked for a moment after either broadcast.
+                dev.island.events.KeyguardSettle.awaitUnlock(c);
             }
             if (Intent.ACTION_USER_PRESENT.equals(intent.getAction()) && renderer != null) {
                 renderer.userPresent();
@@ -110,6 +112,7 @@ public final class IslandService extends AccessibilityService {
     @Override
     protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter out, String[] args) {
         dev.island.events.LifecycleTrace.dump(out);
+        dev.island.events.KeyguardSettle.dump(out);
     }
 
     @Override

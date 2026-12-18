@@ -136,9 +136,19 @@ public final class IslandListener extends NotificationListenerService {
                 // runs. Always discard private content at this boundary. ON and
                 // USER_PRESENT rebuild ongoing activities without replaying alerts.
                 if (active) {
+                    long since = alertStart;
                     active = false;
                     main.removeCallbacks(checkRenderer);
                     stopSources();
+                    if (canPresent()) {
+                        // Android 12 can deliver SCREEN_OFF seconds late, after the device has
+                        // already woken and been unlocked again. The content is still dropped
+                        // above. Resume now and restore what was posted since that unlock,
+                        // because the user was present for it and would otherwise never see it.
+                        LifecycleTrace.note(context, "listener: late screen off", false);
+                        refresh();
+                        if (active) replaySince(since);
+                    }
                 }
             } else if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
                 if (active) showCharge();
@@ -246,6 +256,7 @@ public final class IslandListener extends NotificationListenerService {
 
     private void refresh() {
         boolean wanted = canPresent();
+        if (!wanted && connected == this) KeyguardSettle.awaitUnlock(this);
         if (wanted == active) {
             if (active) scheduleRender();
             return;
@@ -269,6 +280,31 @@ public final class IslandListener extends NotificationListenerService {
         headphones.setWatching(true);
         system.setWatching(true);
         dev.island.Advanced.watch(true, this::scheduleRender);
+        scheduleRender();
+    }
+
+    /** Re-runs posts made since {@code since}, at most ten seconds back, as new alerts. */
+    private void replaySince(long since) {
+        since = Math.max(since, System.currentTimeMillis() - 10_000L);
+        StatusBarNotification[] all;
+        RankingMap map;
+        try {
+            all = getActiveNotifications();
+            map = getCurrentRanking();
+        } catch (RuntimeException disconnected) {
+            return;
+        }
+        if (all == null) return;
+        for (StatusBarNotification sbn : all) {
+            if (sbn == null || sbn.getPostTime() < since) continue;
+            alerts.remove(sbn.getKey());
+            freshKey = sbn.getKey();
+            try {
+                updateSafely(sbn, map, false, true);
+            } finally {
+                freshKey = null;
+            }
+        }
         scheduleRender();
     }
 
@@ -377,6 +413,20 @@ public final class IslandListener extends NotificationListenerService {
         if (!active) {
             // Posts are ignored while paused. Note it, so a pause that outlives the lock shows up.
             LifecycleTrace.note(this, "listener: post while paused", false);
+            if (canPresent()) {
+                // The lock has already gone, so this post is new and should show. Resume, then
+                // treat it as fresh: the resume snapshot would otherwise file it as in flight.
+                refresh();
+                if (active) {
+                    alerts.remove(sbn.getKey());
+                    freshKey = sbn.getKey();
+                    try {
+                        updateSafely(sbn, rankings, false, true);
+                    } finally {
+                        freshKey = null;
+                    }
+                }
+            }
             return;
         }
         if (!canPresent()) { refresh(); return; }
@@ -1381,6 +1431,7 @@ public final class IslandListener extends NotificationListenerService {
     @Override
     protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter out, String[] args) {
         LifecycleTrace.dump(out);
+        KeyguardSettle.dump(out);
     }
 
     @Override

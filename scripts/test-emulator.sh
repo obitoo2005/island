@@ -184,7 +184,7 @@ if grep -Fq "STEP " view.xml; then echo "Setup guide failed to collapse"; exit 1
 adb shell pm list instrumentation
 fixture_component=$(adb shell pm list instrumentation | sed -n 's/^instrumentation:\([^ ]*IslandSmoke\) .*/\1/p' | head -1)
 test -n "$fixture_component"
-adb shell am instrument -w -e virtualSensors true "$fixture_component" | tee smoke.txt
+adb shell am instrument -w -e virtualSensors true -e recoveryCycles 10 "$fixture_component" | tee smoke.txt
 grep -q 'PASS.*Virtual mic and camera passed' smoke.txt || {
   adb exec-out screencap -p > previews/instrumentation-failure.png
   adb logcat -d -b crash | tail -60

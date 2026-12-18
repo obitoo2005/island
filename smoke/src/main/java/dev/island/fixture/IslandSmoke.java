@@ -41,12 +41,18 @@ public final class IslandSmoke extends Instrumentation {
     private AudioManager audio;
     private int ringerMode = -1;
     private boolean virtualSensors;
+    private int recoveryCycles;
     private String islandPackage = "dev.island.astra";
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         virtualSensors = arguments != null && "true".equals(arguments.getString("virtualSensors"))
                 && ("ranchu".equals(android.os.Build.HARDWARE) || "goldfish".equals(android.os.Build.HARDWARE));
+        try {
+            recoveryCycles = arguments == null ? 0 : Integer.parseInt(arguments.getString("recoveryCycles", "0"));
+        } catch (NumberFormatException ignored) {
+            recoveryCycles = 0;
+        }
         if (arguments != null && "true".equals(arguments.getString("preview"))) {
             islandPackage = "dev.island.andronymic.preview";
         }
@@ -99,6 +105,7 @@ public final class IslandSmoke extends Instrumentation {
                 verifyReply();
                 verifyAccessibilityAndSleep();
                 verifyListenerRecovery();
+                verifyWakeRecovery(recoveryCycles);
             }
 
             // Switch between ring and vibrate, then put the user's mode back. Without a vibrator,
@@ -687,6 +694,26 @@ public final class IslandSmoke extends Instrumentation {
         await("the message tap to open the posting app", () -> find("Opened from Island") != null);
         await("the opened message notification to clear", () -> !TimerActivity.hasMessage(getContext()));
         shell("input keyevent KEYCODE_HOME");
+    }
+
+    // Repeats the sleep, wake and unlock path that stalled on Android 12, and checks that a
+    // message posted right after each unlock reaches the island, then leaves it.
+    private void verifyWakeRecovery(int cycles) throws Exception {
+        for (int cycle = 1; cycle <= cycles; cycle++) {
+            String text = "Wake check " + cycle;
+            try {
+                shell("input keyevent KEYCODE_SLEEP");
+                await("the display to switch off (cycle " + cycle + ")", this::displayOff);
+            } finally {
+                shell("input keyevent KEYCODE_WAKEUP");
+                shell("wm dismiss-keyguard");
+            }
+            TimerActivity.message(getContext(), text, false);
+            await("a message after unlock (cycle " + cycle + ")", () -> island(text) != null);
+            TimerActivity.clearMessage(getContext());
+            await("the message to clear (cycle " + cycle + ")",
+                    () -> island(text) == null && !TimerActivity.hasMessage(getContext()));
+        }
     }
 
     private Rect messageBounds() {
