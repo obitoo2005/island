@@ -12,6 +12,4 @@
         </activity>
         <receiver android:name="dev.island.fixture.TimerActivity$ReplySink" android:exported="false" />
     </application>
-    <!-- Emulator diagnostic: lists accessibility windows when uiautomator returns a null root. -->
-    <instrumentation android:name="dev.island.fixture.WindowText" android:targetPackage="dev.island.fixture" />
 </manifest>

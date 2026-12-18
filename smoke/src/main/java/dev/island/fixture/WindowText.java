@@ -1,32 +1,24 @@
 package dev.island.fixture;
 
 import android.accessibilityservice.AccessibilityServiceInfo;
-import android.app.Instrumentation;
 import android.app.UiAutomation;
 import android.graphics.Rect;
-import android.os.Bundle;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
 /**
  * Emulator diagnostic. Lists every window that accessibility reports, with its type, whether it is
  * active or focused, its bounds, whether its root can be read, and whether the given text is in
- * it. The check runs it when uiautomator can only return a null root, to show which window is the
- * cause. It reads only the emulator's own test screens.
+ * it. The check runs it, through IslandSmoke with the windowText argument, when uiautomator can
+ * only return a null root, to show which window is the cause. It reads only the emulator's own
+ * test screens.
  */
-public final class WindowText extends Instrumentation {
-    private String find = "";
+final class WindowText {
+    private WindowText() {}
 
-    @Override public void onCreate(Bundle arguments) {
-        if (arguments != null && arguments.getString("find") != null) find = arguments.getString("find");
-        start();
-    }
-
-    @Override public void onStart() {
-        Bundle out = new Bundle();
+    static String list(UiAutomation ui, String find) {
         StringBuilder text = new StringBuilder();
         try {
-            UiAutomation ui = getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
             AccessibilityServiceInfo info = ui.getServiceInfo();
             info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
             ui.setServiceInfo(info);
@@ -53,7 +45,6 @@ public final class WindowText extends Instrumentation {
         } catch (RuntimeException failed) {
             text.append("failed: ").append(failed.getClass().getSimpleName()).append('\n');
         }
-        out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, text.toString());
-        finish(0, out);
+        return text.toString();
     }
 }

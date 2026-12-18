@@ -43,6 +43,8 @@ public final class IslandSmoke extends Instrumentation {
     private boolean virtualSensors;
     private int recoveryCycles;
     private String islandPackage = "dev.island.astra";
+    /** When set, only list accessibility windows for this text, then finish. */
+    private String windowText;
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
@@ -56,10 +58,18 @@ public final class IslandSmoke extends Instrumentation {
         if (arguments != null && "true".equals(arguments.getString("preview"))) {
             islandPackage = "dev.island.andronymic.preview";
         }
+        if (arguments != null) windowText = arguments.getString("windowText");
         start();
     }
 
     @Override public void onStart() {
+        if (windowText != null) {
+            Bundle listing = new Bundle();
+            listing.putString(Instrumentation.REPORT_KEY_STREAMRESULT, WindowText.list(
+                    getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES), windowText));
+            finish(Activity.RESULT_OK, listing);
+            return;
+        }
         Bundle result = new Bundle();
         int code = Activity.RESULT_CANCELED;
         try {
