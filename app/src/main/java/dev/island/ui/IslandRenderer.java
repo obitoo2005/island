@@ -788,6 +788,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.typeScale = PillBounds.typeScale(context.getResources().getConfiguration().fontScale);
         next.speed = preferences.getInt("look_speed", 1);
         next.bounce = preferences.getInt("look_bounce", 2);
+        next.reduced = preferences.getBoolean(dev.island.MotionStyle.REDUCE, false);
         next.glow = preferences.getBoolean("look_glow", false);
         next.shadow = preferences.getBoolean("look_shadow", false);
         next.tint = preferences.getBoolean("look_tint", true);

@@ -77,6 +77,8 @@ final class IslandView extends View {
         float gap;
         float availableHeight;
         int speed, bounce, rounding;
+        /** Reduce motion: cross-fades only, no overshoot, blur, scale, slide or stretch. */
+        boolean reduced;
         boolean glow, shadow, tint, economy;
     }
 
@@ -120,6 +122,10 @@ final class IslandView extends View {
         long dying = -1;
         float alphaAtDeath = 1f;
         RenderNode node;
+        /** Android 12 blur for this layer, reused while its quantised radius stays the same. Kept as
+         * Object so Android 10 and 11 never resolve the RenderEffect class. */
+        Object blurEffect;
+        float blurRadius = -1f;
         String title = "";
         String subtitle = "";
         String output = "";
@@ -520,13 +526,9 @@ final class IslandView extends View {
             damping = 0.74f;
         }
         int bounce = m == null ? 2 : m.bounce;
-        if (to != HIDDEN) {
-            damping = switch (bounce) {
-                case 0 -> 1f;
-                case 1 -> .92f;
-                case 3 -> .64f;
-                default -> damping;
-            };
+        boolean reduced = m != null && m.reduced;
+        if (to != HIDDEN || reduced) {
+            damping = dev.island.MotionStyle.damping(bounce, reduced, damping);
         }
         centerX.configure(response, damping);
         width.configure(response, damping);
@@ -608,7 +610,7 @@ final class IslandView extends View {
         boolean island = part == PART_ISLAND && mode != EXPANDED && mode != HIDDEN;
         boolean bubble = part == PART_BUBBLE;
         press.configure(island ? 0.2f : 0.38f, island ? 0.7f : 0.5f);
-        press.target = island ? (mode == IDLE ? 1.07f : 1.045f) : 1f;
+        press.target = island && (m == null || !m.reduced) ? (mode == IDLE ? 1.07f : 1.045f) : 1f;
         bubblePress.configure(bubble ? 0.2f : 0.38f, bubble ? 0.7f : 0.5f);
         bubblePress.target = bubble ? 1.1f : 1f;
         kick();
@@ -626,7 +628,7 @@ final class IslandView extends View {
         if (m == null) {
             return;
         }
-        float limit = 15f * m.s;
+        float limit = m.reduced ? 0f : 15f * m.s;
         stretchX.configure(0.1f, 1f);
         stretchY.configure(0.1f, 1f);
         if (mode == EXPANDED) {
@@ -640,7 +642,7 @@ final class IslandView extends View {
     }
 
     void releaseDrag() {
-        float damping = m.bounce == 0 ? 1f : m.bounce == 1 ? .88f : m.bounce == 3 ? .46f : .60f;
+        float damping = m.reduced || m.bounce == 0 ? 1f : m.bounce == 1 ? .88f : m.bounce == 3 ? .46f : .60f;
         stretchX.configure(0.42f, damping);
         stretchY.configure(0.42f, damping);
         stretchX.target = 0f;
@@ -1054,6 +1056,10 @@ final class IslandView extends View {
             blur = (1f - e) * 9f * m.s;
             scale = 0.92f + 0.08f * e;
         }
+        if (m.reduced) {
+            blur = 0f;
+            scale = 1f;
+        }
         a *= alpha;
         if (a <= 0.003f) {
             return;
@@ -1061,7 +1067,7 @@ final class IslandView extends View {
         RectF f = layer.frame;
         float pivotY = f.top + Math.min(f.height(), m.h) / 2f;
         int motion = canvas.save();
-        if (layer.slide != 0) {
+        if (layer.slide != 0 && !m.reduced) {
             float travel = layer.dying >= 0 ? -clamp((now - layer.dying) / (float) FADE_OUT)
                     : 1f - entrance(layer, now);
             canvas.translate(travel * layer.slide * Math.min(42f * m.s, f.width() / 4f), 0);
@@ -1088,12 +1094,20 @@ final class IslandView extends View {
             node.setPivotY(pivotY - top);
             node.setScaleX(scale);
             node.setScaleY(scale);
-            node.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL));
+            // Quantise the radius so a cross-fade allocates a handful of effects, not one per frame.
+            float radius = Math.round(blur * 2f) / 2f;
+            if (layer.blurEffect == null || layer.blurRadius != radius) {
+                layer.blurEffect = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL);
+                layer.blurRadius = radius;
+                node.setRenderEffect((RenderEffect) layer.blurEffect);
+            }
             canvas.drawRenderNode(node);
         } else {
             if (layer.node != null) {
                 layer.node.discardDisplayList();
                 layer.node = null;
+                layer.blurEffect = null;
+                layer.blurRadius = -1f;
             }
             int save = canvas.save();
             if (scale != 1f) {

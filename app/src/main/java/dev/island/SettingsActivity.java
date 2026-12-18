@@ -403,13 +403,35 @@ public final class SettingsActivity extends Activity {
         note(getString(R.string.preset_help));
         link(Screen.STUDIO, R.drawable.ic_activity);
         section(getString(R.string.motion));
-        choice(R.string.speed, "look_speed", R.array.speed_names, 1, 0);
-        choice(R.string.bounce, "look_bounce", R.array.bounce_names, 2, 0);
+        motionStyle();
+        note(getString(R.string.motion_style_help));
+        choice(R.string.speed, MotionStyle.SPEED, R.array.speed_names, 1, 0);
+        choice(R.string.bounce, MotionStyle.BOUNCE, R.array.bounce_names, 2, 0);
+        toggle(getString(R.string.reduce_motion), MotionStyle.REDUCE, false);
+        note(getString(R.string.reduce_motion_help));
         section(getString(R.string.effects));
         toggle(getString(R.string.glow), "look_glow", false);
         toggle(getString(R.string.shadow), "look_shadow", false);
         toggle(getString(R.string.music_tint), "look_tint", true);
         choice(R.string.rounding, "look_corners", R.array.corners, 2, 0);
+    }
+
+    /** A preset that writes speed, bounce and reduce motion together. */
+    private void motionStyle() {
+        String[] labels = getResources().getStringArray(R.array.motion_styles);
+        int current = MotionStyle.of(prefs.getInt(MotionStyle.SPEED, 1), prefs.getInt(MotionStyle.BOUNCE, 2),
+                prefs.getBoolean(MotionStyle.REDUCE, false));
+        Button button = action(getString(R.string.choice_label, getString(R.string.motion_style), labels[current]), () -> {});
+        String[] presets = java.util.Arrays.copyOf(labels, MotionStyle.CUSTOM);
+        button.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(R.string.motion_style)
+                .setSingleChoiceItems(presets, current < MotionStyle.CUSTOM ? current : -1, (dialog, style) -> {
+                    prefs.edit().putInt(MotionStyle.SPEED, MotionStyle.speed(style))
+                            .putInt(MotionStyle.BOUNCE, MotionStyle.bounce(style))
+                            .putBoolean(MotionStyle.REDUCE, MotionStyle.reduce(style)).apply();
+                    dialog.dismiss();
+                    recreate();
+                }).setNegativeButton(android.R.string.cancel, null).show());
+        card.addView(button);
     }
 
     private void choice(int label, String key, int options, int fallback, int offset) {

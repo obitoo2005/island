@@ -42,6 +42,18 @@
     <string name="nudge_left">◀ 0.1</string>
     <string name="nudge_right">▶ 0.1</string>
     <string name="nudge_right_more">▶ 1</string>
+    <string name="motion_style">Motion style</string>
+    <string name="motion_style_help">Native matches earlier releases. Fluid is softer, Elastic bounces more and Minimal is quick and steady. Speed and bounce below fine-tune any style.</string>
+    <string name="reduce_motion">Reduce motion</string>
+    <string name="reduce_motion_help">Cross-fades only. Turns off bounce, blur, zoom, slide and stretch. Android’s Remove animations setting also stops all island motion.</string>
+    <string-array name="motion_styles">
+        <item>Native</item>
+        <item>Fluid</item>
+        <item>Elastic</item>
+        <item>Minimal</item>
+        <item>Reduced motion</item>
+        <item>Custom</item>
+    </string-array>
     <string-array name="camera_modes">
         <item>Auto</item>
         <item>Beside the camera</item>

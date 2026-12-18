@@ -169,7 +169,7 @@ final class SensorIndicators {
             catch (RuntimeException ignored) {}
             try { if (audioRegistered) audio.unregisterAudioRecordingCallback(recordings); }
             catch (RuntimeException ignored) {}
-            try { if (modeRegistered) audio.removeOnModeChangedListener(mode); }
+            try { if (modeRegistered && android.os.Build.VERSION.SDK_INT >= 31) audio.removeOnModeChangedListener(mode); }
             catch (RuntimeException ignored) {}
             try {
                 if (calls != null) {

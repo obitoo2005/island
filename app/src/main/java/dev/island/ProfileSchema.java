@@ -9,7 +9,7 @@ final class ProfileSchema {
             "privacy_dots", "mic_square", "lockscreen", "schedule", "shape_custom_cards", "media_actions",
             "output", "look_economy", "look_tint", "stack", "charge_estimate", "show_charging",
             "show_ringer", "show_headphones", "look_glow", "look_shadow", "haptics", "event_haptics",
-            "reverse_swipe", "landscape", "activity_switcher");
+            "reverse_swipe", "landscape", "activity_switcher", "look_reduce");
     private static final Pattern PACKAGE = Pattern.compile("[a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)*");
     private static final Pattern WIDTH = Pattern.compile("shape_width_(?:idle|music|compact|banner|player|expanded)");
     private static final Pattern PERCENT = Pattern.compile(
