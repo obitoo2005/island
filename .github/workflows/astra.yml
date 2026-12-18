@@ -170,6 +170,22 @@ jobs:
           "$tools/apksigner" verify --print-certs "$apk" | grep -m1 'SHA-256 digest' >> "$GITHUB_STEP_SUMMARY" || true
           sha256sum "$apk" "$advanced" > SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+          # The same facts in the log, which outlives the summary page: certificate fingerprints
+          # (public), whether both builds share one signer, file sizes and checksums.
+          for file in "$apk" "$advanced"; do
+            echo "Signer of $file:"
+            "$tools/apksigner" verify --print-certs "$file" | grep -E 'certificate (DN|SHA-256|SHA-1) digest|certificate DN' || true
+          done
+          if [ "$("$tools/apksigner" verify --print-certs "$apk" | grep -m1 'SHA-256 digest')" = \
+               "$("$tools/apksigner" verify --print-certs "$advanced" | grep -m1 'SHA-256 digest')" ]; then
+            echo "Both builds share one signing certificate"
+          else
+            echo "The two builds have different signing certificates"
+            exit 1
+          fi
+          if [ -n "${ANDRONYMIC_KEYSTORE:-}" ]; then echo "Signed with the stable key"; else echo "Signed with a temporary debug key"; fi
+          ls -l "$apk" "$advanced"
+          cat SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
           name: Andronymic-${{ steps.version.outputs.name }}
