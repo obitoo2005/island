@@ -41,7 +41,7 @@ final class Glyphs {
     static final int CARD_PENDING = IslandItem.SYMBOL_CARD_PENDING;
     static final int CARD_IN = IslandItem.SYMBOL_CARD_IN;
     /** The highest glyph id, for tests that walk every glyph. */
-    static final int LAST = CARD_IN;
+    static final int LAST = IslandItem.SYMBOL_CARD_ACTION;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint solid = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -351,6 +351,9 @@ final class Glyphs {
                 stroke.setStrokeWidth(1.9f);
                 canvas.drawLine(5.8f, 14.8f, 10.2f, 14.8f, stroke);
                 break;
+            case IslandItem.SYMBOL_CARD_BUSY:
+            case IslandItem.SYMBOL_CARD_CANCEL:
+            case IslandItem.SYMBOL_CARD_ACTION:
             case CARD_DONE:
             case CARD_FAILED:
             case CARD_PENDING:
@@ -365,7 +368,18 @@ final class Glyphs {
                 int mark = canvas.saveLayer(10f, 10f, 24f, 24f, null);
                 canvas.drawCircle(17.2f, 17.2f, 6.2f, fill);
                 path.rewind();
-                if (glyph == CARD_DONE) {
+                if (glyph == IslandItem.SYMBOL_CARD_BUSY) {
+                    oval.set(14f, 14f, 20.4f, 20.4f);
+                    path.arcTo(oval, -65f, 265f);
+                } else if (glyph == IslandItem.SYMBOL_CARD_CANCEL) {
+                    path.moveTo(14f, 17.2f);
+                    path.lineTo(20.4f, 17.2f);
+                } else if (glyph == IslandItem.SYMBOL_CARD_ACTION) {
+                    path.moveTo(17.2f, 14f);
+                    path.lineTo(17.2f, 17.4f);
+                    path.moveTo(17.2f, 20f);
+                    path.lineTo(17.2f, 20.2f);
+                } else if (glyph == CARD_DONE) {
                     path.moveTo(14.4f, 17.4f);
                     path.lineTo(16.4f, 19.4f);
                     path.lineTo(20.2f, 15.2f);

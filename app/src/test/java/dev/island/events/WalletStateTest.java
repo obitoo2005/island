@@ -17,7 +17,7 @@ public final class WalletStateTest {
         is(WalletState.FAILED, "Payment failed", "Your payment of ••• to Store couldn't be completed", false);
         is(WalletState.FAILED, "Payment declined", "Insufficient funds", false);
         is(WalletState.FAILED, "Payment successful?", "No, it was declined", false);
-        is(WalletState.PENDING, "Payment processing", "We'll let you know", false);
+        is(WalletState.PROCESSING, "Payment processing", "We'll let you know", false);
         is(WalletState.PENDING, "Wallet", "Sending •••", true);
         is(WalletState.PENDING, "Payment successful", "Settlement pending", false);
         is(WalletState.ACTION, "Approve payment", "Open the app to confirm", false);
@@ -31,6 +31,26 @@ public final class WalletStateTest {
         is(WalletState.GENERIC, null, null, false);
         is(WalletState.GENERIC, "Unsuccessfulness report", "", false);
         is(WalletState.FAILED, "Unsuccessful", "", false);
+        is(WalletState.GENERIC, "Login successful", "", false);
+        is(WalletState.GENERIC, "Offer", "You received a coupon", false);
+        is(WalletState.GENERIC, "NFC enabled", "", false);
+        is(WalletState.GENERIC, "Payment successful?", "", false);
+        is(WalletState.GENERIC, "Successful", "Device added", false);
+        is(WalletState.FAILED, "Transfer not completed", "Payment successful", false);
+        is(WalletState.CANCELLED, "Payment cancelled", "You paid", false);
+        is(WalletState.OPEN, "Wallet opened", "", false);
+        is(WalletState.READY, "Ready to pay", "", true);
+        is(WalletState.KEY, "Digital key added", "", false);
+        is(WalletState.TRANSIT, "Fare deducted", "", false);
+        is(WalletState.CONTACTLESS, "Contactless payment successful", "", false);
+        is(WalletState.RECEIVED, "رقم موصول", "", false);
+        is(WalletState.FAILED, "ادائیگی ناکام", "", false);
+        is(WalletState.DONE, "ادائیگی کامیاب", "", false);
+        is(WalletState.PENDING, "Payment processing", "Settlement pending", true);
+        for (String pkg : new String[]{"com.sadapay.app", "com.nayapay.app", "com.hbl.android.hblmobilebanking"}) {
+            if (!Redaction.paymentApp(pkg) || Redaction.paymentApp(pkg + ".fake")) throw new AssertionError(pkg);
+        }
+        if (!"•••".equals(Redaction.amounts("pkr 2,500"))) throw new AssertionError("lowercase PKR");
         System.out.println(checks + " wallet state checks passed");
     }
 }

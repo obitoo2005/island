@@ -34,6 +34,9 @@ public final class Redaction {
             "com.revolut.revolut",                    // Revolut
             "com.transferwise.android",               // Wise
             "com.techlogix.mobilinkcustomer",         // JazzCash
+            "com.sadapay.app",
+            "com.nayapay.app",
+            "com.hbl.android.hblmobilebanking",
             "pk.com.telenor.phoenix");                // Easypaisa
 
     private static final Set<String> TRANSFER_APPS = Set.of(
@@ -63,7 +66,7 @@ public final class Redaction {
     private static final Pattern AMOUNT = Pattern.compile(
             "[-+]?[" + SYMBOLS + "]\\s?(?:" + NUMBER + ")(?:\\s?[kKmM]\\b)?"
             + "|(?<![\\p{L}])(?:" + CODES_LIST + ")\\s?(?:" + NUMBER + ")"
-            + "|(?:" + NUMBER + ")\\s?(?:[" + SYMBOLS + "]|(?:" + CODES_LIST + ")(?![\\p{L}]))");
+            + "|(?:" + NUMBER + ")\\s?(?:[" + SYMBOLS + "]|(?:" + CODES_LIST + ")(?![\\p{L}]))", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /** Replaces every amount of money with dots, keeping the words around it. */
     public static String amounts(String text) {

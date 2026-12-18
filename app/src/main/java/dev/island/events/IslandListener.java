@@ -629,6 +629,13 @@ public final class IslandListener extends NotificationListenerService {
 
     private static int walletSymbol(int state) {
         switch (state) {
+            case WalletState.PROCESSING: return IslandItem.SYMBOL_CARD_BUSY;
+            case WalletState.CANCELLED: return IslandItem.SYMBOL_CARD_CANCEL;
+            case WalletState.ACTION: return IslandItem.SYMBOL_CARD_ACTION;
+            case WalletState.CONTACTLESS: return IslandItem.SYMBOL_NFC;
+            case WalletState.READY: return IslandItem.SYMBOL_NFC;
+            case WalletState.KEY: return IslandItem.SYMBOL_LOCK;
+            case WalletState.TRANSIT: return IslandItem.SYMBOL_CARD;
             case WalletState.DONE: return IslandItem.SYMBOL_CARD_DONE;
             case WalletState.FAILED: return IslandItem.SYMBOL_CARD_FAILED;
             case WalletState.PENDING: return IslandItem.SYMBOL_CARD_PENDING;
@@ -641,6 +648,12 @@ public final class IslandListener extends NotificationListenerService {
     /** Green only for a confirmed payment or money in; a request to act stays neutral. */
     private static int walletAccent(int state) {
         switch (state) {
+            case WalletState.PROCESSING: return SystemEvents.BLUE;
+            case WalletState.CANCELLED: return 0xffb9bbc5;
+            case WalletState.READY: return 0xff70caff;
+            case WalletState.KEY:
+            case WalletState.TRANSIT: return 0xffc3a2ff;
+            case WalletState.CONTACTLESS:
             case WalletState.DONE:
             case WalletState.RECEIVED: return SystemEvents.GREEN;
             case WalletState.FAILED: return SystemEvents.RED;
@@ -678,7 +691,7 @@ public final class IslandListener extends NotificationListenerService {
         // nothing is guessed from its text.
         boolean missed = Notification.CATEGORY_MISSED_CALL.equals(n.category);
         // A payment's state comes from the app's own words; success only when it says so plainly.
-        int wallet = paymentMotif ? WalletState.classify(words[0], words[1], sbn.isOngoing()) : WalletState.GENERIC;
+        int wallet = preview && paymentMotif ? WalletState.classify(words[0], words[1], sbn.isOngoing()) : WalletState.GENERIC;
         if (preview) {
             title = hideSensitive(pkg, title);
             detail = hideSensitive(pkg, detail);

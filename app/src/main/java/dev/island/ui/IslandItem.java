@@ -51,6 +51,9 @@ public final class IslandItem {
     public static final int SYMBOL_CARD_DONE = 29;
     public static final int SYMBOL_CARD_FAILED = 30;
     public static final int SYMBOL_CARD_PENDING = 31;
+    public static final int SYMBOL_CARD_BUSY = 33;
+    public static final int SYMBOL_CARD_CANCEL = 34;
+    public static final int SYMBOL_CARD_ACTION = 35;
     public static final int SYMBOL_CARD_IN = 32;
     public static final int SYMBOL_BELL = 7;
     public static final int SYMBOL_HEADPHONES = 9;
