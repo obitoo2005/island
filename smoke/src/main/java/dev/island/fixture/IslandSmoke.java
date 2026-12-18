@@ -45,6 +45,7 @@ public final class IslandSmoke extends Instrumentation {
     private String islandPackage = "dev.island.astra";
     /** When set, only list accessibility windows for this text, then finish. */
     private String windowText;
+    private boolean recoveryOnly;
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
@@ -59,6 +60,7 @@ public final class IslandSmoke extends Instrumentation {
             islandPackage = "dev.island.andronymic.preview";
         }
         if (arguments != null) windowText = arguments.getString("windowText");
+        recoveryOnly = virtualSensors && recoveryCycles == 10 && "true".equals(arguments.getString("recoveryOnly"));
         start();
     }
 
@@ -80,6 +82,12 @@ public final class IslandSmoke extends Instrumentation {
             ui.setServiceInfo(info);
             shell("input keyevent KEYCODE_HOME");
 
+            if (recoveryOnly) {
+                verifyWakeRecovery(recoveryCycles);
+                result.putString("stream", "\nPASS · 10 wake cycles\n");
+                code = Activity.RESULT_OK;
+                return;
+            }
             TimerActivity.post(getContext());
             await("the timer to reach the island", () -> island(TimerActivity.TITLE) != null);
             Rect bounds = settled(TimerActivity.TITLE);
@@ -89,7 +97,8 @@ public final class IslandSmoke extends Instrumentation {
             await("touch and hold to expand the timer", () -> island("expanded") != null);
             shell("input swipe " + x + " " + (y + 120) + " " + x + " " + (y - 60) + " 120");
             await("a swipe up to collapse the island", () -> island("expanded") == null);
-            shell("input tap " + x + " " + y);
+            Rect compact = settled(TimerActivity.TITLE);
+            shell("input tap " + compact.centerX() + " " + compact.centerY());
             await("the tap to open the posting app", () -> find("Opened from Island") != null);
             if (virtualSensors) checkIndicators();
             TimerActivity.clear(getContext());
@@ -807,6 +816,7 @@ public final class IslandSmoke extends Instrumentation {
             last.set(now);
             SystemClock.sleep(100);
         }
+        if (steady < 3) throw new AssertionError("Unstable bounds for " + title);
         return last;
     }
 

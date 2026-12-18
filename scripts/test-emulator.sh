@@ -217,6 +217,19 @@ grep -q 'PASS.*Virtual mic and camera passed' smoke.txt || {
   exit 1
 }
 
+# New instrumentation process per run on the same AVD. Never retry a failure.
+if [[ "$api" == 31 ]]; then
+  for run in {1..10}; do
+    adb shell am instrument -w -e virtualSensors true -e recoveryOnly true -e recoveryCycles 10 "$fixture_component" |
+      tee "previews/recovery-$run.txt"
+    grep -q 'PASS.*10 wake cycles' "previews/recovery-$run.txt" || {
+      adb exec-out screencap -p > previews/recovery-failure.png
+      adb shell dumpsys activity service dev.island.astra/dev.island.events.IslandListener | tail -60
+      exit 1
+    }
+  done
+fi
+
 # The built-in stopwatch starts, shows in the island and resets with no extra permission.
 adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
 wait_for_screen "Customize Andronymic"

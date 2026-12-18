@@ -549,6 +549,21 @@ public final class IslandListener extends NotificationListenerService {
 
     @Override public void onNotificationRemoved(StatusBarNotification sbn) {
         if (sbn == null) return;
+        // An unlock snapshot can overtake the removal of an earlier notification
+        // with the same key. Keep the replacement only if Android still lists it.
+        Long restored = resumeShown.get(sbn.getKey());
+        if (restored != null && restored != sbn.getPostTime()) {
+            try {
+                StatusBarNotification[] current = getActiveNotifications(new String[]{sbn.getKey()});
+                if (current != null) for (StatusBarNotification post : current) {
+                    if (post != null && restored == post.getPostTime() && sbn.getKey().equals(post.getKey())) {
+                        LifecycleTrace.note(this, "listener: stale removal", active);
+                        return;
+                    }
+                }
+            } catch (SecurityException disconnected) { /* Clear on lost access. */ }
+        }
+        resumeShown.remove(sbn.getKey());
         latePending.remove(sbn.getKey());
         lastRanks.remove(sbn.getKey());
         dirtyRanks.remove(sbn.getKey());
