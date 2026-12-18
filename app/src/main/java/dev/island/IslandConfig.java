@@ -108,6 +108,21 @@ public final class IslandConfig {
         return new IslandWidths(portrait, width, prefs(context).getInt(PRESET, 0));
     }
 
+    public static final String COMPACT_HEIGHT = "shape_height_compact";
+    public static final String BANNER_HEIGHT = "shape_height_banner";
+    public static final int MIN_ACTIVITY_HEIGHT = 20, MAX_ACTIVITY_HEIGHT = 52;
+
+    // Keep legacy values intact. The lock capsule can still inherit the old card width.
+    public static float activityWidth(SharedPreferences prefs, IslandWidths.Range range) {
+        return range.adjusted(prefs.getInt(range.key + FINE, -1), width(prefs, range));
+    }
+
+    public static float activityHeight(SharedPreferences prefs, String key, float fallback) {
+        if (!prefs.contains(key + FINE)) return fallback;
+        return Math.max(MIN_ACTIVITY_HEIGHT, Math.min(MAX_ACTIVITY_HEIGHT,
+                prefs.getInt(key + FINE, 0) / 10f));
+    }
+
     public static int width(SharedPreferences prefs, IslandWidths.Range range) {
         if (prefs.contains(range.percentKey)) return range.widthAt(prefs.getInt(range.percentKey, 1));
         // Previous releases stored a single relative offset for the idle shape.

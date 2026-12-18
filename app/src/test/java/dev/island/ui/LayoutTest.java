@@ -42,6 +42,7 @@ public final class LayoutTest {
                 }
             }
         }
+        checkActivitySizes();
         checkAutoFit();
         for (float density : new float[]{1, 1.5f, 2.75f, 4}) {
             for (int h : new int[]{22, 24, 26, 28, 48, 95}) {
@@ -339,5 +340,40 @@ public final class LayoutTest {
             assert hole == 0 || (m.waveX + m.waveWidth <= hl || m.waveX >= hr);
         }
         System.out.println("50,000 compact music layouts passed, shifted = " + shifted);
+    }
+
+    private static void checkActivitySizes() {
+        for (int hole : new int[]{0, 12, 24, 36, 50, 80, 106}) {
+            IslandWidths w = new IslandWidths(360, hole);
+            for (IslandWidths.Range range : new IslandWidths.Range[]{w.compact, w.banner, w.music}) {
+                assert range.adjusted(-1, range.widthAt(1)) == range.min;
+                assert range.adjusted(0, range.min) == range.auto;
+                assert range.adjusted(1, range.auto) == range.fineMin;
+                assert range.adjusted(9999, range.auto) == range.max;
+                if (range != w.music || hole == 0) assert range.fineMin < range.min;
+                for (float width : new float[]{range.fineMin, range.auto, range.max}) {
+                    for (float height : new float[]{20, 26, 33, 52}) {
+                        for (int start = -hole; start <= width; start++) {
+                            float end = start + hole;
+                            float s = PillBounds.activityScale(Math.min(1, height / 33), 0, width,
+                                    start, end, range == w.banner, range == w.music);
+                            assert s > 0 && s <= 1;
+                            if (range == w.music) {
+                                PillBounds.Music m = new PillBounds.Music(0, width, height, s, start, end, true);
+                                assert Float.isFinite(m.dotX + m.waveX + m.artX);
+                            } else if (range == w.compact) {
+                                PillBounds.Alert a = new PillBounds.Alert(0, width, s, start, end);
+                                assert a.titleRight - a.titleLeft >= 23 * s;
+                                assert a.dotX + 16 * s <= a.titleRight && a.iconX + 23 * s <= width;
+                            } else {
+                                PillBounds.Banner b = new PillBounds.Banner(0, width, s, start, end, 75 * s);
+                                assert b.right - b.left >= 88 * s;
+                                assert hole == 0 || b.right - 75 * s >= end || b.right <= start;
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

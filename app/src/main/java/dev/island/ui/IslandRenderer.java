@@ -949,7 +949,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.cutoutLeft = hole == null ? 0f : hole.left;
         next.cutoutRight = hole == null ? 0f : hole.right;
         next.idleW = density * IslandConfig.width(preferences, widths.idle);
-        next.musicW = density * IslandConfig.width(preferences, widths.music);
+        next.musicW = density * IslandConfig.activityWidth(preferences, widths.music);
         next.compactW = density * (classic ? widths.compact.auto : IslandConfig.width(preferences, widths.compact));
         next.lockWidthSet = preferences.contains(IslandConfig.LOCK_WIDTH + IslandConfig.FINE);
         next.lockW = density * IslandConfig.lockDimension(preferences, IslandConfig.LOCK_WIDTH,
@@ -957,6 +957,27 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.lockH = density * IslandConfig.lockDimension(preferences, IslandConfig.LOCK_HEIGHT,
                 h / density, 22, 64);
         next.wideW = density * (classic ? widths.banner.auto : IslandConfig.width(preferences, widths.banner));
+        // Compute lock defaults above from the original, percentage-based card size.
+        // Music keeps its own width even when the manual card controls are disabled.
+        boolean manual = preferences.getBoolean(IslandConfig.CUSTOM_CARDS, false);
+        next.activityH = manual && preferences.contains(IslandConfig.COMPACT_HEIGHT + IslandConfig.FINE) ? density * IslandConfig.activityHeight(preferences,
+                IslandConfig.COMPACT_HEIGHT, h / density) : h;
+        next.bannerH = manual && preferences.contains(IslandConfig.BANNER_HEIGHT + IslandConfig.FINE) ? density * IslandConfig.activityHeight(preferences,
+                IslandConfig.BANNER_HEIGHT, h / density) : h;
+        if (manual) {
+            next.compactW = density * IslandConfig.activityWidth(preferences, widths.compact);
+            next.wideW = density * IslandConfig.activityWidth(preferences, widths.banner);
+        }
+        next.customCompact = manual && (next.activityH != h
+                || preferences.getInt(widths.compact.key + IslandConfig.FINE, 0) > 0);
+        next.customBanner = manual && (next.bannerH != h
+                || preferences.getInt(widths.banner.key + IslandConfig.FINE, 0) > 0);
+        next.customMusic = next.activityH != h || preferences.getInt(widths.music.key + IslandConfig.FINE, 0) > 0;
+        if (hole != null) {
+            float shift = IslandConfig.position(preferences, "shape_y", -16, 32) * density;
+            next.lensCenter = hole.exactCenterY();
+            next.verticalShift = shift;
+        }
         next.playerW = density * IslandConfig.width(preferences, widths.player);
         next.player = new PlayerLayout(shortSide, s, next.playerW,
                 hole == null ? 0f : hole.bottom + 4f * density - top,

@@ -12,6 +12,13 @@ public final class ProfileTest {
             assert ProfileSchema.allowed("show_" + kind, true);
             assert ProfileSchema.allowed(ActivityRules.key("org.example", kind), false);
         }
+        for (String group : new String[]{"compact", "banner"}) {
+            assert ProfileSchema.allowed("shape_width_" + group + "_tenths", 0);
+            assert ProfileSchema.allowed("shape_width_" + group + "_tenths", 1125);
+            assert ProfileSchema.allowed("shape_height_" + group + "_tenths", 200);
+            assert ProfileSchema.allowed("shape_height_" + group + "_tenths", 520);
+            assert !ProfileSchema.allowed("shape_height_" + group + "_tenths", 521);
+        }
         assert ProfileSchema.allowed("lock_width_tenths", 1965);
         assert !ProfileSchema.allowed("lock_width_tenths", 639);
         assert ProfileSchema.allowed("lock_height_tenths", 521);

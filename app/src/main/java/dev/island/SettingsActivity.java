@@ -389,18 +389,28 @@ public final class SettingsActivity extends Activity {
 
     private Runnable fineControl(String name, String key, int legacyMin, int legacyMax,
                                  float min, float max, boolean vertical, float autoSize) {
+        return fineControl(name, key, legacyMin, legacyMax, min, max, vertical, autoSize, card, null);
+    }
+
+    private Runnable fineControl(String name, String key, int legacyMin, int legacyMax,
+                                 float min, float max, boolean vertical, float autoSize,
+                                 LinearLayout group, IslandWidths.Range width) {
         boolean dimension = !Float.isNaN(autoSize);
+        boolean activity = width != null || key.equals(IslandConfig.COMPACT_HEIGHT)
+                || key.equals(IslandConfig.BANNER_HEIGHT);
         String fine = key + IslandConfig.FINE;
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(12), 0, 0);
-        row.addView(text(name, 16, WHITE, false), new LinearLayout.LayoutParams(0, -2, 1));
+        String label = width != null ? (group == card ? getString(R.string.media_width)
+                : getString(R.string.activity_axis_width)) : activity ? getString(R.string.height) : name;
+        row.addView(text(label, 16, WHITE, false), new LinearLayout.LayoutParams(0, -2, 1));
         Button value = new Button(this, null, 0, R.style.AccessButton);
         value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         value.setTextSize(14);
         value.setTextColor(MINT);
         row.addView(value, new LinearLayout.LayoutParams(-2, -2));
-        card.addView(row);
+        group.addView(row);
         SeekBar seek = new SeekBar(this);
         seek.setContentDescription(name);
         int steps = Math.round((max - min) * 10f);
@@ -409,18 +419,23 @@ public final class SettingsActivity extends Activity {
         float[] current = new float[1];
         Runnable refresh = () -> {
             boolean automatic = !prefs.contains(fine) && !prefs.contains(key) && !prefs.contains(key + "_percent");
-            current[0] = dimension ? IslandConfig.lockDimension(prefs, key, autoSize, min, max)
+            if (width != null && prefs.getInt(fine, -1) == 0) automatic = true;
+            current[0] = width != null ? IslandConfig.activityWidth(prefs, width)
+                    : activity ? IslandConfig.activityHeight(prefs, key, autoSize)
+                    : dimension ? IslandConfig.lockDimension(prefs, key, autoSize, min, max)
                     : Math.max(min, Math.min(max, IslandConfig.position(prefs, key, legacyMin, legacyMax)));
             seek.setProgress(Math.round((current[0] - min) * 10f));
             String shown = automatic ? getString(R.string.width_auto_action)
                     : getString(R.string.offset_dp, String.format(java.util.Locale.getDefault(), dimension ? "%.1f" : "%+.1f", current[0]));
             value.setText(shown);
-            value.setContentDescription(getString(R.string.offset_edit, name, shown));
+            value.setContentDescription(getString(R.string.offset_edit, width != null && group == card ? label : name, shown));
             Compat.stateDescription(seek, shown);
         };
         java.util.function.Consumer<Float> store = dp -> {
             int tenths = Math.round(Math.max(min, Math.min(max, dp)) * 10f);
-            prefs.edit().remove(key).remove(key + "_percent").putInt(fine, tenths).apply();
+            SharedPreferences.Editor edit = prefs.edit();
+            if (width == null) edit.remove(key).remove(key + "_percent");
+            edit.putInt(fine, tenths).apply();
             refresh.run();
         };
         refresh.run();
@@ -431,7 +446,7 @@ public final class SettingsActivity extends Activity {
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
         });
-        card.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
+        group.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
         LinearLayout nudges = new LinearLayout(this);
         int[] labels = vertical
                 ? new int[] {R.string.nudge_up_more, R.string.nudge_up, R.string.nudge_down, R.string.nudge_down_more}
@@ -446,7 +461,22 @@ public final class SettingsActivity extends Activity {
             nudge.setContentDescription(step + ", " + name);
             nudges.addView(nudge, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        card.addView(nudges);
+        group.addView(nudges);
+        Runnable resetSize = () -> {
+            SharedPreferences.Editor edit = prefs.edit();
+            if (width != null && (prefs.contains(key) || prefs.contains(width.percentKey))) {
+                edit.putInt(fine, 0);
+            } else {
+                edit.remove(key).remove(key + "_percent").remove(fine);
+            }
+            edit.apply();
+            refresh.run();
+        };
+        if (activity) {
+            Button reset = action(getString(R.string.reset_activity_axis, label), resetSize);
+            reset.setContentDescription(getString(R.string.reset_activity_axis, name));
+            group.addView(reset);
+        }
         value.setOnClickListener(v -> {
             android.widget.EditText input = new android.widget.EditText(this);
             input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
@@ -464,10 +494,7 @@ public final class SettingsActivity extends Activity {
                             Toast.makeText(this, R.string.offset_invalid, Toast.LENGTH_SHORT).show();
                         }
                     })
-                    .setNeutralButton(R.string.width_auto_action, (d, w) -> {
-                        prefs.edit().remove(key).remove(key + "_percent").remove(fine).apply();
-                        refresh.run();
-                    })
+                    .setNeutralButton(R.string.width_auto_action, (d, w) -> resetSize.run())
                     .setNegativeButton(android.R.string.cancel, null).show();
         });
         return refresh;
@@ -477,7 +504,7 @@ public final class SettingsActivity extends Activity {
         preview = action("", this::togglePreview);
         card.addView(preview);
         IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
-        widthSlider(card, getString(R.string.media_width), widths.music);
+        activityWidth(card, R.string.media_width, widths.music);
         widthSlider(card, getString(R.string.expanded_player), widths.player);
         slider(getString(R.string.player_size), IslandConfig.PLAYER_SIZE, -1, 1, 0, true);
         note(getString(R.string.player_hint));
@@ -546,9 +573,38 @@ public final class SettingsActivity extends Activity {
         note(getString(R.string.custom_hint));
         card.addView(manualCards);
         IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
-        widthSlider(manualCards, getString(R.string.activity_width), widths.compact);
-        widthSlider(manualCards, getString(R.string.charging_width), widths.banner);
         widthSlider(manualCards, getString(R.string.expanded_width), widths.expanded);
+        float autoHeight = IslandConfig.fit(this).height;
+        manualCards.addView(text(getString(R.string.activity_width), 18, WHITE, true));
+        previewRow(manualCards, action(getString(R.string.preview_messages), () -> Samples.start(this, Samples.Kind.COMPACT)),
+                action(getString(R.string.preview_call_size), () -> Samples.start(this, Samples.Kind.CALL)));
+        previewRow(manualCards, action(getString(R.string.preview_music), () -> Samples.start(this, Samples.Kind.MUSIC)),
+                action(getString(R.string.stop_preview), Samples::stop));
+        activityWidth(manualCards, R.string.activity_width, widths.compact);
+        activityHeight(manualCards, R.string.activity_height, IslandConfig.COMPACT_HEIGHT, autoHeight);
+        manualCards.addView(text(getString(R.string.charging_width), 18, WHITE, true));
+        previewRow(manualCards, action(getString(R.string.preview_charging), () -> Samples.start(this, Samples.Kind.CHARGING)),
+                action(getString(R.string.preview_headphones), () -> Samples.start(this, Samples.Kind.HEADPHONES)));
+        manualCards.addView(action(getString(R.string.stop_preview), Samples::stop));
+        activityWidth(manualCards, R.string.charging_width, widths.banner);
+        activityHeight(manualCards, R.string.charging_height, IslandConfig.BANNER_HEIGHT, autoHeight);
+    }
+
+    private void previewRow(LinearLayout group, Button first, Button second) {
+        LinearLayout row = new LinearLayout(this);
+        row.addView(first, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(second, new LinearLayout.LayoutParams(0, -2, 1));
+        group.addView(row);
+    }
+
+    private void activityWidth(LinearLayout group, int title, IslandWidths.Range width) {
+        fineControl(getString(R.string.width_description, getString(title)), width.key, 0, 0,
+                width.fineMin, width.max, false, width.auto, group, width);
+    }
+
+    private void activityHeight(LinearLayout group, int title, String key, float auto) {
+        fineControl(getString(title), key, 0, 0, IslandConfig.MIN_ACTIVITY_HEIGHT,
+                IslandConfig.MAX_ACTIVITY_HEIGHT, true, auto, group, null);
     }
 
     private void activities() {

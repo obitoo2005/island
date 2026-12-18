@@ -73,7 +73,15 @@
     <string name="player_size">Player content size</string>
     <string name="player_hint">Hold the music pill to see the player. The size slider changes artwork, text and controls together. 50% is Auto.</string>
     <string name="custom_cards">Custom card sizes</string>
-    <string name="custom_hint">Leave off to fit cards to your phone. Turn on for manual widths and to use your pill height and corner settings.</string>
+    <string name="custom_hint">Start a preview and tap a value to enter dp. Music and video use the activity height and their own width under Music player.</string>
+    <string name="activity_axis_width">Width</string>
+    <string name="activity_height">Activity height</string>
+    <string name="charging_height">Charging and headphones height</string>
+    <string name="reset_activity_axis">Reset %1$s to Auto</string>
+    <string name="preview_messages">Preview message</string>
+    <string name="preview_call_size">Preview call</string>
+    <string name="preview_charging">Preview charging</string>
+    <string name="preview_headphones">Preview headphones</string>
     <string name="activity_width">Messages, calls and activities</string>
     <string name="charging_width">Charging and headphones</string>
     <string name="expanded_width">Expanded cards</string>
