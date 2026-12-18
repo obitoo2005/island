@@ -242,4 +242,5 @@
     <string name="style_title">Notification styles</string>
     <string name="search">Search apps</string>
     <string name="exclude_first">Remove this app from Excluded apps first</string>
+    <string name="mark_read">Mark as read</string>
 </resources>

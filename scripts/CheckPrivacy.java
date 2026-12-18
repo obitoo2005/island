@@ -142,6 +142,11 @@ final class CheckPrivacy {
                         && walletListener.contains("preview && !payment &&")
                         && walletListener.contains("Redaction.protectedMessage(words[0], words[1])"),
                 "Wallet notifications must not offer transaction actions or inline replies");
+        check(walletListener.contains("preview && !payment && message(n,")
+                        && walletListener.contains("target.isBroadcast()")
+                        && walletListener.contains("target.equals(readTarget(current))")
+                        && walletListener.contains("hideSensitive(pkg, text(n.getShortCriticalText()"),
+                "Read actions need a fresh source and short previews need filtering");
         String view = read(main.resolve("java/dev/island/ui/IslandView.java"));
         String lyric = view.substring(view.indexOf("private String lyric("), view.indexOf("private void drawExpandedTimer"));
         check(lyric.contains("item.id.startsWith(\"sample:\")")

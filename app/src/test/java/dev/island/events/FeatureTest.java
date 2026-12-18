@@ -25,6 +25,12 @@ public final class FeatureTest {
         System.out.println("App styles, global filters and preview precedence passed");
 
         ReplyGuard guard = new ReplyGuard("a", "test", "one", "Hi", 33);
+        ReplyGuard read = new ReplyGuard("a", "test", "one", "Hi", 33);
+        assert !read.claimAction("a", "test", "one", "Hi", 34, true, true);
+        assert !read.claimAction("a", "test", "one", "Hi", 33, true, false);
+        assert !read.claimAction("a", "test", "one", "Hi", 33, false, true);
+        assert read.claimAction("a", "test", "one", "Hi", 33, true, true);
+        assert !read.claimAction("a", "test", "one", "Hi", 33, true, true);
         assert !guard.claim("b", "test", "one", "Hi", 33, true, true, "ok");
         assert !guard.claim("a", "other", "one", "Hi", 33, true, true, "ok");
         assert !guard.claim("a", "test", "two", "Hi", 33, true, true, "ok");

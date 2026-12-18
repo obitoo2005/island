@@ -756,6 +756,10 @@ public final class IslandListener extends NotificationListenerService {
                     }
                     dismiss.run();
                 }).dismiss(dismiss);
+        if (preview && !payment && message(n, rankOf(key, rankings))) {
+            PendingIntent read = readTarget(sbn);
+            if (read != null) card.action(readAction(sbn, signature, read, dismiss));
+        }
         slot[0] = card.build();
         alerts.offer(key, thread, signature, once, slot[0], SystemClock.elapsedRealtime(), sbn.getPostTime());
         if (preview && !paymentMotif && alerts.contains(slot[0])
@@ -773,6 +777,43 @@ public final class IslandListener extends NotificationListenerService {
                 !preview ? Reason.REDACTED : IslandHub.previewing() ? Reason.PREVIEW :
                 alerts.isWaiting(slot[0]) ? Reason.QUEUED : Reason.SHOWN);
         return true;
+    }
+
+    private static PendingIntent readTarget(StatusBarNotification post) {
+        Notification.Action[] actions = post.getNotification().actions;
+        if (actions != null) for (Notification.Action action : actions) {
+            if (action == null || action.getSemanticAction() != Notification.Action.SEMANTIC_ACTION_MARK_AS_READ
+                    || action.getRemoteInputs() != null || action.actionIntent == null
+                    || Build.VERSION.SDK_INT >= 31 && action.isAuthenticationRequired()) continue;
+            PendingIntent target = action.actionIntent;
+            if (post.getPackageName().equals(target.getCreatorPackage())
+                    && post.getUser().equals(target.getCreatorUserHandle()) && Build.VERSION.SDK_INT >= 31 && target.isBroadcast()) return target;
+        }
+        return null;
+    }
+
+    private IslandItem.Action readAction(StatusBarNotification post, String signature,
+                                          PendingIntent target, Runnable dismiss) {
+        String key = post.getKey(), pkg = post.getPackageName();
+        ReplyGuard guard = new ReplyGuard(key, pkg, post.getNotification().getShortcutId(),
+                signature, post.getPostTime());
+        return new IslandItem.Action(getString(R.string.mark_read), IslandItem.Action.READ, null, () -> {
+            try {
+                if (!active || !canPresent() || IslandConfig.blocked(preferences, pkg)
+                        || !IslandConfig.style(preferences, pkg).previews(preferences.getBoolean("previews", true))) return;
+                StatusBarNotification[] live = getActiveNotifications(new String[]{key});
+                if (live == null || live.length != 1 || live[0] == null) return;
+                StatusBarNotification current = live[0];
+                Notification n = current.getNotification();
+                RankingMap map = getCurrentRanking();
+                boolean allowed = message(n, rankOf(key, map))
+                        && ranked(key, map, n.visibility == Notification.VISIBILITY_SECRET);
+                if (!guard.claimAction(current.getKey(), current.getPackageName(), n.getShortcutId(),
+                        signature(n), current.getPostTime(), allowed, target.equals(readTarget(current)))) return;
+                target.send();
+                dismiss.run();
+            } catch (PendingIntent.CanceledException | RuntimeException gone) { /* Source withdrew the action. */ }
+        });
     }
 
     private IslandItem.Reply replyFor(StatusBarNotification post, String signature) {
@@ -1001,7 +1042,8 @@ public final class IslandListener extends NotificationListenerService {
         }
         if (call && !redact) callerDetails(item, e, title);
 
-        String critical = !redact && Build.VERSION.SDK_INT >= 36 ? text(n.getShortCriticalText(), "") : "";
+        String critical = preview && !redact && !Redaction.paymentApp(pkg) && Build.VERSION.SDK_INT >= 36
+                ? hideSensitive(pkg, text(n.getShortCriticalText(), "")) : "";
         if (Redaction.paymentApp(pkg) && !redact && preview && preferences.getBoolean(Redaction.PAYMENTS, true)) {
             int state = WalletState.classify(title, detail, sbn.isOngoing());
             item.icon(null).glyph(null).symbol(walletSymbol(state)).accent(walletAccent(state));

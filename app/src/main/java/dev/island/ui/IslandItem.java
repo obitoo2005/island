@@ -257,6 +257,7 @@ public final class IslandItem {
         public static final int RESUME = 3;
         public static final int END_CALL = 4;
         public static final int ANSWER = 5;
+        public static final int READ = 6;
 
         public final String label;
         public final int role;

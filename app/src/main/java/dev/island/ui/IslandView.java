@@ -430,7 +430,7 @@ final class IslandView extends View {
         width.target = widthFor(nextMode, nextPrimary);
         StaticLayout message = nextMode == EXPANDED && nextPrimary != null
                 && IslandItem.ALERT.equals(nextPrimary.kind) && !nextPrimary.subtitle.isEmpty()
-                ? alertText(nextPrimary.subtitle, messageWidth(), 15f * m.cardScale * m.typeScale, 2) : null;
+                ? alertText(nextPrimary.subtitle, messageWidth(nextPrimary), 15f * m.cardScale * m.typeScale, 2) : null;
         float header = 0;
         if (nextMode == EXPANDED) {
             header = nextPrimary != null && IslandItem.MEDIA.equals(nextPrimary.kind)
@@ -1966,16 +1966,29 @@ final class IslandView extends View {
         layer.subtitle = fit(item.subtitle, body, f.right - p - x);
     }
 
-    private float messageWidth() {
-        return PillBounds.messageWidth(m.expandedW, m.s, replyAction != null);
+    private boolean showRead(IslandItem item) {
+        return item.action(IslandItem.Action.READ) != null && (replyAction == null
+                || PillBounds.messageWidth(m.expandedW, m.s, true) >= 134f * m.s);
+    }
+
+    private float messageWidth(IslandItem item) {
+        boolean read = showRead(item);
+        return PillBounds.messageWidth(m.expandedW, m.s, replyAction != null || read)
+                - (read && replyAction != null ? 54f * m.s : 0f);
     }
 
     private void prepareAlert(Layer layer) {
-        layer.headline = alertText(alertTitle(layer.item), messageWidth(), 16f * m.cardScale * m.typeScale, 1);
-        if (replyAction == null) return;
+        layer.headline = alertText(alertTitle(layer.item), messageWidth(layer.item), 16f * m.cardScale * m.typeScale, 1);
         RectF f = layer.frame;
         float cx = f.right - PillBounds.REPLY_INSET * m.s, cy = f.centerY();
         float half = PillBounds.REPLY_HALF * m.s;
+        if (showRead(layer.item)) {
+            float read = replyAction == null ? cx : cx - 54f * m.s;
+            RectF button = new RectF(read - half, cy - half, read + half, cy + half);
+            layer.hits.add(new Hit(button, layer.item.action(IslandItem.Action.READ), Hit.CIRCLE,
+                    Glyphs.CHECK, 0xff172f48, 0xff8ecaff));
+        }
+        if (replyAction == null) return;
         RectF target = new RectF(cx - half, cy - half, cx + half, cy + half);
         layer.hits.add(new Hit(target, replyAction, Hit.CIRCLE, Glyphs.REPLY, 0xff23311f, 0xffc1ed9d));
     }
