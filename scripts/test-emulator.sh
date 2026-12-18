@@ -93,7 +93,8 @@ wait_for_screen() {
       # Show which accessibility window uiautomator is stuck on. (On API 32 one focus key was
       # tried here before; it did not bring the root back, so it is no longer sent.)
       echo "Null root persists; accessibility windows:"
-      adb shell am instrument -w -e find "$1" dev.island.fixture/.WindowText || true
+      # adb joins its arguments into one device shell line, so quote the text for that shell.
+      adb shell "am instrument -w -e find '$1' dev.island.fixture/.WindowText" || true
     fi
     if [[ "$attempt" == 3 ]]; then
       # Record which window accessibility treats as active, to explain a persistent null root.
