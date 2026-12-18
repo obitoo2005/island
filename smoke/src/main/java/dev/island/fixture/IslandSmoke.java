@@ -199,10 +199,14 @@ public final class IslandSmoke extends Instrumentation {
                 return !pill.isEmpty() && pill.height() < getContext().getResources()
                         .getDisplayMetrics().heightPixels / 4;
             });
-            int x = pill.centerX(), y = pill.centerY();
             // This player deliberately has no MediaSession activity, just like some music apps.
             shell("input keyevent KEYCODE_HOME");
             await("the launcher before tapping music", () -> find("Opened from Island") == null);
+            // The first bounds can be taken while the pill is still growing into place. Tap where
+            // it has settled, as a person would, instead of where it was first seen.
+            Rect steady = settled("Test song");
+            if (!steady.isEmpty()) pill.set(steady);
+            int x = pill.centerX(), y = pill.centerY();
             shell("input tap " + x + " " + y);
             await("the music app to open without a session activity", () -> find("Opened from Island") != null);
             shell("input swipe " + x + " " + y + " " + x + " " + y + " 650");
