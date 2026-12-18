@@ -1,14 +1,14 @@
-# Andronymic 7.1.0
+# Andronymic 7.2.0
 
 An Android 10+ notification and live activity overlay. This branch, `android10-support`,
 continues 7.0.3 and keeps its sizing exactly. The standard package is `dev.island.astra`
-(build 70100).
+(build 70200). The Advanced build, `dev.island.astra.advanced`, installs beside it.
 
 ## Install
 
-1. Install **Andronymic-7.1.0.apk** for testing. An update to an existing installation requires
+1. Install **Andronymic-7.2.0.apk** (Standard) or **Andronymic-Advanced-7.2.0.apk** for testing. An update to an existing installation requires
    the same signing key. To keep a differently signed installation, use the separate
-   **Andronymic-Preview-7.1.0.apk** build and grant access to **Andronymic Preview**.
+   **Andronymic-Preview-7.2.0.apk** build and grant access to **Andronymic Preview**.
    Each installation has its own settings. Run only one overlay at a time.
 2. Enable the app. Follow the highlighted **Enable Accessibility** button, select the
    matching installation in Android settings and return.
@@ -45,6 +45,43 @@ return it to Auto, or use **Size and position → Reset size and position** to r
 
 Tap **About** for the installed version, build number, Android version and a summary of
 how Andronymic uses permissions.
+
+## New in 7.2
+
+- **Two builds.** **Standard** keeps the same two grants as before: accessibility for drawing
+  the island and notification access. **Advanced** adds optional features, each off until you
+  turn it on, and asks for a permission only at that moment. Every Advanced feature falls back
+  to Standard behaviour when its permission is refused or withdrawn.
+
+  | Advanced feature | Permission | Used for, and nothing else |
+  | --- | --- | --- |
+  | Wi-Fi connected and disconnected | Network state (granted at install, never shown) | Whether Wi-Fi is up. No network name, no traffic |
+  | Bluetooth device connected and battery | Nearby devices, on Android 12+ | Name and battery level of audio devices as they connect |
+  | Call ended with its length | Phone, on Android 12+ | The call state: ringing, in a call, idle. No numbers, contacts or call log |
+  | Face or fingerprint unlock motif | Shizuku, a separate app you install and authorize | Two filtered system log lines that say a lock screen unlock succeeded and by which sensor |
+
+  The unlock reader runs only between the lock screen appearing and a few seconds after
+  Android reports the unlock. It reads nothing but those two log tags from the system process,
+  keeps no log text, and shows the generic unlock whenever the method is unclear. It never
+  shows an unlock before Android confirms one.
+- **Lock and unlock.** A closed padlock shows while the phone is locked and private content is
+  hidden. On unlock the padlock opens, then the island returns to what it showed before. Earlier
+  notifications don't replay. Both have their own switches under **Privacy**.
+- **System events.** Do Not Disturb, battery low, critical and full, charger unplugged, battery
+  saver, flashlight, airplane mode and NFC, each with its own motif and switch.
+- **Calls, recording and transfers.** Missed calls, call ended and recording stopped have their
+  own motifs. File transfers from Bluetooth, Quick Share and Nearby Share show a transfer motif.
+- **Payments and codes.** Wallet and payment app alerts show a card motif with amounts hidden
+  until you choose to show them. Card numbers are always masked, and one-time codes are masked
+  by default. Andronymic never stores or sends any of this.
+- **Countdown timer.** **Live activities → Built-in tools** starts a 1 to 60 minute timer with a
+  progress ring in every island size. It is best effort: Android may delay it when the phone
+  is deeply asleep, so use the Clock app for anything that must ring on time.
+- **Music.** **Vinyl artwork** turns album art into a record that turns with playback. **Lyrics
+  from a folder** shows the current line of a synced `.lrc` file in place of the artist. Pick
+  the folder with Android's folder picker; Andronymic reads only that folder and downloads
+  nothing.
+- **Settings search** on the **Customize** page finds any setting and opens its page at it.
 
 ## New in 7.1
 
