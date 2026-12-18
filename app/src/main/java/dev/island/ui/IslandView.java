@@ -1974,7 +1974,10 @@ final class IslandView extends View {
     }
 
     private void symbol(Canvas canvas, IslandItem item, float x, float y, float size, int color, float a) {
-        if (item.icon != null && isActivity(item)) {
+        // A motif that the island chose itself, such as a file transfer, wins over the app's icon.
+        if (item.symbol != 0) {
+            glyphs.draw(canvas, item.symbol, x, y, size, color, a);
+        } else if (item.icon != null && isActivity(item)) {
             drawable(canvas, item.icon, x, y, size, a, 0);
         } else if (item.glyph != null) {
             drawable(canvas, item.glyph, x, y, size, a, color);
@@ -1982,10 +1985,6 @@ final class IslandView extends View {
             drawable(canvas, item.icon, x, y, size, a, 0);
         } else {
             int glyph;
-            if (item.symbol != 0) {
-                glyphs.draw(canvas, item.symbol, x, y, size, color, a);
-                return;
-            }
             switch (item.kind) {
                 case IslandItem.NAVIGATION: glyph = Glyphs.ARROW; break;
                 case IslandItem.CHARGING: glyph = Glyphs.BOLT; break;

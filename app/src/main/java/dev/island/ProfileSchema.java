@@ -11,7 +11,9 @@ final class ProfileSchema {
             "show_ringer", "show_headphones", "look_glow", "look_shadow", "haptics", "event_haptics",
             "reverse_swipe", "landscape", "activity_switcher", "look_reduce", "idle_tools",
             "show_system", "event_dnd", "event_battery_low", "event_battery_full", "event_unplugged",
-            "event_saver", "event_flashlight", "event_airplane", "event_nfc", "lock_padlock", "unlock_motif");
+            "event_saver", "event_flashlight", "event_airplane", "event_nfc", "lock_padlock", "unlock_motif",
+            "event_call_ended", "event_recording_stopped", "event_payments");
+    // payment_amounts and hide_codes stay out: a shared profile must never reveal amounts or codes.
     private static final Pattern PACKAGE = Pattern.compile("[a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)*");
     private static final Pattern WIDTH = Pattern.compile("shape_width_(?:idle|music|compact|banner|player|expanded)");
     private static final Pattern PERCENT = Pattern.compile(

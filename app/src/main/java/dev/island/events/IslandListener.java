@@ -449,6 +449,8 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     private void remove(String key) {
+        IslandItem gone = notifications.get(key);
+        if (gone != null && system != null) system.ended(gone);
         images.cancel(key);
         boolean changed = alerts.remove(key);
         if (notifications.remove(key) != null || changed) scheduleRender();
@@ -516,7 +518,17 @@ public final class IslandListener extends NotificationListenerService {
 
     private String signature(Notification n) {
         String[] words = words(n);
-        return words[0] + "\n" + words[1];
+        return signature(words[0], words[1]);
+    }
+
+    /**
+     * A fingerprint of a notification's text, used only to tell a repeat from a new message. The
+     * text itself is not kept, so amounts and codes never stay in memory after the alert closes.
+     */
+    static String signature(String title, String text) {
+        String whole = title + "\n" + text;
+        return Integer.toHexString(whole.hashCode()) + ":" + whole.length() + ":"
+                + Integer.toHexString(new StringBuilder(whole).reverse().toString().hashCode());
     }
 
     private boolean showAlert(StatusBarNotification sbn, RankingMap rankings) {
@@ -540,9 +552,15 @@ public final class IslandListener extends NotificationListenerService {
                 ranking.getImportance() >= NotificationManager.IMPORTANCE_HIGH);
         String title = !preview || words[0].isEmpty() ? appLabel(pkg) : words[0];
         String detail = preview ? words[1] : getString(R.string.new_notification);
+        boolean payment = Redaction.paymentApp(pkg);
+        boolean paymentMotif = payment && preferences.getBoolean(Redaction.PAYMENTS, true);
+        if (preview) {
+            title = hideSensitive(pkg, title);
+            detail = hideSensitive(pkg, detail);
+        }
         String thread = n.getShortcutId() == null || !message(n, rankOf(key, rankings))
                 ? key : sbn.getUser().hashCode() + ":" + pkg + ":" + n.getShortcutId();
-        String signature = words[0] + "\n" + words[1];
+        String signature = signature(words[0], words[1]);
         boolean once = (n.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0;
         int count = alerts.countAfter(key, thread, signature, once);
         if (count > 1 && preferences.getBoolean("group_count", true)) {
@@ -556,10 +574,12 @@ public final class IslandListener extends NotificationListenerService {
         };
         IslandItem.Builder card = new IslandItem.Builder("alert:" + thread, IslandItem.ALERT)
                 .title(title).subtitle(detail).compactAlert(compact)
-                .reply(preview && preferences.getBoolean("quick_replies", true)
+                .reply(preview && !payment && preferences.getBoolean("quick_replies", true)
                         ? replyFor(sbn, signature) : null)
-                .packageName(pkg).icon(appIcon(pkg)).glyph(preview ? smallIcon(sbn) : null)
-                .accent(accent(n.color))
+                .packageName(pkg).icon(paymentMotif ? null : appIcon(pkg))
+                .glyph(preview && !paymentMotif ? smallIcon(sbn) : null)
+                .accent(paymentMotif ? SystemEvents.GREEN : accent(n.color))
+                .symbol(paymentMotif ? IslandItem.SYMBOL_CARD : IslandItem.SYMBOL_NONE)
                 .open(open).open(() -> {
                     if (autoCancel && alerts.contains(slot[0])) {
                         try { cancelNotification(key); } catch (SecurityException ignored) {}
@@ -568,7 +588,7 @@ public final class IslandListener extends NotificationListenerService {
                 }).dismiss(dismiss);
         slot[0] = card.build();
         alerts.offer(key, thread, signature, once, slot[0], SystemClock.elapsedRealtime());
-        if (preview && alerts.contains(slot[0])
+        if (preview && !paymentMotif && alerts.contains(slot[0])
                 && (n.getLargeIcon() != null || n.extras.containsKey(Notification.EXTRA_MESSAGES))) {
             images.load(key, () -> alertArtwork(n), false, (image, ignored) -> {
                 if (!active || image == null || !alerts.contains(slot[0])) return;
@@ -758,6 +778,9 @@ public final class IslandListener extends NotificationListenerService {
         if (redact) {
             title = appLabel(pkg);
             detail = getString(R.string.new_notification);
+        } else {
+            title = hideSensitive(pkg, title);
+            detail = hideSensitive(pkg, detail);
         }
         IslandItem.Builder item = new IslandItem.Builder(key, kind)
                 .title(title.isEmpty() ? appLabel(pkg) : title)
@@ -767,6 +790,9 @@ public final class IslandListener extends NotificationListenerService {
                 .glyph(redact ? null : smallIcon(sbn))
                 .accent(accent(n.color))
                 .open(n.contentIntent);
+        if (IslandItem.PROGRESS.equals(kind) && Redaction.transfer(pkg, n.getChannelId())) {
+            item.symbol(IslandItem.SYMBOL_TRANSFER);
+        }
 
         String critical = !redact && Build.VERSION.SDK_INT >= 36 ? text(n.getShortCriticalText(), "") : "";
         if (status != null) {
@@ -845,6 +871,17 @@ public final class IslandListener extends NotificationListenerService {
         }
         notifications.put(key, next);
         return true;
+    }
+
+    /** Hides amounts in payment apps unless the person chose to see them, and codes everywhere. */
+    private String hideSensitive(String pkg, String text) {
+        if (Redaction.paymentApp(pkg) && !preferences.getBoolean(Redaction.AMOUNTS, false)) {
+            text = Redaction.amounts(text);
+        }
+        if (Redaction.paymentApp(pkg) || preferences.getBoolean(Redaction.CODES, true)) {
+            text = Redaction.codes(text);
+        }
+        return text;
     }
 
     private static int role(String label) {

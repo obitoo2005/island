@@ -49,4 +49,13 @@
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>
     </plurals>
+    <string name="event_call_ended">Call ended</string>
+    <string name="event_recording_stopped">Recording stopped</string>
+    <string name="event_setting_call_ended">Call ended, with its length</string>
+    <string name="event_setting_recording">Recording stopped</string>
+    <string name="payments_section">Payments and codes</string>
+    <string name="payments_motif">Show payments with a card</string>
+    <string name="payment_amounts">Show amounts in payments</string>
+    <string name="hide_codes">Hide one-time codes and card numbers</string>
+    <string name="payments_help">Payments come only from payment apps such as Google Wallet, PayPal, JazzCash and Easypaisa, and only when the app posts its own notification. Amounts are hidden unless you turn them on. Codes and long card numbers are always hidden in payment apps, and in every other app while the last switch is on. Nothing is saved or sent anywhere.</string>
 </resources>

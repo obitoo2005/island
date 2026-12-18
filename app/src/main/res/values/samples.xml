@@ -30,6 +30,10 @@
         <item>Unlock</item>
         <item>Face unlock (Shizuku)</item>
         <item>Fingerprint unlock (Shizuku)</item>
+        <item>Payment (amount hidden)</item>
+        <item>Call ended</item>
+        <item>File transfer</item>
+        <item>Timer done</item>
     </string-array>
     <string-array name="sample_titles">
         <item>Maya</item>
@@ -60,6 +64,10 @@
         <item>Unlocked</item>
         <item>Unlocked</item>
         <item>Unlocked</item>
+        <item>Payment received</item>
+        <item>Call ended</item>
+        <item>Sharing 3 photos</item>
+        <item>Timer done</item>
     </string-array>
     <string-array name="sample_bodies">
         <item>See you soon</item>
@@ -90,6 +98,10 @@
         <item></item>
         <item></item>
         <item></item>
+        <item>••• from Sara</item>
+        <item>2:14</item>
+        <item>To Sara\'s phone</item>
+        <item>5:00 timer</item>
     </string-array>
     <string-array name="sample_tracks">
         <item>Evening Walk</item>

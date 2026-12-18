@@ -23,7 +23,8 @@ final class Samples {
     enum Kind {
         COMPACT, EXPANDED, CALL, TIMER, MUSIC, NAVIGATION, DELIVERY, DOWNLOAD, CHARGING,
         HEADPHONES, RINGER, CALENDAR, SCORE, FLIGHT, TRAIN, BATTERY, HOTSPOT, RECORDING, TWO, STACK,
-        DND, LOW_BATTERY, FLASHLIGHT, AIRPLANE, LOCKED, UNLOCK, FACE_UNLOCK, FINGERPRINT_UNLOCK
+        DND, LOW_BATTERY, FLASHLIGHT, AIRPLANE, LOCKED, UNLOCK, FACE_UNLOCK, FINGERPRINT_UNLOCK,
+        PAYMENT, CALL_ENDED, TRANSFER, TIMER_DONE
     }
 
     private static Kind kind;
@@ -164,6 +165,15 @@ final class Samples {
                         .level(type == Kind.LOCKED ? IslandItem.LOCK_CLOSING : IslandItem.LOCK_OPENING)
                         .symbol(symbol, lockStart).build();
             }
+            // A sample payment. Its amount reads as dots, as real payments do by default.
+            case PAYMENT -> sample(type, IslandItem.ALERT).accent(0xff30d158)
+                    .symbol(IslandItem.SYMBOL_CARD).dismiss(Samples::stop).build();
+            case CALL_ENDED -> sample(type, IslandItem.SYSTEM).accent(0xffff453a)
+                    .symbol(IslandItem.SYMBOL_PHONE_DOWN).build();
+            case TRANSFER -> sample(type, IslandItem.PROGRESS).accent(0xff0a84ff)
+                    .symbol(IslandItem.SYMBOL_TRANSFER).progress(60, false).build();
+            case TIMER_DONE -> sample(type, IslandItem.SYSTEM).accent(0xffff9f0a)
+                    .symbol(IslandItem.SYMBOL_BELL, lockStart).build();
             default -> throw new IllegalArgumentException(type.name());
         };
     }

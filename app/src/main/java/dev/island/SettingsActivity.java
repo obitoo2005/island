@@ -414,7 +414,14 @@ public final class SettingsActivity extends Activity {
         toggle(getString(R.string.event_flashlight), dev.island.events.SystemEvents.FLASHLIGHT, true);
         toggle(getString(R.string.event_airplane), dev.island.events.SystemEvents.AIRPLANE, true);
         toggle(getString(R.string.event_nfc), dev.island.events.SystemEvents.NFC, false);
+        toggle(getString(R.string.event_setting_call_ended), dev.island.events.SystemEvents.CALL_ENDED, true);
+        toggle(getString(R.string.event_setting_recording), dev.island.events.SystemEvents.RECORDING_STOPPED, true);
         note(getString(R.string.system_events_help));
+        section(getString(R.string.payments_section));
+        toggle(getString(R.string.payments_motif), dev.island.events.Redaction.PAYMENTS, true);
+        toggle(getString(R.string.payment_amounts), dev.island.events.Redaction.AMOUNTS, false);
+        toggle(getString(R.string.hide_codes), dev.island.events.Redaction.CODES, true);
+        note(getString(R.string.payments_help));
     }
 
     /** Start, pause and reset the island's stopwatch from settings. */

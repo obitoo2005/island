@@ -19,7 +19,9 @@ import dev.island.ui.IslandItem;
 
 /**
  * Short system state changes shown as banners: Do Not Disturb, battery, Battery Saver, flashlight,
- * airplane mode and NFC. Every signal here is a broadcast or callback that needs no permission.
+ * airplane mode and NFC, and the end of a call or a recording that the island was showing. Every
+ * signal here is a broadcast, a callback or a notification the island already had, so none needs
+ * a permission.
  * Nothing is polled; the receivers run only while the island is showing.
  */
 public final class SystemEvents {
@@ -31,8 +33,11 @@ public final class SystemEvents {
     public static final String FLASHLIGHT = "event_flashlight";
     public static final String AIRPLANE = "event_airplane";
     public static final String NFC = "event_nfc";
+    public static final String CALL_ENDED = "event_call_ended";
+    public static final String RECORDING_STOPPED = "event_recording_stopped";
     /** Every per-event setting, with its default. */
-    static final String[] KEYS = {DND, BATTERY_LOW, BATTERY_FULL, UNPLUGGED, SAVER, FLASHLIGHT, AIRPLANE, NFC};
+    static final String[] KEYS = {DND, BATTERY_LOW, BATTERY_FULL, UNPLUGGED, SAVER, FLASHLIGHT, AIRPLANE, NFC,
+            CALL_ENDED, RECORDING_STOPPED};
 
     public static boolean defaultFor(String key) {
         return !NFC.equals(key);
@@ -229,6 +234,26 @@ public final class SystemEvents {
     private boolean wanted(String key) {
         return preferences.getBoolean("show_" + IslandItem.SYSTEM, true)
                 && preferences.getBoolean(key, defaultFor(key));
+    }
+
+    /**
+     * Called when an ongoing notification leaves. A call that was answered becomes "Call ended" with
+     * how long it lasted; a recording becomes "Recording stopped". Nothing else about the call or
+     * the recording, not even the name, is shown or kept.
+     */
+    void ended(IslandItem item) {
+        if (!watching || item == null || !item.hasClock() || item.countDown) return;
+        boolean call = IslandItem.CALL.equals(item.kind);
+        boolean recording = "recording".equals(item.kind);
+        if (!call && !recording || !wanted(call ? CALL_ENDED : RECORDING_STOPPED)) return;
+        long length = android.os.SystemClock.elapsedRealtime() - item.clockBase;
+        if (length < 1_000L || length > 24L * 3_600_000L) return;
+        show(new IslandItem.Builder(call ? "system:call" : "system:recording", IslandItem.SYSTEM)
+                .title(context.getString(call ? R.string.event_call_ended : R.string.event_recording_stopped))
+                .subtitle(dev.island.Stopwatch.format(length))
+                .accent(call ? RED : WHITE)
+                .symbol(call ? IslandItem.SYMBOL_PHONE_DOWN : IslandItem.SYMBOL_CHECK)
+                .build());
     }
 
     private void showBattery(String id, int title, int level, int accent) {
