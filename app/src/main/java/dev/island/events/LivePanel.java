@@ -191,7 +191,7 @@ public final class LivePanel extends Activity {
         if (screen == null) screen = HOME;
         Compat.edgeToEdge(getWindow());
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(0xff101116);
+        scroll.setBackgroundColor(Silk.PAPER);
         scroll.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         page = column();
         scroll.addView(page);
@@ -219,6 +219,7 @@ public final class LivePanel extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(privacy, f, RECEIVER_NOT_EXPORTED);
         else registerReceiver(privacy, f);
         show();
+        Silk.enter(page);
     }
 
     @Override
@@ -241,7 +242,9 @@ public final class LivePanel extends Activity {
         }
         page.removeAllViews();
         TextView heading = note(screen);
-        heading.setTextSize(26);
+        heading.setTextSize(30);
+        heading.setTextColor(Silk.INK);
+        heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         heading.setAccessibilityHeading(true);
         button("Back", this::finish);
         switch (screen) {
@@ -289,7 +292,7 @@ public final class LivePanel extends Activity {
         TextView v = new TextView(this);
         v.setText(s);
         v.setTextSize(17);
-        v.setTextColor(0xffededf4);
+        v.setTextColor(Silk.BODY);
         v.setPadding(0, dp(12), 0, dp(10));
         page.addView(v);
         return v;
@@ -299,7 +302,8 @@ public final class LivePanel extends Activity {
         Button b = new Button(this, null, 0, R.style.AccessButton);
         b.setText(s);
         b.setMinHeight(dp(48));
-        b.setTextColor(0xffaff6e3);
+        b.setTextColor(Silk.LINK);
+        Silk.press(b);
         b.setAllCaps(false);
         b.setSingleLine(false);
         b.setOnClickListener(
@@ -312,13 +316,14 @@ public final class LivePanel extends Activity {
     }
 
     void toggle(String s, String key) {
-        CheckBox b = new CheckBox(this);
+        Switch b = new Switch(this);
+        Silk.toggle(b, false);
         b.setText(s);
-        b.setTextColor(Color.WHITE);
+        b.setTextColor(Silk.INK);
         b.setMinHeight(dp(48));
         b.setChecked(prefs.getBoolean(key, false));
         b.setOnCheckedChangeListener((v, on) -> prefs.edit().putBoolean(key, on).apply());
-        page.addView(b);
+        page.addView(b, -1, -2);
     }
 
     EditText input(String hint, String initial) {
@@ -327,7 +332,7 @@ public final class LivePanel extends Activity {
         e.setId(View.generateViewId());
         label.setLabelFor(e.getId());
         e.setText(initial);
-        e.setTextColor(Color.WHITE);
+        e.setTextColor(Silk.INK);
         e.setMinHeight(dp(48));
         e.setSingleLine();
         e.setSaveEnabled(false);

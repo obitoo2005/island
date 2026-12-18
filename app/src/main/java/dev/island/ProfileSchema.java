@@ -48,7 +48,7 @@ final class ProfileSchema {
         if (WIDTH.matcher(key).matches()) return n > 0 && n <= 4096;
         if (PERCENT.matcher(key).matches()) return n >= 1 && n <= 100;
         return switch (key) {
-            case "mode", "look_corners", "look_speed", "look_bounce" -> n >= 0 && n <= 3;
+            case "silk_material", "mode", "look_corners", "look_speed", "look_bounce" -> n >= 0 && n <= 3;
             case "tap", "hold_action" -> n >= 0 && n <= 9;
             case "double_tap" -> n >= 0 && n <= 9;
             case "linger" -> n >= 0 && n <= 6;

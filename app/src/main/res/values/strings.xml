@@ -41,7 +41,7 @@
     <string name="open_to_reply">Open the app to reply</string>
     <string name="intro">Notifications, music and live activities around your camera.</string>
     <string name="enable_island">Enable Andronymic</string>
-    <string name="show_idle">Keep the idle pill visible</string>
+    <string name="show_idle">Show when idle</string>
     <string name="using_island">Using the island</string>
     <string name="gestures">Tap the island to open the app. Touch and hold, or pull it down, for details and controls. Swipe sideways to switch activities. Swipe up or tap outside to close it.</string>
     <string name="try_sample">Try sample activities</string>
@@ -92,7 +92,7 @@
     <string name="hint_listen">Notification access lets Andronymic read your notifications for messages, music and live activities. They stay on this phone.</string>
     <string name="action_draw">In Settings, select Andronymic and turn it on. Then come back here.</string>
     <string name="action_listen">Choose Andronymic, allow access and return here.</string>
-    <string name="manage_access">Manage permissions</string>
+    <string name="manage_access">Permissions</string>
     <string name="hide_access">Hide permissions</string>
     <string name="optional_alerts">Allow recovery alerts (optional)</string>
     <string name="alerts_help">Get an alert if Android pauses the island.</string>

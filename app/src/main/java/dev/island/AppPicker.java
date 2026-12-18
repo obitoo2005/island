@@ -112,10 +112,10 @@ final class AppPicker {
                     TextView label = new TextView(activity);
                     label.setTypeface(Typeface.DEFAULT_BOLD);
                     label.setTextSize(16);
-                    label.setTextColor(0xfff6f7f4);
+                    label.setTextColor(Silk.INK);
                     row.addView(label);
                     TextView detail = new TextView(activity);
-                    detail.setTextColor(0xffc1ed9d);
+                    detail.setTextColor(Silk.LINK);
                     row.addView(detail);
                 }
                 ((TextView) row.getChildAt(0)).setText(labels.get(pkg));

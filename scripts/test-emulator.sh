@@ -127,7 +127,18 @@ PY
 )
   adb shell input tap "$x" "$y"
 }
+# Root settings includes the original tools below the two main groups.
+scroll_menu() {
+  sleep 1
+  read -r width height < <(adb shell wm size | tail -1 | tr -d '\r' | awk -F'[: x]+' '{print $(NF-1),$NF}')
+  adb shell input swipe "$((width/2))" "$((height*74/100))" "$((width/2))" "$((height/5))" 350
+  wait_for_screen "$1" settings-tools
+}
+
 wait_for_screen "Customize Andronymic" setup
+if [[ "$api" == 29 || "$api" == 31 || "$api" == 34 || "$api" == 35 ]]; then
+  source scripts/test-silk.sh
+fi
 if grep -Fq "text=\"$version\"" view.xml; then echo "Unexpected version on home screen"; exit 1; fi
 tap about
 wait_for_screen "About Andronymic" about
@@ -136,7 +147,7 @@ grep -Fq "text=\"$code\"" view.xml
 tap about_back
 wait_for_screen "Customize Andronymic"
 tap customize
-wait_for_screen "Size and position" customize
+wait_for_screen "settings_search" customize
 if grep -Fq 'android.widget.SeekBar' view.xml; then echo "Unexpected slider in menu"; exit 1; fi
 tap "Notifications"
 wait_for_screen "Regular alerts stay compact"
@@ -149,7 +160,7 @@ wait_for_screen 'text="Smart"'
 tap Smart
 wait_for_screen "Regular alerts stay compact"
 adb shell input keyevent KEYCODE_BACK
-wait_for_screen "Size and position"
+wait_for_screen "settings_search"
 tap "Notifications"
 wait_for_screen "Regular alerts stay compact" smart
 tap "Notification mode · Smart ›"
@@ -157,7 +168,7 @@ wait_for_screen 'text="All"'
 tap All
 wait_for_screen "Show a card for every eligible alert"
 adb shell input keyevent KEYCODE_BACK
-wait_for_screen "Size and position"
+wait_for_screen "settings_search"
 # Search finds a setting on another page and opens that page at it.
 tap settings_search
 adb shell input text vinyl
@@ -238,7 +249,7 @@ wait_for_screen "Customize Andronymic"
 tap customize
 wait_for_screen "Live activities"
 tap "Live activities"
-wait_for_screen "Start stopwatch"
+wait_for_screen "Start stopwatch" live-activities
 tap "Start stopwatch"
 wait_for_screen "Pause stopwatch" stopwatch
 tap "Reset stopwatch"
@@ -263,7 +274,7 @@ if [[ "$api" == 34 ]]; then
   adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
   wait_for_screen "Customize Andronymic"
   tap customize
-  wait_for_screen "Size and position"
+  wait_for_screen "settings_search"
   tap settings_search
   adb shell input text lock
   wait_for_screen "Show pill on lock screen · Privacy"
@@ -309,6 +320,14 @@ if [[ -f "$advanced" ]]; then
     echo "The Advanced build holds an optional permission nobody granted"
     exit 1
   fi
+  if [[ "$api" == 35 ]]; then
+    wait_for_screen "Customize Andronymic"
+    tap customize
+    scroll_menu "Advanced"
+    tap Advanced
+    wait_for_screen "Optional permissions" advanced-options
+    adb shell am start -W --activity-clear-top -n dev.island.astra.advanced/dev.island.MainActivity
+  fi
   # Only this disposable emulator is modified. Check process restart after each revocation.
   pkg=dev.island.astra.advanced
   grants=(READ_PHONE_STATE READ_CONTACTS READ_CALL_LOG ACCESS_COARSE_LOCATION)
@@ -333,19 +352,20 @@ fi
 adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
 wait_for_screen "Customize Andronymic"
 tap customize
-wait_for_screen "Size and position"
+wait_for_screen "settings_search"
+scroll_menu "Size and position"
 tap "Size and position"
-wait_for_screen "Activity cards"
+wait_for_screen "Activity cards" sizing
 tap "Activity cards"
-wait_for_screen "Custom card sizes"
+wait_for_screen "Custom card sizes" cards
 if grep -Fq 'android.widget.SeekBar' view.xml; then echo "Card sliders should start hidden"; exit 1; fi
 tap "Custom card sizes"
-wait_for_screen "Expanded cards width"
+wait_for_screen "Expanded cards width" cards-expanded
 tap "Custom card sizes"
 adb shell input keyevent KEYCODE_BACK
 wait_for_screen "Pill and position"
 tap "Pill and position"
-wait_for_screen "Idle pill width"
+wait_for_screen "Idle pill width" pill
 grep -Fq "Reset Idle pill width to Auto" view.xml
 grep -Eq 'Auto · [0-9]+%' view.xml
 tap "Idle pill width" 0.70
@@ -354,7 +374,7 @@ tap "Reset Idle pill width to Auto"
 adb shell input keyevent KEYCODE_BACK
 wait_for_screen "Music player"
 tap "Music player"
-wait_for_screen "Preview music"
+wait_for_screen "Preview music" player
 tap "Preview music"
 wait_for_screen "Stop preview" music
 tap "Music and video width" 0.03
@@ -428,7 +448,7 @@ fi
 adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
 wait_for_screen "Customize Andronymic"
 tap customize
-wait_for_screen "Activity panels"
+scroll_menu "Activity panels"
 tap "Activity panels"
 wait_for_screen "Notification center"
 tap "Notification center"

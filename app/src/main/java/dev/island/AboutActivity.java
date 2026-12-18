@@ -13,6 +13,7 @@ public final class AboutActivity extends Activity {
         Compat.edgeToEdge(getWindow());
         setContentView(R.layout.activity_about);
         PageInsets.apply(findViewById(R.id.page));
+        Silk.enter(findViewById(R.id.page));
         findViewById(R.id.about_back).setOnClickListener(v -> finish());
         TextView version = findViewById(R.id.version_value);
         TextView build = findViewById(R.id.build_value);
