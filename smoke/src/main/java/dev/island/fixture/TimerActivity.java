@@ -150,8 +150,12 @@ public final class TimerActivity extends Activity {
         Notification.Action reply = new Notification.Action.Builder(null, "Reply", receiver)
                 .setSemanticAction(Notification.Action.SEMANTIC_ACTION_REPLY)
                 .addRemoteInput(new RemoteInput.Builder("reply").build()).build();
-        manager.notify(id, new Notification.Builder(context, channel)
-                .addAction(reply)
+        Notification.Builder chat = new Notification.Builder(context, channel).addAction(reply);
+        if ("Read test".equals(text)) {
+            chat.addAction(new Notification.Action.Builder(null, "Read", button(context, "Read", 12).actionIntent)
+                    .setSemanticAction(Notification.Action.SEMANTIC_ACTION_MARK_AS_READ).build());
+        }
+        manager.notify(id, chat
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
                 .setCategory(Notification.CATEGORY_MESSAGE)
                 .setOngoing(ongoing)

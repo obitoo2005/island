@@ -117,6 +117,16 @@ public final class IslandSmoke extends Instrumentation {
                 verifyPlayer();
                 verifyPreviewAndPrivacy();
                 verifyQueue();
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    TimerActivity.ReplySink.action = null;
+                    TimerActivity.message(getContext(), "Read test", false);
+                    await("source read command", () -> action("Read test", "Mark as read", false));
+                    if (!action("Read test", "Mark as read", true)) throw new AssertionError("Read command unavailable");
+                    await("read command delivery", () -> "Read".equals(TimerActivity.ReplySink.action)
+                            && island("Read test") == null);
+                    TimerActivity.clearMessage(getContext());
+                    await("read notice removal", () -> !TimerActivity.hasMessage(getContext()));
+                }
             }
             shell("input keyevent KEYCODE_HOME");
             verifyMessage();
@@ -411,21 +421,25 @@ public final class IslandSmoke extends Instrumentation {
         if (raw == null) throw new AssertionError("No timer screenshot");
         Bitmap image = raw.copy(Bitmap.Config.ARGB_8888, false);
         raw.recycle();
-        int bottom = -1;
-        for (int y = image.getHeight() / 3; y > 0; y--) {
-            int black = 0;
-            for (int x = 0; x < image.getWidth(); x += 4) {
-                if ((image.getPixel(x, y) & 0xf8f8f8) == 0) black++;
-            }
-            if (black * 4 > image.getWidth() * .36) { bottom = y; break; }
-        }
+        // Find the actual amber pause bars. A dark wallpaper can extend the
+        // apparent bottom edge of a black panel well past the touch target.
         float dp = getContext().getResources().getDisplayMetrics().density;
-        int y = bottom - Math.round(40 * dp);
-        if (y <= 0) throw new AssertionError("Timer panel unavailable");
-        int left = 0;
-        while (left < image.getWidth() && (image.getPixel(left, y) & 0xf8f8f8) != 0) left++;
+        int side = Math.round(14 * dp);
+        Rect bars = new Rect();
+        for (int row = Math.max(0, panel.top); row < Math.min(panel.bottom, image.getHeight() / 3); row++) {
+            for (int col = Math.max(side, panel.left); col < image.getWidth() / 2; col++) {
+                int pixel = image.getPixel(col, row);
+                int r = (pixel >> 16) & 255, g = (pixel >> 8) & 255, b = pixel & 255;
+                if (r > 175 && g > 80 && g < r && b < 75
+                        && (image.getPixel(col - side, row) & 0x808080) == 0
+                        && (image.getPixel(col + side, row) & 0x808080) == 0)
+                    bars.union(col, row, col + 1, row + 1);
+            }
+        }
         image.recycle();
-        int x = left + Math.round(41 * dp);
+        if (bars.width() < 4 * dp || bars.width() > 32 * dp || bars.height() < 6 * dp || bars.height() > 32 * dp)
+            throw new AssertionError("No distinct pause glyph " + bars);
+        int x = bars.centerX(), y = bars.centerY();
         if (!panel.contains(x, y)) throw new AssertionError("Control outside touch window " + panel);
         TimerActivity.ReplySink.action = null;
         long down = SystemClock.uptimeMillis();

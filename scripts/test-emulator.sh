@@ -62,13 +62,6 @@ adb shell svc power stayon true
 adb install "Andronymic-$version.apk"
 fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
-# Android 14 exercises the full onboarding flow. Other images run the same signed APK
-# with the two special grants preconfigured on this fresh emulator.
-if [[ "$api" != 34 ]]; then
-  adb shell settings put secure enabled_accessibility_services dev.island.astra/dev.island.IslandService
-  adb shell settings put secure accessibility_enabled 1
-  adb shell cmd notification allow_listener dev.island.astra/dev.island.events.IslandListener
-fi
 adb shell am start -W -n dev.island.astra/dev.island.MainActivity
 mkdir -p previews
 wait_for_screen() {
@@ -171,6 +164,15 @@ adb shell input text vinyl
 wait_for_screen "Vinyl artwork · Music player" search
 tap "Vinyl artwork · Music player"
 wait_for_screen "Lyrics from a folder" search-result
+# Android 14 exercises the full onboarding flow. Other images run the same signed APK
+# with the two special grants preconfigured on this fresh emulator.
+if [[ "$api" != 34 ]]; then
+  adb shell am wait-for-broadcast-idle >/dev/null 2>&1 || true
+  adb shell settings put secure enabled_accessibility_services dev.island.astra/dev.island.IslandService
+  adb shell settings put secure accessibility_enabled 1
+  adb shell settings get secure enabled_accessibility_services | grep -F dev.island.astra/dev.island.IslandService
+  adb shell cmd notification allow_listener dev.island.astra/dev.island.events.IslandListener
+fi
 adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
 wait_for_screen "Customize Andronymic"
 return_to_andronymic() {
@@ -255,12 +257,29 @@ adb shell dumpsys battery set level 4 || true
 sleep 1
 adb exec-out screencap -p > previews/event-battery-critical.png
 adb shell dumpsys battery reset || true
+if [[ "$api" == 34 ]]; then
+  # Opt into the anonymous padlock using the actual setting. Request the
+  # stock swipe keyguard on this empty AVD. Never set a PIN or read a secret.
+  adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
+  wait_for_screen "Customize Andronymic"
+  tap customize
+  wait_for_screen "Size and position"
+  tap settings_search
+  adb shell input text lock
+  wait_for_screen "Show pill on lock screen · Privacy"
+  tap "Show pill on lock screen · Privacy"
+  wait_for_screen "Show pill on lock screen"
+  tap "Show pill on lock screen"
+  wait_for_screen "Padlock on the lock screen" lock-settings
+  adb shell locksettings set-disabled false
+fi
 sleep 3
 adb shell input keyevent KEYCODE_SLEEP
 sleep 2
 adb shell input keyevent KEYCODE_WAKEUP
 sleep 1
 adb exec-out screencap -p > previews/lock-screen.png
+adb shell dumpsys window policy | grep -iE 'keyguard|showing|occluded' > previews/keyguard.txt || true
 adb shell wm dismiss-keyguard || adb shell input keyevent 82
 sleep 0.4
 adb exec-out screencap -p > previews/unlock-motif.png
