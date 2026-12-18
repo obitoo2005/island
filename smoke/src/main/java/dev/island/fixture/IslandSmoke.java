@@ -66,8 +66,7 @@ public final class IslandSmoke extends Instrumentation {
 
             TimerActivity.post(getContext());
             await("the timer to reach the island", () -> island(TimerActivity.TITLE) != null);
-            Rect bounds = new Rect();
-            island(TimerActivity.TITLE).getBoundsInScreen(bounds);
+            Rect bounds = settled(TimerActivity.TITLE);
             int x = bounds.centerX();
             int y = bounds.centerY();
             shell("input swipe " + x + " " + y + " " + x + " " + y + " 700");
@@ -692,9 +691,7 @@ public final class IslandSmoke extends Instrumentation {
 
     private Rect messageBounds() {
         await("the message to reach the island", () -> island(TimerActivity.MESSAGE) != null);
-        Rect bounds = new Rect();
-        island(TimerActivity.MESSAGE).getBoundsInScreen(bounds);
-        return bounds;
+        return settled(TimerActivity.MESSAGE);
     }
 
     private void restoreRinger() {
@@ -745,6 +742,23 @@ public final class IslandSmoke extends Instrumentation {
             }
             SystemClock.sleep(100);
         }
+    }
+
+    // The island grows into place when an activity arrives. On a slow device a press
+    // aimed at its first bounds can land where it no longer is, so wait for it to stop.
+    private Rect settled(String title) {
+        Rect last = new Rect();
+        Rect now = new Rect();
+        int steady = 0;
+        long end = SystemClock.elapsedRealtime() + 3_000L;
+        while (steady < 3 && SystemClock.elapsedRealtime() < end) {
+            AccessibilityNodeInfo node = island(title);
+            if (node != null) node.getBoundsInScreen(now);
+            steady = node != null && now.equals(last) && !now.isEmpty() ? steady + 1 : 0;
+            last.set(now);
+            SystemClock.sleep(100);
+        }
+        return last;
     }
 
     // What the island's overlay windows said at the moment a wait ran out.
