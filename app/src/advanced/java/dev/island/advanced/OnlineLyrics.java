@@ -96,7 +96,10 @@ public final class OnlineLyrics {
     }
 
     /** Lyrics for the playing track, or null. Runs on the lyrics worker thread, never the main one. */
+    private static volatile int generation;
+
     public static Lyrics find(Context context, String title, String artist, long durationMs) {
+        int started = generation;
         SharedPreferences prefs = IslandConfig.prefs(context);
         if (!on(prefs) || title == null || Lyrics.key(title).isEmpty()) return null;
         String key = key(title, artist);
@@ -118,7 +121,10 @@ public final class OnlineLyrics {
                 }
                 return null;
             }
-            if (prefs.getBoolean(KEEP, true)) save(context, key, result);
+            synchronized (OnlineLyrics.class) {
+                if (started != generation || !on(prefs)) return null;
+                if (prefs.getBoolean(KEEP, true)) save(context, key, result);
+            }
         }
         return lyrics(context, result, durationMs, prefs.getBoolean(PLAIN, true));
     }
@@ -202,7 +208,8 @@ public final class OnlineLyrics {
     }
 
     /** Deletes every kept lyric and forgets which songs had none. */
-    public static void clear(Context context) {
+    public static synchronized void clear(Context context) {
+        generation++;
         File[] files = folder(context).listFiles();
         if (files != null) for (File file : files) file.delete();
         synchronized (missing) {

@@ -2,7 +2,6 @@ package dev.island.events;
 
 import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -61,8 +60,8 @@ public final class Redaction {
 
     private static final String SYMBOLS = "$€£¥₹₨₩₦₱₺₫฿₽₪₴₸";
     private static final String CODES_LIST = "USD|EUR|GBP|PKR|INR|AED|SAR|CAD|AUD|JPY|CNY|BDT|NGN|KES|TRY|BRL|MXN"
-            + "|CHF|SEK|NOK|DKK|PLN|ZAR|SGD|HKD|MYR|IDR|PHP|THB|VND|RUB|UAH|QAR|KWD|OMR|BHD|EGP|Rs\\.?|Rp";
-    private static final String NUMBER = "\\d{1,3}(?:[,.' \\u00a0\\u202f]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?";
+            + "|CHF|SEK|NOK|DKK|PLN|ZAR|SGD|HKD|MYR|IDR|PHP|THB|VND|RUB|UAH|QAR|KWD|OMR|BHD|EGP|Rs\\.?|Rp|روپے";
+    private static final String NUMBER = "\\p{Nd}{1,3}(?:[,.'٬ \\u00a0\\u202f]\\p{Nd}{3})+(?:[.,٫]\\p{Nd}{1,2})?|\\p{Nd}+(?:[.,٫]\\p{Nd}{1,2})?";
     private static final Pattern AMOUNT = Pattern.compile(
             "[-+]?[" + SYMBOLS + "]\\s?(?:" + NUMBER + ")(?:\\s?[kKmM]\\b)?"
             + "|(?<![\\p{L}])(?:" + CODES_LIST + ")\\s?(?:" + NUMBER + ")"
@@ -75,10 +74,10 @@ public final class Redaction {
     }
 
     private static final Pattern CODE_WORDS = Pattern.compile(
-            "(?i)\\b(?:otp|one[- ]time|code|passcode|pin|verification|verify|security|2fa|authenticat\\w*|"
-            + "login|sign[- ]in|password|cvv|cvc)\\b");
-    private static final Pattern CODE = Pattern.compile("(?<![\\d\\w])(?:\\d{3}[- ]\\d{3}|\\d{4,8})(?![\\d\\w])");
-    private static final Pattern CARD = Pattern.compile("(?<!\\d)(?:\\d[ -]?){12,18}\\d(?!\\d)");
+            "(?i)(?<![\\p{L}\\p{Nd}_])(?:otp|one[- ]time|code|passcode|pin|verification|verify|security|2fa|authenticat\\w*|"
+            + "login|sign[- ]in|password|cvv|cvc|کوڈ|پن)(?![\\p{L}\\p{Nd}_])");
+    private static final Pattern CODE = Pattern.compile("(?<![\\p{Nd}\\w])(?:\\p{Nd}{3}[- ]\\p{Nd}{3}|\\p{Nd}{3,8})(?![\\p{Nd}\\w])");
+    private static final Pattern CARD = Pattern.compile("(?<!\\p{Nd})(?:\\p{Nd}[ -]?){12,18}\\p{Nd}(?!\\p{Nd})");
 
     /**
      * Hides one-time codes when the text talks about a code, and long card or account numbers
@@ -88,19 +87,11 @@ public final class Redaction {
         if (text == null || text.isEmpty()) return text;
         String out = CARD.matcher(text).replaceAll(MASK);
         if (!CODE_WORDS.matcher(out).find()) return out;
-        Matcher m = CODE.matcher(out);
-        StringBuilder b = new StringBuilder(out.length());
-        int last = 0;
-        while (m.find()) {
-            if (looksLikeTime(out, m.start(), m.end())) continue;
-            b.append(out, last, m.start()).append(MASK);
-            last = m.end();
-        }
-        return last == 0 ? out : b.append(out, last, out.length()).toString();
+        return CODE.matcher(out).replaceAll(MASK);
     }
 
-    /** "12:30", "2024" after a month and similar are left alone. */
-    private static boolean looksLikeTime(String text, int start, int end) {
-        return start > 0 && text.charAt(start - 1) == ':' || end < text.length() && text.charAt(end) == ':';
+    /** A sensitive label and its value are often in different notification fields. */
+    static boolean protectedMessage(String title, String detail) {
+        return CODE_WORDS.matcher(title).find() || CODE_WORDS.matcher(detail).find();
     }
 }

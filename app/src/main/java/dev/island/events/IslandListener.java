@@ -697,6 +697,12 @@ public final class IslandListener extends NotificationListenerService {
         String title = !preview || words[0].isEmpty() ? appLabel(pkg) : words[0];
         String detail = preview ? words[1] : getString(R.string.new_notification);
         boolean payment = Redaction.paymentApp(pkg);
+        boolean protectedWallet = payment && Redaction.protectedMessage(words[0], words[1]);
+        if (protectedWallet) {
+            preview = false;
+            title = appLabel(pkg);
+            detail = getString(R.string.new_notification);
+        }
         boolean paymentMotif = payment && preferences.getBoolean(Redaction.PAYMENTS, true);
         // A missed call gets its own motif. The dialer marks it with Android's category, so
         // nothing is guessed from its text.
@@ -953,7 +959,8 @@ public final class IslandListener extends NotificationListenerService {
         // calls, navigation and timers independent while protecting ambiguous payloads.
         boolean ambiguous = IslandItem.ACTIVITY.equals(kind)
                 || IslandItem.PROGRESS.equals(kind) && n.category == null;
-        boolean redact = (call && !preview) || ambiguous && (!preview || IslandConfig.mode(preferences) == 0);
+        boolean redact = Redaction.paymentApp(pkg) && (!preview || Redaction.protectedMessage(title, detail))
+                || (call && !preview) || ambiguous && (!preview || IslandConfig.mode(preferences) == 0);
         if (redact) {
             title = appLabel(pkg);
             detail = getString(R.string.new_notification);

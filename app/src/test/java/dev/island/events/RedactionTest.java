@@ -29,6 +29,11 @@ public final class RedactionTest {
         same("", Redaction.amounts(""), "empty");
         yes(Redaction.amounts(null) == null, "null");
 
+        same("OTP:" + m, Redaction.codes("OTP:123456"), "colon is not a clock");
+        same("CVV " + m, Redaction.codes("CVV 123"), "short code");
+        same("کوڈ " + m, Redaction.codes("کوڈ ۱۲۳۴۵۶"), "Urdu code");
+        same("Sent " + m, Redaction.amounts("Sent ۲٬۵۰۰ روپے"), "Urdu amount");
+        yes(Redaction.protectedMessage("Verification code", "123456"), "split fields");
         same("Your code is " + m, Redaction.codes("Your code is 482913"), "otp");
         same("OTP " + m + " for login", Redaction.codes("OTP 123-456 for login"), "split otp");
         same("Use " + m + " to verify", Redaction.codes("Use 7731 to verify"), "four digits");

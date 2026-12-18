@@ -136,6 +136,20 @@ final class CheckPrivacy {
             }
         }
 
+        String walletListener = read(main.resolve("java/dev/island/events/IslandListener.java"));
+        check(walletListener.contains("!Redaction.paymentApp(pkg) && n.actions != null")
+                        && walletListener.contains("!pkg.equals(action.actionIntent.getCreatorPackage())")
+                        && walletListener.contains("preview && !payment &&")
+                        && walletListener.contains("Redaction.protectedMessage(words[0], words[1])"),
+                "Wallet notifications must not offer transaction actions or inline replies");
+        String view = read(main.resolve("java/dev/island/ui/IslandView.java"));
+        String lyric = view.substring(view.indexOf("private String lyric("), view.indexOf("private void drawExpandedTimer"));
+        check(lyric.contains("item.id.startsWith(\"sample:\")")
+                        && lyric.indexOf("sample:") < lyric.indexOf("LyricsStore.find("),
+                "Demo titles must stay out of lyric lookups");
+        check(view.contains("m.networkRate && state == EXPANDED")
+                        && !view.contains("getUidRxBytes") && !view.contains("getUidTxBytes"),
+                "Traffic measurements must be aggregate and visible only on expanded cards");
         int optional = advanced(root);
 
         if (!failures.isEmpty()) {
