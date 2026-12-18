@@ -35,12 +35,15 @@ public final class SystemEvents {
     public static final String NFC = "event_nfc";
     public static final String CALL_ENDED = "event_call_ended";
     public static final String RECORDING_STOPPED = "event_recording_stopped";
+    public static final String INSTALLS = "event_installs";
+    public static final String DISPLAYS = "event_displays";
     /** Every per-event setting, with its default. */
     static final String[] KEYS = {DND, BATTERY_LOW, BATTERY_FULL, UNPLUGGED, SAVER, FLASHLIGHT, AIRPLANE, NFC,
-            CALL_ENDED, RECORDING_STOPPED};
+            CALL_ENDED, RECORDING_STOPPED, INSTALLS, DISPLAYS};
 
+    /** The noisier events start off. */
     public static boolean defaultFor(String key) {
-        return !NFC.equals(key);
+        return !NFC.equals(key) && !INSTALLS.equals(key) && !DISPLAYS.equals(key);
     }
 
     private static final String NFC_STATE_CHANGED = "android.nfc.action.ADAPTER_STATE_CHANGED";
@@ -67,6 +70,74 @@ public final class SystemEvents {
     private IslandItem current;
     private boolean watching;
     private boolean torchRegistered;
+    private boolean installsRegistered;
+    private boolean displaysRegistered;
+    /** Sessions that started while watching, so an update already under way is not announced midway. */
+    private final android.util.SparseArray<String> installs = new android.util.SparseArray<>();
+
+    /**
+     * App installs and updates, from Android's install sessions: the app's name and progress only.
+     * Only sessions that Android shares with Andronymic are seen; many phones share only some.
+     */
+    private final android.content.pm.PackageInstaller.SessionCallback sessions =
+            new android.content.pm.PackageInstaller.SessionCallback() {
+        @Override public void onCreated(int id) {
+            android.content.pm.PackageInstaller.SessionInfo info = info(id);
+            if (info == null || context.getPackageName().equals(info.getInstallerPackageName())) return;
+            CharSequence label = info.getAppLabel();
+            installs.put(id, label == null ? "" : label.toString());
+        }
+
+        @Override public void onBadgingChanged(int id) {
+            if (installs.indexOfKey(id) < 0) return;
+            android.content.pm.PackageInstaller.SessionInfo info = info(id);
+            CharSequence label = info == null ? null : info.getAppLabel();
+            if (label != null) installs.put(id, label.toString());
+        }
+
+        @Override public void onActiveChanged(int id, boolean active) {}
+
+        @Override public void onProgressChanged(int id, float progress) {
+            String name = installs.get(id);
+            if (name == null || !wanted(INSTALLS)) return;
+            int percent = Math.max(0, Math.min(100, Math.round(progress * 100f)));
+            show(new IslandItem.Builder("system:install", IslandItem.SYSTEM)
+                    .title(name.isEmpty() ? context.getString(R.string.event_installing)
+                            : context.getString(R.string.event_installing_app, name))
+                    .subtitle(percent + "%")
+                    .level(percent)
+                    .accent(BLUE)
+                    .symbol(IslandItem.SYMBOL_TRANSFER)
+                    .build());
+        }
+
+        @Override public void onFinished(int id, boolean success) {
+            String name = installs.get(id);
+            installs.remove(id);
+            if (name == null || !wanted(INSTALLS)) return;
+            show(new IslandItem.Builder("system:install", IslandItem.SYSTEM)
+                    .title(name.isEmpty() ? context.getString(success ? R.string.event_installed : R.string.event_install_failed)
+                            : context.getString(success ? R.string.event_installed_app : R.string.event_install_failed_app, name))
+                    .accent(success ? GREEN : RED)
+                    .symbol(success ? IslandItem.SYMBOL_CHECK : IslandItem.SYMBOL_TRANSFER)
+                    .build());
+        }
+    };
+
+    /** A wireless display, cast screen or wired monitor that Android lists for every app. */
+    private final android.hardware.display.DisplayManager.DisplayListener displays =
+            new android.hardware.display.DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) {
+            displayChanged(id, true);
+        }
+
+        @Override public void onDisplayRemoved(int id) {
+            displayChanged(id, false);
+        }
+
+        @Override public void onDisplayChanged(int id) {}
+    };
+    private final android.util.SparseArray<String> shownDisplays = new android.util.SparseArray<>();
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
@@ -133,6 +204,25 @@ public final class SystemEvents {
                 sticky = context.registerReceiver(receiver, filter);
             }
             if (sticky != null) battery.prime(read(sticky));
+            if (preferences.getBoolean(INSTALLS, false)) {
+                try {
+                    context.getPackageManager().getPackageInstaller().registerSessionCallback(sessions, main);
+                    installsRegistered = true;
+                } catch (RuntimeException unavailable) {
+                    installsRegistered = false;
+                }
+            }
+            android.hardware.display.DisplayManager manager =
+                    context.getSystemService(android.hardware.display.DisplayManager.class);
+            if (manager != null && preferences.getBoolean(DISPLAYS, false)) {
+                shownDisplays.clear();
+                for (android.view.Display d : manager.getDisplays(
+                        android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)) {
+                    shownDisplays.put(d.getDisplayId(), String.valueOf(d.getName()));
+                }
+                manager.registerDisplayListener(displays, main);
+                displaysRegistered = true;
+            }
             CameraManager cameras = context.getSystemService(CameraManager.class);
             if (cameras != null && preferences.getBoolean(FLASHLIGHT, true)) {
                 torches.clear();
@@ -152,6 +242,18 @@ public final class SystemEvents {
                 torchRegistered = false;
             }
             torches.clear();
+            if (installsRegistered) {
+                context.getPackageManager().getPackageInstaller().unregisterSessionCallback(sessions);
+                installsRegistered = false;
+            }
+            installs.clear();
+            if (displaysRegistered) {
+                android.hardware.display.DisplayManager manager =
+                        context.getSystemService(android.hardware.display.DisplayManager.class);
+                if (manager != null) manager.unregisterDisplayListener(displays);
+                displaysRegistered = false;
+            }
+            shownDisplays.clear();
             main.removeCallbacks(clear);
             current = null;
         }
@@ -231,6 +333,45 @@ public final class SystemEvents {
         }
     }
 
+    private android.content.pm.PackageInstaller.SessionInfo info(int id) {
+        try {
+            return context.getPackageManager().getPackageInstaller().getSessionInfo(id);
+        } catch (RuntimeException gone) {
+            return null;
+        }
+    }
+
+    /** Announces a presentation display as it connects and leaves, by the name Android gives it. */
+    private void displayChanged(int id, boolean added) {
+        if (!watching || !wanted(DISPLAYS)) return;
+        if (added) {
+            android.hardware.display.DisplayManager manager =
+                    context.getSystemService(android.hardware.display.DisplayManager.class);
+            android.view.Display display = manager == null ? null : manager.getDisplay(id);
+            if (display == null || id == android.view.Display.DEFAULT_DISPLAY
+                    || (display.getFlags() & android.view.Display.FLAG_PRESENTATION) == 0
+                    || (display.getFlags() & android.view.Display.FLAG_PRIVATE) != 0) return;
+            String name = String.valueOf(display.getName());
+            shownDisplays.put(id, name);
+            show(new IslandItem.Builder("system:display", IslandItem.SYSTEM)
+                    .title(context.getString(R.string.event_display_on))
+                    .subtitle(name)
+                    .accent(BLUE)
+                    .symbol(IslandItem.SYMBOL_WIFI)
+                    .build());
+        } else {
+            String name = shownDisplays.get(id);
+            shownDisplays.remove(id);
+            if (name == null) return;
+            show(new IslandItem.Builder("system:display", IslandItem.SYSTEM)
+                    .title(context.getString(R.string.event_display_off))
+                    .subtitle(name)
+                    .accent(WHITE)
+                    .symbol(IslandItem.SYMBOL_WIFI)
+                    .build());
+        }
+    }
+
     private boolean wanted(String key) {
         return preferences.getBoolean("show_" + IslandItem.SYSTEM, true)
                 && preferences.getBoolean(key, defaultFor(key));
@@ -287,6 +428,29 @@ public final class SystemEvents {
     }
 
     /** True when the battery sticky broadcast says the phone charges wirelessly. */
+    /**
+     * What kind of charging the battery broadcast describes: wireless, a dock, a fast charger (18 W
+     * or more, from the charger's own reported maximum current and voltage where the phone
+     * reports them), a computer's USB port, or an ordinary charger. Returns the title to show.
+     */
+    static int chargingTitle(Context context) {
+        Intent sticky = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (sticky == null) return R.string.charging;
+        int plugged = sticky.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+        if (plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS) return R.string.charging_wireless;
+        if (Build.VERSION.SDK_INT >= 33 && plugged == BatteryManager.BATTERY_PLUGGED_DOCK) return R.string.charging_dock;
+        return chargingKind(plugged == BatteryManager.BATTERY_PLUGGED_USB,
+                sticky.getIntExtra("max_charging_current", -1), sticky.getIntExtra("max_charging_voltage", -1));
+    }
+
+    /** Pure decision for {@link #chargingTitle}, from microamps and microvolts. */
+    static int chargingKind(boolean usb, int microamps, int microvolts) {
+        double watts = microamps > 0 && microvolts > 0 ? microamps / 1e6 * (microvolts / 1e6) : -1;
+        if (watts >= 18.0) return R.string.charging_fast;
+        if (usb && watts >= 0 && watts < 7.5) return R.string.charging_usb;
+        return R.string.charging;
+    }
+
     static boolean wireless(Context context) {
         Intent sticky = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         return sticky != null && sticky.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)

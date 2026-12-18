@@ -35,6 +35,8 @@ final class SettingsIndex {
             {R.string.event_nfc, "ACTIVITIES"},
             {R.string.event_setting_call_ended, "ACTIVITIES"},
             {R.string.event_setting_recording, "ACTIVITIES"},
+            {R.string.event_installs, "ACTIVITIES"},
+            {R.string.event_displays, "ACTIVITIES"},
             {R.string.payments_section, "ACTIVITIES"},
             {R.string.payments_motif, "ACTIVITIES"},
             {R.string.payment_amounts, "ACTIVITIES"},

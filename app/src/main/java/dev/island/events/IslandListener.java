@@ -1344,7 +1344,7 @@ public final class IslandListener extends NotificationListenerService {
         String estimate = left > 0 && left <= 86_400_000L ? getString(R.string.charge_eta,
                 android.text.format.DateFormat.getTimeFormat(this).format(
                         new java.util.Date(System.currentTimeMillis() + left))) : "";
-        String title = getString(SystemEvents.wireless(this) ? R.string.charging_wireless : R.string.charging);
+        String title = getString(SystemEvents.chargingTitle(this));
         charge = new IslandItem.Builder("charging", IslandItem.CHARGING)
                 .title(title)
                 .compactTitle(estimate.isEmpty() ? title : estimate)

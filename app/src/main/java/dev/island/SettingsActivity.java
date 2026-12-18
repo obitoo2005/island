@@ -546,6 +546,10 @@ public final class SettingsActivity extends Activity {
         toggle(getString(R.string.event_nfc), dev.island.events.SystemEvents.NFC, false);
         toggle(getString(R.string.event_setting_call_ended), dev.island.events.SystemEvents.CALL_ENDED, true);
         toggle(getString(R.string.event_setting_recording), dev.island.events.SystemEvents.RECORDING_STOPPED, true);
+        toggle(getString(R.string.event_installs), dev.island.events.SystemEvents.INSTALLS, false);
+        note(getString(R.string.event_installs_help));
+        toggle(getString(R.string.event_displays), dev.island.events.SystemEvents.DISPLAYS, false);
+        note(getString(R.string.event_displays_help));
         note(getString(R.string.system_events_help));
         section(getString(R.string.payments_section));
         toggle(getString(R.string.payments_motif), dev.island.events.Redaction.PAYMENTS, true);
