@@ -144,8 +144,15 @@ jobs:
               echo "Unexpected permission in $apk"
               exit 1
             fi
-            if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|INTERNET|READ_LOGS|READ_CONTACTS|READ_CALL_LOG)' badging.txt; then
-              echo "Unexpected sensor, network or log permission in $apk"
+            # Never in either build.
+            if grep -Eq "android.permission.(CAMERA|RECORD_AUDIO|READ_LOGS|WRITE_CONTACTS|WRITE_CALL_LOG|USE_EXACT_ALARM)'" badging.txt; then
+              echo "Unexpected sensor, log or write permission in $apk"
+              exit 1
+            fi
+            # Never in Standard: it keeps no network, contacts or call log access.
+            if [[ "$package" == dev.island.astra ]] &&
+                grep -Eq "android.permission.(INTERNET|READ_CONTACTS|READ_CALL_LOG|SCHEDULE_EXACT_ALARM)'" badging.txt; then
+              echo "Unexpected network, contacts or call log permission in $apk"
               exit 1
             fi
           }
@@ -156,7 +163,8 @@ jobs:
           check "$apk" dev.island.astra android.permission.POST_NOTIFICATIONS android.permission.VIBRATE
           check "$advanced" dev.island.astra.advanced android.permission.POST_NOTIFICATIONS android.permission.VIBRATE \
             android.permission.ACCESS_NETWORK_STATE android.permission.BLUETOOTH android.permission.BLUETOOTH_CONNECT \
-            android.permission.READ_PHONE_STATE moe.shizuku.manager.permission.API_V23
+            android.permission.READ_PHONE_STATE android.permission.READ_CONTACTS android.permission.READ_CALL_LOG \
+            android.permission.SCHEDULE_EXACT_ALARM moe.shizuku.manager.permission.API_V23
           rm -f "$RUNNER_TEMP/andronymic.jks"
           "$tools/apksigner" verify --print-certs "$apk" | grep -m1 'SHA-256 digest' >> "$GITHUB_STEP_SUMMARY" || true
           sha256sum "$apk" "$advanced" > SHA256SUMS

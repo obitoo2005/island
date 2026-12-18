@@ -186,7 +186,8 @@ public final class CallerDetails {
     private static String line(Context context, String component, String id) {
         if (component == null || id == null) return null;
         TelecomManager telecom = context.getSystemService(TelecomManager.class);
-        if (telecom == null) return null;
+        if (telecom == null || context.checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return null;
         try {
             List<PhoneAccountHandle> accounts = telecom.getCallCapablePhoneAccounts();
             if (accounts == null || accounts.size() < 2) return null;
@@ -195,8 +196,8 @@ public final class CallerDetails {
             PhoneAccount account = telecom.getPhoneAccount(new PhoneAccountHandle(name, id));
             CharSequence label = account == null ? null : account.getLabel();
             return label == null || label.toString().trim().isEmpty() ? null : label.toString();
-        } catch (RuntimeException needsPhonePermission) {
-            // Listing calling accounts needs the phone permission, which Android 10 and 11 do not ask for here.
+        } catch (SecurityException | IllegalArgumentException withdrawn) {
+            // The phone permission was taken back, or the account is gone.
             return null;
         }
     }
