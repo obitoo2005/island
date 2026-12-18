@@ -774,6 +774,12 @@ public final class IslandSmoke extends Instrumentation {
         } catch (RuntimeException e) {
             shown.append("unavailable: ").append(e);
         }
-        return shown.append(']').toString();
+        shown.append(']');
+        android.app.KeyguardManager guard = getContext().getSystemService(android.app.KeyguardManager.class);
+        android.os.PowerManager power = getContext().getSystemService(android.os.PowerManager.class);
+        shown.append(" keyguardLocked=").append(guard != null && guard.isKeyguardLocked())
+                .append(" deviceLocked=").append(guard != null && guard.isDeviceLocked())
+                .append(" interactive=").append(power != null && power.isInteractive());
+        return shown.toString();
     }
 }
