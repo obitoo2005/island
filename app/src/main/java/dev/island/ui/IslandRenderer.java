@@ -75,7 +75,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private final Runnable retryWindow = this::update;
     private int retries;
     private float density;
-    private final int slop;
+    private int slop;
     private final HashSet<String> known = new HashSet<>();
     private final Runnable longPress = this::onLongPress;
 
@@ -803,6 +803,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private void measure() {
         Resources resources = context.getResources();
         density = resources.getDisplayMetrics().density;
+        slop = ViewConfiguration.get(context).getScaledTouchSlop();
         synchronized (origin) {
             origin.remeasure();
         }

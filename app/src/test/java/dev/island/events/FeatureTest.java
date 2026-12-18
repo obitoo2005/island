@@ -135,6 +135,10 @@ public final class FeatureTest {
 
     private static void checkStatus() {
         long t = 10_000_000;
+        assert LiveStatus.turn("Turn right in 300 m") == 1;
+        assert LiveStatus.turn("بائیں مڑیں") == -1;
+        assert LiveStatus.turn("Turn left then turn right") == 0;
+        assert LiveStatus.turn("Right Bank Road") == 0;
         assert LiveStatus.supported("com.discord", "Voice connected", "", true).kind.equals("voice");
         assert LiveStatus.supported("chat", "Voice connected", "", true) == null;
         assert LiveStatus.supported("com.discord", "Voice connected", "", false) == null;

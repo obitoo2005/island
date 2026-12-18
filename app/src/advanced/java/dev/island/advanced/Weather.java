@@ -1,5 +1,7 @@
 package dev.island.advanced;
 
+import dev.island.ui.IslandItem;
+
 import android.Manifest;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -84,7 +86,7 @@ public final class Weather {
         long at = prefs.getLong(AT, 0);
         String place = prefs.getString(LAT, "") + "," + prefs.getString(LON, "") + "," + prefs.getBoolean(FAHRENHEIT, false);
         boolean current = place.equals(prefs.getString(FOR, null));
-        if ((!current || now - at > FRESH_MS) && !fetching && now - lastTry > 60_000L) {
+        if ((!current || now < at || now - at > FRESH_MS) && !fetching && (now < lastTry || now - lastTry > 60_000L)) {
             lastTry = now;
             fetching = true;
             Context app = context.getApplicationContext();
@@ -134,9 +136,17 @@ public final class Weather {
                             .append(Math.round(low.getDouble(0))).append('°');
                 }
             }
-            prefs.edit().putString(LINE, line.toString()).putLong(AT, System.currentTimeMillis())
-                    .putString(FOR, lat + "," + lon + "," + fahrenheit).apply();
-            main.post(IslandHub::refresh);
+            int icon = code == 0 || code == 1 ? (now.optInt("is_day", 1) == 1 ? IslandItem.SYMBOL_SUN : IslandItem.SYMBOL_MOON)
+                    : code >= 95 ? IslandItem.SYMBOL_STORM
+                    : code >= 71 && code <= 77 || code == 85 || code == 86 ? IslandItem.SYMBOL_SNOW
+                    : code >= 51 ? IslandItem.SYMBOL_RAIN : IslandItem.SYMBOL_CLOUD;
+            main.post(() -> {
+                if (!on(prefs) || !lat.equals(prefs.getString(LAT, null)) || !lon.equals(prefs.getString(LON, null))
+                        || fahrenheit != prefs.getBoolean(FAHRENHEIT, false)) return;
+                prefs.edit().putString(LINE, line.toString()).putLong(AT, System.currentTimeMillis())
+                        .putInt("weather_symbol", icon).putString(FOR, lat + "," + lon + "," + fahrenheit).apply();
+                IslandHub.refresh();
+            });
         } catch (IOException | JSONException unavailable) {
             // No network or an unexpected reply: keep the last line until it is too old to show.
         }

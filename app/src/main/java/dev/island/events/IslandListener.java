@@ -972,9 +972,18 @@ public final class IslandListener extends NotificationListenerService {
         if (IslandItem.PROGRESS.equals(kind) && Redaction.transfer(pkg, n.getChannelId())) {
             item.symbol(IslandItem.SYMBOL_TRANSFER);
         }
+        if (IslandItem.NAVIGATION.equals(kind) && preview
+                && IslandConfig.activityEnabled(preferences, pkg, ActivityRules.TEXT)) {
+            int direction = LiveStatus.turn(title + " " + detail);
+            if (direction != 0) item.icon(null).symbol(direction < 0 ? IslandItem.SYMBOL_LEFT : IslandItem.SYMBOL_RIGHT);
+        }
         if (call && !redact) callerDetails(item, e, title);
 
         String critical = !redact && Build.VERSION.SDK_INT >= 36 ? text(n.getShortCriticalText(), "") : "";
+        if (Redaction.paymentApp(pkg) && !redact && preview && preferences.getBoolean(Redaction.PAYMENTS, true)) {
+            int state = WalletState.classify(title, detail, sbn.isOngoing());
+            item.icon(null).glyph(null).symbol(walletSymbol(state)).accent(walletAccent(state));
+        }
         if (status != null && "recording".equals(status.kind)) item.accent(0xffff453a);
         if (status != null) {
             String compact = status.compact.isEmpty() ? (title.isEmpty() ? appLabel(pkg) : title) : status.compact;

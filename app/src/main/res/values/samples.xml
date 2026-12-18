@@ -225,4 +225,6 @@
         <item>Journeys and live updates</item><item>Timers and simultaneous activities</item>
     </string-array>
     <string name="timer_entry">Timer %1$d · %2$s</string>
+    <string name="align_compact">Simulate compact alignment</string>
+    <string name="align_expanded">Simulate expanded alignment</string>
 </resources>

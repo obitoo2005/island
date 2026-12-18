@@ -139,7 +139,7 @@ final class Samples {
                 }
                 yield call.build();
             }
-            case NAVIGATION -> sample(type, IslandItem.NAVIGATION).accent(0xff74c6ff).build();
+            case NAVIGATION -> sample(type, IslandItem.NAVIGATION).symbol(IslandItem.SYMBOL_RIGHT).accent(0xff74c6ff).build();
             case DELIVERY -> sample(type, IslandItem.TRIP).trip(string(R.string.sample_minutes), 0)
                     .progress(65, false).milestones(new int[]{20, 50, 80}).build();
             case DOWNLOAD -> sample(type, IslandItem.PROGRESS).progress(42, false).build();
@@ -194,7 +194,7 @@ final class Samples {
             case NFC -> sample(type, IslandItem.SYSTEM).accent(0xff77bdff)
                     .symbol(IslandItem.SYMBOL_NFC).build();
             case WEATHER -> sample(type, IslandItem.ACTIVITY).accent(0xffffe264)
-                    .symbol(IslandItem.SYMBOL_NONE).build();
+                    .symbol(IslandItem.SYMBOL_SUN).build();
             case MISSED -> sample(type, IslandItem.SYSTEM).accent(0xffff534c)
                     .symbol(IslandItem.SYMBOL_PHONE_DOWN).build();
             case CAPTURE_END -> sample(type, IslandItem.SYSTEM).accent(0xffff534c)

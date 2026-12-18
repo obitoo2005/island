@@ -22,6 +22,16 @@ final class LiveStatus {
     private static final Pattern BATTERY = Pattern.compile("(?<![\\d.])(100|[1-9]?\\d)\\s*%");
     private static final Pattern STARTS = Pattern.compile("\\b(?:starts?|begins?|starting) in (\\d{1,3}) (min(?:ute)?s?|hours?|hrs?)\\b");
     private static final Pattern STEPS = Pattern.compile("\\b([0-9]{1,3}(?:,[0-9]{3})?|[0-9]{4,6}) steps(?: today)?\\b");
+    private static final Pattern LEFT = Pattern.compile("\\bturn (?:slightly |sharp )?left\\b|بائیں مڑیں");
+    private static final Pattern RIGHT = Pattern.compile("\\bturn (?:slightly |sharp )?right\\b|دائیں مڑیں");
+
+    static int turn(String text) {
+        String instruction = text.toLowerCase(Locale.ROOT);
+        boolean left = LEFT.matcher(instruction).find();
+        boolean right = RIGHT.matcher(instruction).find();
+        return left == right ? 0 : left ? -1 : 1;
+    }
+
     private static final long HOUR = 3_600_000L;
 
     final String kind;

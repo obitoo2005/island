@@ -23,7 +23,7 @@ public final class WalletState {
     public static final int TRANSIT = 11, KEY = 12, OPEN = 13;
 
     private static final Pattern EXCLUDE = words(
-            "promo|offer|discount|cashback|reward[s]?|win|coupon|login|sign in|otp|verification code|if you|how to");
+            "promo|offer|discount|invitation|invite|message|referral|sign up|password|newsletter|bonus|voucher|cashback|reward[s]?|win|coupon|login|sign in|otp|verification code|if you|how to");
     private static final Pattern CANCEL = words("cancelled|canceled|منسوخ");
     private static final Pattern BUSY = words("payment processing|processing (?:your )?(?:payment|transfer)|being processed|زیر عمل");
     private static final Pattern READY_WORDS = words("ready to pay|payment ready|ready to tap");
@@ -51,7 +51,7 @@ public final class WalletState {
             "payment received|money received|received (?:pkr|rs|•••)|credited to|account credited|funds deposited|money in|رقم موصول|رقم وصول|raqm mosool");
     private static final Pattern DONE_WORDS = words(
             "payment successful|paid successfully|payment complete|payment completed|transaction successful|successfully paid"
-            + "|sent successfully|transfer complete|transfer completed|you paid|you sent|money sent|paid to|payment sent"
+            + "|sent successfully|transfer complete|transfer completed|you paid|you sent (?:money|pkr|rs|•••)|money sent|paid to|payment sent"
             + "|payment of .{1,24} (?:to .{1,40} )?(?:was|is) successful|payment kamyab|ادائیگی کامیاب|رقم بھیج دی گئی");
 
     /** Classifies a payment app's notification text. Order matters: doubt always wins over success. */

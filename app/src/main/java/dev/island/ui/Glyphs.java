@@ -41,7 +41,7 @@ final class Glyphs {
     static final int CARD_PENDING = IslandItem.SYMBOL_CARD_PENDING;
     static final int CARD_IN = IslandItem.SYMBOL_CARD_IN;
     /** The highest glyph id, for tests that walk every glyph. */
-    static final int LAST = IslandItem.SYMBOL_CARD_ACTION;
+    static final int LAST = IslandItem.SYMBOL_STORM;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint solid = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -194,6 +194,50 @@ final class Glyphs {
                 stroke.setStrokeWidth(2.2f);
                 canvas.drawLine(11.8f, 17.4f, 11.8f, 4.2f, stroke);
                 canvas.drawLine(11.8f, 4.2f, 17.6f, 6.4f, stroke);
+                break;
+            case IslandItem.SYMBOL_LEFT:
+            case IslandItem.SYMBOL_RIGHT:
+                if (glyph == IslandItem.SYMBOL_LEFT) canvas.scale(-1f, 1f, 12f, 12f);
+                stroke.setStrokeWidth(2.8f);
+                path.rewind();
+                path.moveTo(5f, 21f);
+                path.lineTo(5f, 13f);
+                path.quadTo(5f, 8f, 10f, 8f);
+                path.lineTo(20f, 8f);
+                path.moveTo(15f, 3f);
+                path.lineTo(20f, 8f);
+                path.lineTo(15f, 13f);
+                canvas.drawPath(path, stroke);
+                break;
+            case IslandItem.SYMBOL_SUN:
+                canvas.drawCircle(12f, 12f, 5.2f, fill);
+                stroke.setStrokeWidth(1.8f);
+                for (int i = 0; i < 8; i++) {
+                    canvas.drawLine(12f, 1.4f, 12f, 4f, stroke);
+                    canvas.rotate(45f, 12f, 12f);
+                }
+                break;
+            case IslandItem.SYMBOL_CLOUD:
+            case IslandItem.SYMBOL_RAIN:
+            case IslandItem.SYMBOL_SNOW:
+            case IslandItem.SYMBOL_STORM:
+                if (glyph == IslandItem.SYMBOL_CLOUD) canvas.translate(0f, 2f);
+                canvas.drawCircle(6f, 11.4f, 4.5f, fill);
+                canvas.drawCircle(12f, 8.5f, 6f, fill);
+                canvas.drawCircle(18f, 11.4f, 4.5f, fill);
+                canvas.drawRect(6f, 10f, 18f, 15.9f, fill);
+                stroke.setStrokeWidth(1.8f);
+                if (glyph == IslandItem.SYMBOL_STORM) {
+                    path.rewind();
+                    path.moveTo(13f, 15f);
+                    path.lineTo(10f, 18.7f);
+                    path.lineTo(14f, 18.7f);
+                    path.lineTo(11f, 22f);
+                    canvas.drawPath(path, stroke);
+                } else for (int i = 7; i <= 17; i += 5) {
+                    if (glyph == IslandItem.SYMBOL_RAIN) canvas.drawLine(i, 18.5f, i - 1.4f, 21.5f, stroke);
+                    if (glyph == IslandItem.SYMBOL_SNOW) canvas.drawCircle(i, i == 12 ? 21f : 19f, 1.4f, fill);
+                }
                 break;
             case ARROW:
                 path.rewind();

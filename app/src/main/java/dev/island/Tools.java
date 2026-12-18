@@ -388,6 +388,10 @@ public final class Tools {
                 .packageName(context.getPackageName())
                 .open(openApp(context))
                 .dismiss(Tools::hideCard);
+        if (weather != null) {
+            int icon = IslandConfig.prefs(context).getInt("weather_symbol", IslandItem.SYMBOL_CLOUD);
+            b.symbol(icon).accent(icon == IslandItem.SYMBOL_SUN ? 0xffffd560 : 0xff8bcdff);
+        }
         Stopwatch watch = stopwatch(context);
         b.action(new IslandItem.Action(context.getString(watch.running() ? R.string.pause_stopwatch
                 : watch.active() ? R.string.resume_stopwatch : R.string.start_stopwatch),

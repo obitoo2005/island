@@ -336,6 +336,9 @@ public final class SettingsActivity extends Activity {
         section(getString(R.string.position));
         choice(R.string.camera_alignment, IslandConfig.CAMERA, R.array.camera_modes, IslandFit.CAMERA_AUTO, 0);
         note(getString(R.string.camera_alignment_help));
+        card.addView(action(getString(R.string.align_compact), () -> Samples.start(this, Samples.Kind.COMPACT)));
+        card.addView(action(getString(R.string.align_expanded), () -> Samples.start(this, Samples.Kind.EXPANDED)));
+        card.addView(action(getString(R.string.stop_preview), Samples::stop));
         IslandFit fit = IslandConfig.fit(this);
         float side = IslandFit.horizontalLimit((float) Math.floor(Math.min(Compat.maximumBounds(
                 getSystemService(android.view.WindowManager.class)).width(), Compat.maximumBounds(
@@ -373,14 +376,14 @@ public final class SettingsActivity extends Activity {
         card.addView(row);
         SeekBar seek = new SeekBar(this);
         seek.setContentDescription(name);
-        int steps = Math.round((max - min) * 2f);
+        int steps = Math.round((max - min) * 10f);
         seek.setMax(steps);
         seek.setKeyProgressIncrement(1);
         float[] current = new float[1];
         Runnable refresh = () -> {
             boolean automatic = !prefs.contains(fine) && !prefs.contains(key) && !prefs.contains(key + "_percent");
             current[0] = Math.max(min, Math.min(max, IslandConfig.position(prefs, key, legacyMin, legacyMax)));
-            seek.setProgress(Math.round((current[0] - min) * 2f));
+            seek.setProgress(Math.round((current[0] - min) * 10f));
             String shown = automatic ? getString(R.string.width_auto_action)
                     : getString(R.string.offset_dp, String.format(java.util.Locale.getDefault(), "%+.1f", current[0]));
             value.setText(shown);
@@ -395,7 +398,7 @@ public final class SettingsActivity extends Activity {
         refresh.run();
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int p, boolean user) {
-                if (user) store.accept(min + p / 2f);
+                if (user) store.accept(min + p / 10f);
             }
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
@@ -688,6 +691,8 @@ public final class SettingsActivity extends Activity {
                     prefs.edit().putInt(key, i + offset).apply();
                     update.run();
                     dialog.dismiss();
+                    // Changing camera mode changes the legal upward range on tall notches.
+                    if (IslandConfig.CAMERA.equals(key)) recreate();
                 }).setNegativeButton(android.R.string.cancel, null).show());
         update.run();
         card.addView(button);

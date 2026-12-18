@@ -31,6 +31,8 @@ public final class WalletStateTest {
         is(WalletState.GENERIC, null, null, false);
         is(WalletState.GENERIC, "Unsuccessfulness report", "", false);
         is(WalletState.FAILED, "Unsuccessful", "", false);
+        is(WalletState.GENERIC, "You sent an invitation", "", false);
+        is(WalletState.GENERIC, "You sent a message", "", false);
         is(WalletState.GENERIC, "Login successful", "", false);
         is(WalletState.GENERIC, "Offer", "You received a coupon", false);
         is(WalletState.GENERIC, "NFC enabled", "", false);
