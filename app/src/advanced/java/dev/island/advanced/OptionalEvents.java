@@ -36,6 +36,8 @@ public final class OptionalEvents {
     public static final String WIFI = "event_wifi";
     public static final String BLUETOOTH = "event_bluetooth";
     public static final String CALLS = "event_call_state";
+    /** Android 15 and later: Android says when the island's own window is in a screen recording. */
+    public static final String SCREEN_CAPTURE = "event_screen_capture";
 
     private static final String BATTERY_CHANGED = "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED";
     private static final String BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL";
@@ -53,6 +55,12 @@ public final class OptionalEvents {
         current = null;
         changed.run();
     };
+
+    // Screen recording needs the service's own window manager, since Android reports only whether
+    // this app's windows are captured. It runs with the service while the event is on.
+    private static android.view.WindowManager windows;
+    private static java.util.function.Consumer<Integer> capture;
+    private static IslandItem recording;
 
     // Call state runs for as long as the island's service does, because calls start while locked.
     private static Object callListener;
@@ -82,7 +90,7 @@ public final class OptionalEvents {
     }
 
     public static IslandItem current() {
-        return current;
+        return current != null ? current : recording;
     }
 
     /** True while Android's call state decides when "Call ended" shows. */
@@ -93,11 +101,15 @@ public final class OptionalEvents {
     /** Starts the call state listener with the island's service, when it is on and allowed. */
     public static void attach(Context context) {
         app = context.getApplicationContext();
+        windows = context.getSystemService(android.view.WindowManager.class);
         syncCalls();
+        syncCapture();
     }
 
     public static void detach() {
         stopCalls();
+        stopCapture();
+        windows = null;
         watch(false, null);
     }
 
@@ -105,6 +117,7 @@ public final class OptionalEvents {
     public static void refresh(Context context) {
         if (app == null) app = context.getApplicationContext();
         syncCalls();
+        syncCapture();
         if (watching) {
             Runnable callback = changed;
             watch(false, null);
@@ -143,6 +156,59 @@ public final class OptionalEvents {
             main.removeCallbacks(clear);
             current = null;
         }
+    }
+
+    /** True on phones where Android can report screen recording to an app. */
+    public static boolean captureSupported() {
+        return Build.VERSION.SDK_INT >= 35;
+    }
+
+    private static void syncCapture() {
+        boolean wanted = app != null && windows != null && captureSupported()
+                && IslandConfig.prefs(app).getBoolean(SCREEN_CAPTURE, false);
+        if (wanted && capture == null) startCapture();
+        else if (!wanted && capture != null) stopCapture();
+    }
+
+    @android.annotation.TargetApi(35)
+    private static void startCapture() {
+        java.util.function.Consumer<Integer> listener = state -> main.post(() -> captureChanged(state));
+        try {
+            int now = windows.addScreenRecordingCallback(main::post, listener);
+            capture = listener;
+            captureChanged(now);
+        } catch (RuntimeException unavailable) {
+            capture = null;
+        }
+    }
+
+    @android.annotation.TargetApi(35)
+    private static void stopCapture() {
+        if (capture != null && windows != null) {
+            try {
+                windows.removeScreenRecordingCallback(capture);
+            } catch (RuntimeException gone) {
+                // The window manager went with the service.
+            }
+        }
+        capture = null;
+        if (recording != null) {
+            recording = null;
+            changed.run();
+        }
+    }
+
+    @android.annotation.TargetApi(35)
+    private static void captureChanged(int state) {
+        if (capture == null && state != android.view.WindowManager.SCREEN_RECORDING_STATE_NOT_VISIBLE) return;
+        boolean visible = state == android.view.WindowManager.SCREEN_RECORDING_STATE_VISIBLE;
+        if (visible == (recording != null)) return;
+        recording = visible ? new IslandItem.Builder("optional:capture", "recording")
+                .title(app.getString(R.string.event_screen_capture))
+                .subtitle(app.getString(R.string.event_screen_capture_detail))
+                .clock(SystemClock.elapsedRealtime(), false)
+                .accent(0xffff453a).build() : null;
+        changed.run();
     }
 
     private static boolean settling() {

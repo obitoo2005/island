@@ -73,6 +73,9 @@ public final class Advanced {
                 R.string.optional_contacts_help);
         feature(screen, dev.island.advanced.CallerDetails.CALL_LOG, R.string.optional_call_log,
                 R.string.optional_call_log_help);
+        if (OptionalEvents.captureSupported()) {
+            feature(screen, OptionalEvents.SCREEN_CAPTURE, R.string.optional_capture, R.string.optional_capture_help);
+        }
         shizuku(screen);
         weatherSettings(screen);
         screen.card.addView(screen.action(screen.getString(R.string.optional_check), screen::recreate));

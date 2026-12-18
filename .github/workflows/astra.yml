@@ -151,7 +151,7 @@ jobs:
             fi
             # Never in Standard: it keeps no network, contacts or call log access.
             if [[ "$package" == dev.island.astra ]] &&
-                grep -Eq "android.permission.(INTERNET|READ_CONTACTS|READ_CALL_LOG|SCHEDULE_EXACT_ALARM|ACCESS_COARSE_LOCATION)'" badging.txt; then
+                grep -Eq "android.permission.(INTERNET|READ_CONTACTS|READ_CALL_LOG|SCHEDULE_EXACT_ALARM|ACCESS_COARSE_LOCATION|DETECT_SCREEN_RECORDING)'" badging.txt; then
               echo "Unexpected network, contacts or call log permission in $apk"
               exit 1
             fi
@@ -165,7 +165,7 @@ jobs:
             android.permission.ACCESS_NETWORK_STATE android.permission.BLUETOOTH android.permission.BLUETOOTH_CONNECT \
             android.permission.READ_PHONE_STATE android.permission.READ_CONTACTS android.permission.READ_CALL_LOG \
             android.permission.SCHEDULE_EXACT_ALARM android.permission.INTERNET android.permission.ACCESS_COARSE_LOCATION \
-            moe.shizuku.manager.permission.API_V23
+            android.permission.DETECT_SCREEN_RECORDING moe.shizuku.manager.permission.API_V23
           rm -f "$RUNNER_TEMP/andronymic.jks"
           "$tools/apksigner" verify --print-certs "$apk" | grep -m1 'SHA-256 digest' >> "$GITHUB_STEP_SUMMARY" || true
           sha256sum "$apk" "$advanced" > SHA256SUMS

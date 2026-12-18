@@ -12,6 +12,7 @@ final class AdvancedIndex {
             {R.string.optional_calls, "PRIVACY"},
             {R.string.optional_contacts, "PRIVACY"},
             {R.string.optional_call_log, "PRIVACY"},
+            {R.string.optional_capture, "PRIVACY"},
             {R.string.optional_check, "PRIVACY"},
             {R.string.optional_unlock, "PRIVACY"},
             {R.string.shizuku_ask, "PRIVACY"},

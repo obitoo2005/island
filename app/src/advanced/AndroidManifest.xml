@@ -19,6 +19,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Weather: approximate location read once, only when the person asks. Never fine or background. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Screen recording: Android 15 tells an app whether its own windows are in a recording.
+         Normal permission, granted at install; used only while the person turns the event on. -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
     <application android:networkSecurityConfig="@xml/network_security_config">
         <!-- Lets Shizuku hand its binder to the app. Only Shizuku, which holds this permission, can reach it. -->
         <provider

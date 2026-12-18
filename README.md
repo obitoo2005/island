@@ -60,6 +60,17 @@ how Andronymic uses permissions.
   and treats any other post since the lock as new. The overlay and the listener hear that late
   broadcast separately and in either order, so the overlay now asks the listener for its
   current state after it clears, and a late blank can no longer hide a message that just came.
+- **Screen recording (Advanced, Android 15 and later).** An optional event shows a red
+  recording pill with a running clock while the screen is recorded or shared. Android tells an
+  app only whether its own windows are in a recording, so this works while the island's
+  window is on screen. It uses Android's normal "detect screen recording" permission, granted
+  at install, and reads nothing about the recording itself.
+- **Shizuku status and guide (Advanced).** A status page shows whether Shizuku is installed and
+  running, how it was started, whether Andronymic is allowed, whether the log is being read
+  right now and when the last face or fingerprint signal was seen. A guide explains how to
+  start Shizuku with wireless debugging, or with adb on Android 10.
+- **Search finds Advanced settings.** The settings search now also finds the Advanced build's
+  own settings, such as weather, online lyrics, Shizuku and the optional permissions.
 - **Wallet states.** A payment app's notification now shows done, received, refunded, pending,
   failed or needs action with its own colour and badge on the card. The state comes only from
   the app's own words: "paid" or "sent" counts as done only when nothing says pending, failed

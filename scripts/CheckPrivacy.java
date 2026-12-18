@@ -37,7 +37,8 @@ final class CheckPrivacy {
             "android.permission.READ_CALL_LOG",
             "android.permission.SCHEDULE_EXACT_ALARM",
             "android.permission.INTERNET",
-            "android.permission.ACCESS_COARSE_LOCATION");
+            "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.DETECT_SCREEN_RECORDING");
     /** The Advanced build's one network class, the hosts it may reach and the classes that may call it. */
     private static final String HTTPS_FILE = "app/src/advanced/java/dev/island/advanced/Https.java";
     private static final String HOSTS = "Set.of(\"lrclib.net\", \"api.open-meteo.com\", \"geocoding-api.open-meteo.com\")";
