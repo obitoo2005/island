@@ -117,6 +117,23 @@ public final class Tools {
         saveCountdowns(app);
     }
 
+    public static void restartCountdown(Context context, int id) {
+        Context app = context.getApplicationContext();
+        Countdowns.Entry entry = countdowns(app).find(id);
+        if (entry == null) return;
+        entry.timer.start(entry.timer.span(), SystemClock.elapsedRealtime(), System.currentTimeMillis(), boot(app));
+        saveCountdowns(app);
+    }
+
+    static void wallClockChanged(Context context) {
+        Countdowns set = countdowns(context);
+        if (!set.anyRunning()) return;
+        long now = SystemClock.elapsedRealtime();
+        long wall = System.currentTimeMillis();
+        for (Countdowns.Entry entry : set.entries()) entry.timer.rebase(now, wall);
+        saveCountdowns(context);
+    }
+
     public static void toggleCountdown(Context context, int id) {
         Context app = context.getApplicationContext();
         Countdowns.Entry e = countdowns(app).find(id);

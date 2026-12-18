@@ -224,4 +224,5 @@
         <item>Calls and messages</item><item>Sound and power</item><item>Connectivity and accessories</item>
         <item>Journeys and live updates</item><item>Timers and simultaneous activities</item>
     </string-array>
+    <string name="timer_entry">Timer %1$d · %2$s</string>
 </resources>

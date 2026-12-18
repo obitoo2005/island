@@ -26,7 +26,7 @@ import android.os.Vibrator;
  * it. Without the optional exact alarm access, Android may hold it for a few minutes while the
  * phone is in deep sleep; the island then shows the timer as done as soon as it runs. With exact
  * alarm access (Advanced build, turned on by the person, and allowed in Android's settings from
- * Android 12) it fires on time even in deep sleep. Alarms end at a reboot; the island's service
+ * Android 12) it also requests a precise wakeup, subject to device policy. Alarms end at a reboot; the island's service
  * starts with the phone and sets them again, and a timer that ended while the phone was off shows
  * as done.
  */
@@ -51,13 +51,23 @@ public final class TimerAlarm {
         if (alarms == null) return;
         PendingIntent fire = PendingIntent.getBroadcast(context, REQUEST, new Intent(context, Fire.class),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent backup = PendingIntent.getBroadcast(context, REQUEST + 1, new Intent(context, Fire.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         alarms.cancel(fire);
+        alarms.cancel(backup);
         if (end < 0) return;
         boolean exact = Advanced.exactTimers(context);
         try {
-            if (exact) alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, end, fire);
+            if (exact) {
+                // Revoking exact access can kill the process and discard every exact alarm.
+                // An independent inexact request survives. takeFinished consumes each timer once.
+                if (Build.VERSION.SDK_INT >= 31)
+                    alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, end, backup);
+                alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, end, fire);
+            }
             else alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, end, fire);
         } catch (SecurityException withdrawn) {
+            alarms.cancel(backup);
             // Exact alarm access was taken back between the check and the call.
             alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, end, fire);
         }

@@ -32,6 +32,12 @@ public final class IslandService extends AccessibilityService {
                 if (renderer != null) renderer.refreshConfiguration();
                 return;
             }
+            if (Intent.ACTION_TIME_CHANGED.equals(intent.getAction())) Tools.wallClockChanged(c);
+            if (android.os.Build.VERSION.SDK_INT >= 31
+                    && android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(intent.getAction())) {
+                Tools.rescheduleTimers(c);
+                return;
+            }
             if (Intent.ACTION_TIME_TICK.equals(intent.getAction())
                     && !IslandConfig.prefs(c).getBoolean(PrivacySchedule.ENABLED, false)) {
                 // The at-a-glance card shows the time, so it follows the minute while it is open.
@@ -96,6 +102,8 @@ public final class IslandService extends AccessibilityService {
             filter.addAction(Intent.ACTION_TIME_TICK);
             filter.addAction(Intent.ACTION_TIME_CHANGED);
             filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+            if (Advanced.BUILD && android.os.Build.VERSION.SDK_INT >= 31)
+                filter.addAction(android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED);
             filter.addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(screen, filter, Context.RECEIVER_NOT_EXPORTED);

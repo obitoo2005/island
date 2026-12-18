@@ -49,6 +49,7 @@ public final class Countdown {
     }
 
     public void start(long length, long now, long wall, int bootCount) {
+        cancel();
         long clamped = Math.max(1_000L, Math.min(MAX, length));
         span = clamped;
         left = clamped;
@@ -73,6 +74,11 @@ public final class Countdown {
         if (running) pause(now); else resume(now, wall, bootCount);
     }
 
+    /** A time edit must not move the elapsed deadline, even across the next reboot. */
+    void rebase(long now, long wall) {
+        if (running) wallEnd = wall + remaining(now);
+    }
+
     public void cancel() {
         running = false;
         end = wallEnd = left = span = 0L;
@@ -95,13 +101,14 @@ public final class Countdown {
         String[] parts = value.split(",");
         if (parts.length != 6) return c;
         try {
+            if (!"1".equals(parts[0]) && !"0".equals(parts[0])) return c;
             boolean running = "1".equals(parts[0]);
             long end = Long.parseLong(parts[1]);
             long wallEnd = Long.parseLong(parts[2]);
             long left = Long.parseLong(parts[3]);
             long span = Long.parseLong(parts[4]);
             int boot = Integer.parseInt(parts[5]);
-            if (span <= 0 || span > MAX || left < 0 || left > span) return c;
+            if (end < 0 || wallEnd < 0 || span <= 0 || span > MAX || left < 0 || left > span) return c;
             c.span = span;
             c.left = left;
             c.boot = boot;

@@ -60,8 +60,11 @@ public final class Countdowns {
         }
         Countdown c = new Countdown();
         c.start(length, now, wall, boot);
-        int id = next++;
-        if (next > 9_999) next = 1;
+        int id;
+        do {
+            id = next;
+            next = next == 9_999 ? 1 : next + 1;
+        } while (find(id) != null);
         entries.add(new Entry(id, c));
         return id;
     }
@@ -109,7 +112,7 @@ public final class Countdowns {
     public static Countdowns load(String value, String legacy, long now, long wall, int boot) {
         Countdowns set = new Countdowns();
         if (value != null && !value.isEmpty()) {
-            String[] parts = value.split(";");
+            String[] parts = value.split(";", -1);
             try {
                 set.next = Math.max(1, Math.min(9_999, Integer.parseInt(parts[0])));
             } catch (NumberFormatException e) {
@@ -124,11 +127,11 @@ public final class Countdowns {
                 } catch (NumberFormatException e) {
                     continue;
                 }
-                if (id <= 0 || set.find(id) != null) continue;
+                if (id <= 0 || id > 9_999 || set.find(id) != null) continue;
                 Countdown c = Countdown.load(parts[i].substring(colon + 1), now, wall, boot);
                 if (!c.active()) continue;
                 set.entries.add(new Entry(id, c));
-                if (id >= set.next) set.next = id + 1;
+                if (id >= set.next && id < 9_999) set.next = id + 1;
             }
         } else if (legacy != null) {
             Countdown c = Countdown.load(legacy, now, wall, boot);

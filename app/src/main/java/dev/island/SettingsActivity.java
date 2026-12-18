@@ -607,6 +607,20 @@ public final class SettingsActivity extends Activity {
                 recreate();
             }));
         }
+        for (Countdowns.Entry entry : Tools.timers(this)) {
+            String title = getString(R.string.timer_entry, entry.id, Stopwatch.format(entry.timer.span()));
+            card.addView(action(title, () -> {
+                int toggle = entry.timer.running() ? R.string.pause : R.string.resume;
+                String[] choices = {getString(toggle), getString(R.string.countdown_restart),
+                        getString(R.string.countdown_cancel)};
+                new AlertDialog.Builder(this).setTitle(title).setItems(choices, (dialog, which) -> {
+                    if (which == 0) Tools.toggleCountdown(this, entry.id);
+                    else if (which == 1) Tools.restartCountdown(this, entry.id);
+                    else Tools.cancelCountdown(this, entry.id);
+                    recreate();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+            }));
+        }
         android.content.Intent timers = new android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_TIMERS);
         if (timers.resolveActivity(getPackageManager()) != null) {
             card.addView(action(getString(R.string.open_clock_timers), () -> {
@@ -879,6 +893,7 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (Advanced.BUILD && prefs.getBoolean("timer_exact", false)) Tools.rescheduleTimers(this);
         IslandHub.observePreview(updatePreview, true);
         updateStatus();
         prefs.registerOnSharedPreferenceChangeListener(privacyChange);

@@ -61,6 +61,18 @@ public final class CountdownsTest {
         StringBuilder many = new StringBuilder("1");
         for (int i = 1; i <= 8; i++) many.append(';').append(i).append(":0,0,0,5000,5000,1");
         check(Countdowns.load(many.toString(), null, 0, 0, 1).entries().size() == Countdowns.MAX, "at most three");
+        check(Countdowns.load(";;", null, 0, 0, 1).isEmpty(), "empty fields");
+        Countdowns wrap = Countdowns.load("9999;1:0,0,0,2000,2000,1;9999:0,0,0,5000,5000,1", null, 0, 0, 1);
+        check(wrap.start(5000, 0, 0, 1) == 2, "wrapped ids skip active entries");
+        Countdown jump = new Countdown();
+        jump.start(50_000, 100, 30_000, 2);
+        jump.rebase(10_100, 3_600_000);
+        check(jump.remaining(10_100) == 40_000, "time change preserves elapsed deadline");
+        check(Countdown.load(jump.save(), 10, 3_610_000, 3).remaining(10) == 30_000, "reboot after clock edit");
+        jump.start(60_000, 10_100, 3_600_000, 2);
+        check(jump.remaining(10_100) == 60_000, "restart while running");
+        check(back.takeFinished(Long.MAX_VALUE).isEmpty(), "late alarm after cancellation");
+        check(wrap.takeFinished(5000).size() == 1 && wrap.takeFinished(5000).isEmpty(), "duplicate alarm");
         System.out.println("Countdowns checks passed: " + checks);
     }
 }

@@ -63,7 +63,7 @@
         <item quantity="other">%d missed calls</item>
     </plurals>
     <string name="optional_exact_timers">Exact timer alarms</string>
-    <string name="optional_exact_timers_help">Lets the island\'s timers end on time even when the phone is in deep sleep. From Android 12 this is a special access you allow on Android\'s own page, and you can take it back there at any time; without it, timers stay best effort. Andronymic uses it for its own timers only.</string>
+    <string name="optional_exact_timers_help">Requests precise timer delivery during sleep. Device power restrictions can still delay alerts. From Android 12 this is a special access you allow on Android\'s own page, and you can take it back there at any time; without it, timers stay best effort. Andronymic uses it for its own timers only.</string>
     <string name="optional_exact_not_allowed">Access: not allowed yet. Turning this on opens Android\'s page for it.</string>
     <string name="optional_exact_open">Open alarm access</string>
     <string name="optional_exact_unavailable">This phone has no page for alarm access.</string>
