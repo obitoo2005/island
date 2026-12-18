@@ -32,4 +32,21 @@
     <string name="event_setting_saver">Battery Saver</string>
     <string name="charging_wireless">Charging wirelessly</string>
     <string name="system_events_help">These come from Android\'s own broadcasts and need no extra permissions. Each shows for three seconds.</string>
+    <string name="countdown">Timer</string>
+    <string name="start_countdown">Start a timer</string>
+    <string name="pause_countdown">Pause timer</string>
+    <string name="resume_countdown">Resume timer</string>
+    <string name="countdown_cancel">Cancel</string>
+    <string name="countdown_paused">Paused with %1$s left</string>
+    <string name="countdown_done">Timer done</string>
+    <string name="countdown_length">%1$s timer</string>
+    <string name="countdown_restart">Restart</string>
+    <string name="countdown_dismiss">Dismiss</string>
+    <string name="open_clock_timers">Open Clock timers</string>
+    <string name="open_clock_timers_failed">No clock app could open its timers.</string>
+    <string name="countdown_help">The timer counts down in the island with a ring that shows the time left, and it keeps its place after a restart or a reboot. It vibrates when it ends while the island is running. If the phone is asleep at that moment, it shows as soon as you turn the screen on, so for anything that has to ring on time, use the Clock app\'s timers.</string>
+    <plurals name="countdown_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
 </resources>

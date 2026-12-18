@@ -50,6 +50,7 @@ final class Samples {
     private static boolean timerRunning;
     private static long timerBase;
     private static long timerLeft;
+    private static final long SAMPLE_TIMER = 180_000L;
 
     private Samples() {}
 
@@ -82,7 +83,7 @@ final class Samples {
         positionTime = SystemClock.elapsedRealtime();
         timerVisible = kind == Kind.TIMER || kind == Kind.TWO || kind == Kind.STACK;
         timerRunning = true;
-        timerBase = SystemClock.elapsedRealtime() + 180_000L;
+        timerBase = SystemClock.elapsedRealtime() + SAMPLE_TIMER;
         MAIN.removeCallbacks(END);
         MAIN.postDelayed(END, 120_000L);
         publish();
@@ -180,8 +181,10 @@ final class Samples {
                     .action(command(timerRunning ? R.string.pause : R.string.resume,
                             timerRunning ? IslandItem.Action.PAUSE : IslandItem.Action.RESUME, Samples::toggleTimer))
                     .action(command(R.string.cancel, IslandItem.Action.CANCEL, Samples::cancelTimer));
+            // A sample three-minute countdown, so the ring shows the part that is left.
+            timer.span(SAMPLE_TIMER);
             if (timerRunning) timer.clock(timerBase, true);
-            else timer.subtitle(string(R.string.paused));
+            else timer.subtitle(string(R.string.paused)).progress(Math.round(100f * timerLeft / SAMPLE_TIMER), false);
             items.add(timer.build());
         }
         if (kind == Kind.MUSIC || kind == Kind.TWO || kind == Kind.STACK) {

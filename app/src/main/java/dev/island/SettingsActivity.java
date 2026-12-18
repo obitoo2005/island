@@ -432,6 +432,45 @@ public final class SettingsActivity extends Activity {
             recreate();
         }));
         note(getString(R.string.stopwatch_help));
+        countdownControls();
+    }
+
+    /** Start a countdown from a short list of lengths, or pause and cancel the one running. */
+    private void countdownControls() {
+        boolean active = Tools.countdownActive(this);
+        boolean running = Tools.countdownRunning(this);
+        int[] minutes = Tools.COUNTDOWN_MINUTES;
+        String[] labels = new String[minutes.length];
+        for (int i = 0; i < minutes.length; i++) {
+            labels[i] = getResources().getQuantityString(R.plurals.countdown_minutes, minutes[i], minutes[i]);
+        }
+        card.addView(action(getString(R.string.start_countdown), () -> new AlertDialog.Builder(this)
+                .setTitle(R.string.start_countdown)
+                .setItems(labels, (dialog, i) -> {
+                    Tools.startCountdown(this, minutes[i] * 60_000L);
+                    recreate();
+                }).setNegativeButton(android.R.string.cancel, null).show()));
+        if (active) {
+            card.addView(action(getString(running ? R.string.pause_countdown : R.string.resume_countdown), () -> {
+                Tools.toggleCountdown(this);
+                recreate();
+            }));
+            card.addView(action(getString(R.string.countdown_cancel), () -> {
+                Tools.cancelCountdown(this);
+                recreate();
+            }));
+        }
+        android.content.Intent timers = new android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_TIMERS);
+        if (timers.resolveActivity(getPackageManager()) != null) {
+            card.addView(action(getString(R.string.open_clock_timers), () -> {
+                try {
+                    startActivity(timers);
+                } catch (RuntimeException unavailable) {
+                    Toast.makeText(this, R.string.open_clock_timers_failed, Toast.LENGTH_SHORT).show();
+                }
+            }));
+        }
+        note(getString(R.string.countdown_help));
     }
 
     private void appearance() {

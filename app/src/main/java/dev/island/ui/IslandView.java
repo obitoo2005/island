@@ -1207,9 +1207,14 @@ final class IslandView extends View {
                 }
                 return;
             }
-            case IslandItem.TIMER:
-                glyphs.draw(canvas, Glyphs.TIMER, x, y, size, accent, a);
+            case IslandItem.TIMER: {
+                float left = countdownLeft(item);
+                if (left >= 0f) {
+                    ring(canvas, x + size / 2f, cy, 10.5f * s, left, accent, a);
+                    glyphs.draw(canvas, Glyphs.TIMER, x + 5f * s, y + 5f * s, size - 10f * s, accent, a);
+                } else glyphs.draw(canvas, Glyphs.TIMER, x, y, size, accent, a);
                 break;
+            }
             case IslandItem.CALL:
                 glyphs.draw(canvas, Glyphs.PHONE, x, y, size, accent, a);
                 break;
@@ -1443,6 +1448,8 @@ final class IslandView extends View {
             box.set(f.left + p, f.centerY() - d / 2f, f.left + p + d, f.centerY() + d / 2f);
             paint(fill, (accent & 0x00ffffff) | 0x40000000, a);
             canvas.drawOval(box, fill);
+            float left = countdownLeft(item);
+            if (left >= 0f) ring(canvas, box.centerX(), box.centerY(), d / 2f - 2f * s, left, accent, a);
             float g = d * 0.55f;
             glyphs.draw(canvas, Glyphs.TIMER, box.centerX() - g / 2f, box.centerY() - g / 2f, g, accent, a);
         }
@@ -1588,9 +1595,15 @@ final class IslandView extends View {
                     artwork(canvas, layer, x, y, size, size / 2f, a);
                 }
                 break;
-            case IslandItem.TIMER:
-                glyphs.draw(canvas, Glyphs.TIMER, x, y, size, accent, a);
+            case IslandItem.TIMER: {
+                float left = countdownLeft(item);
+                if (left >= 0f) {
+                    ring(canvas, cx, cy, d / 2f - 3f * m.compactScale, left, accent, a);
+                    float inner = size * 0.7f;
+                    glyphs.draw(canvas, Glyphs.TIMER, cx - inner / 2f, cy - inner / 2f, inner, accent, a);
+                } else glyphs.draw(canvas, Glyphs.TIMER, x, y, size, accent, a);
                 break;
+            }
             case IslandItem.CALL:
                 glyphs.draw(canvas, Glyphs.PHONE, x, y, size, accent, a);
                 break;
@@ -2017,6 +2030,19 @@ final class IslandView extends View {
     private void pending(Canvas canvas, float cx, float cy, int color, float a, float scale) {
         paint(fill, color, a);
         for (int i = -1; i <= 1; i++) canvas.drawCircle(cx + i * 6f * scale, cy, 2f * scale, fill);
+    }
+
+    /**
+     * The part of a countdown that is left, from 1 down to 0, or -1 for a timer without a known
+     * length. A running countdown is worked out from its end time on every frame the clock redraws;
+     * a paused one carries the part left as its progress.
+     */
+    static float countdownLeft(IslandItem item) {
+        if (!IslandItem.TIMER.equals(item.kind) || item.span <= 0) return -1f;
+        if (item.hasClock() && item.countDown) {
+            return clamp((item.clockBase - SystemClock.elapsedRealtime()) / (float) item.span);
+        }
+        return item.progress >= 0 ? clamp(item.progress / 100f) : -1f;
     }
 
     private void ring(Canvas canvas, float cx, float cy, float r, float progress, int color, float a) {

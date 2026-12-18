@@ -1302,22 +1302,7 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     private static int priority(String kind) {
-        switch (kind) {
-            case IslandItem.CALL: return 0;
-            case IslandItem.ALERT:
-            case IslandItem.RINGER:
-            case IslandItem.CHARGING:
-            case IslandItem.SYSTEM:
-            case IslandItem.HEADPHONES: return 1;
-            case IslandItem.TRIP:
-            case "calendar":
-            case "travel":
-            case IslandItem.NAVIGATION: return 2;
-            case IslandItem.TIMER: return 3;
-            case IslandItem.MEDIA: return 4;
-            case IslandItem.PROGRESS: return 5;
-            default: return 6;
-        }
+        return IslandItem.priority(kind);
     }
 
     private void detach() {

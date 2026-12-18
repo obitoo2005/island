@@ -104,6 +104,8 @@ public final class IslandItem {
     public final int symbol;
     /** In uptimeMillis: when the symbol's own motion, such as a padlock opening, began. */
     public final long symbolSince;
+    /** The full length of a countdown, for its progress ring, or 0 when it is not known. */
+    public final long span;
 
     private IslandItem(Builder b) {
         id = b.id;
@@ -143,6 +145,28 @@ public final class IslandItem {
         level = b.level;
         symbol = b.symbol;
         symbolSince = b.symbolSince;
+        span = b.span;
+    }
+
+    /** Lower comes first. Calls lead, short banners next, then trips, timers, media and the rest. */
+    public static int priority(String kind) {
+        switch (kind) {
+            case CALL: return 0;
+            case ALERT:
+            case RINGER:
+            case CHARGING:
+            case SYSTEM:
+            case LOCK:
+            case HEADPHONES: return 1;
+            case TRIP:
+            case "calendar":
+            case "travel":
+            case NAVIGATION: return 2;
+            case TIMER: return 3;
+            case MEDIA: return 4;
+            case PROGRESS: return 5;
+            default: return 6;
+        }
     }
 
     public boolean hasClock() {
@@ -199,7 +223,7 @@ public final class IslandItem {
                 || !title.equals(previous.title) || !subtitle.equals(previous.subtitle)
                 || icon != previous.icon || glyph != previous.glyph || accent != previous.accent
                 || !Objects.equals(openIntent, previous.openIntent)
-                || clockBase != previous.clockBase || countDown != previous.countDown
+                || clockBase != previous.clockBase || countDown != previous.countDown || span != previous.span
                 || !compactTitle.equals(previous.compactTitle) || expiresAt != previous.expiresAt
                 || !java.util.Arrays.equals(milestones, previous.milestones)
                 || progress != previous.progress || indeterminate != previous.indeterminate
@@ -287,6 +311,7 @@ public final class IslandItem {
         private int level = -1;
         private int symbol;
         private long symbolSince;
+        private long span;
 
         public Builder(String id, String kind) {
             this.id = id;
@@ -311,6 +336,7 @@ public final class IslandItem {
         public Builder level(int value) { level = value; return this; }
         public Builder dismiss(Runnable value) { dismiss = value; return this; }
         public Builder symbol(int value) { symbol = value; return this; }
+        public Builder span(long value) { span = Math.max(0L, value); return this; }
 
         public Builder symbol(int value, long since) {
             symbol = value;

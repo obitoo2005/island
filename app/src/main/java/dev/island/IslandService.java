@@ -24,7 +24,11 @@ public final class IslandService extends AccessibilityService {
                 return;
             }
             if (Intent.ACTION_TIME_TICK.equals(intent.getAction())
-                    && !IslandConfig.prefs(c).getBoolean(PrivacySchedule.ENABLED, false)) return;
+                    && !IslandConfig.prefs(c).getBoolean(PrivacySchedule.ENABLED, false)) {
+                // The at-a-glance card shows the time, so it follows the minute while it is open.
+                if (Tools.cardShowing()) IslandHub.refresh();
+                return;
+            }
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                 IslandHub.stopPreview();
                 if (renderer != null) renderer.screenOff();
