@@ -191,6 +191,7 @@ grep -q 'PASS.*Virtual mic and camera passed' smoke.txt || {
   adb shell dumpsys accessibility | grep -i island | head -20 || true
   adb shell dumpsys window | grep -iE 'keyguard|showing' | head -12 || true
   adb shell dumpsys notification --noredact | grep -iE 'dev.island.fixture|IslandListener' | head -20 || true
+  adb logcat -d -s NotificationService | grep -iE 'fixture|shedding|rate|island' | tail -20 || true
   exit 1
 }
 
