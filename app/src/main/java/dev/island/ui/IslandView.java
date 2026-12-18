@@ -84,6 +84,7 @@ final class IslandView extends View {
         boolean glow, shadow, tint, economy;
         /** Draw music artwork as a spinning record. */
         int playerStyle, waveStyle;
+        boolean networkRate;
         boolean vinyl;
         /** The lyrics folder the user picked, or null when lyrics are off. */
         String lyricsFolder;
@@ -144,6 +145,8 @@ final class IslandView extends View {
         float footer;
         int slide;
         float wave;
+        long rateAt, bytes;
+        String rate = "";
         PillBounds.Music music;
         PillBounds.Alert alert;
         PillBounds.Banner banner;
@@ -867,9 +870,10 @@ final class IslandView extends View {
         }
         long delay = Long.MAX_VALUE;
         if (IslandItem.MEDIA.equals(item.kind) && item.playing && layerMode != WIDE) {
-            if (!m.economy && durationScale > 0f) delay = 50L;
+            if (!m.economy && !m.reduced && durationScale > 0f) delay = 50L;
             else if (layerMode == EXPANDED && item.duration > 0) delay = 1_000L;
         }
+        if (rateVisible(item, layerMode)) delay = 1_000L;
         if (item.hasClock() && (layerMode == COMPACT || layerMode == EXPANDED)) {
             long ms = item.countDown ? item.clockBase - elapsed : elapsed - item.clockBase;
             if (item.countDown && ms <= 0) return delay;
@@ -1560,6 +1564,31 @@ final class IslandView extends View {
         }
     }
 
+    private boolean rateVisible(IslandItem item, int state) {
+        return m.networkRate && state == EXPANDED && IslandItem.PROGRESS.equals(item.kind)
+                && !item.hasClock() && !item.id.startsWith("sample:");
+    }
+
+    // Sample only an already-visible progress card. The counters cover the entire device.
+    private void drawRate(Canvas canvas, Layer layer, float right, float base, float s, float a) {
+        long now = SystemClock.elapsedRealtime();
+        if (now - layer.rateAt >= 1_000L) {
+            long bytes = android.net.TrafficStats.getTotalRxBytes();
+            long elapsed = now - layer.rateAt;
+            layer.rate = layer.rateAt > 0 && elapsed < 5_000L && layer.bytes >= 0 && bytes >= layer.bytes
+                    ? android.text.format.Formatter.formatShortFileSize(getContext(),
+                            (long) ((bytes - layer.bytes) * (1000d / elapsed))) + "/s" : "";
+            layer.bytes = bytes;
+            layer.rateAt = now;
+        }
+        digits.setTextSize(12f * s);
+        float width = digits.measureText(layer.rate);
+        if (width > 72f * s) digits.setTextSize(12f * s * 72f * s / width);
+        digits.setTextAlign(Paint.Align.RIGHT);
+        paint(digits, accent(layer.item), a);
+        canvas.drawText(layer.rate, right, base, digits);
+    }
+
     private void drawExpandedActivity(Canvas canvas, Layer layer, float a) {
         IslandItem item = layer.item;
         RectF f = layer.frame;
@@ -1569,7 +1598,17 @@ final class IslandView extends View {
         float ix = f.left + p;
         float iy = f.top + p;
         int accent = accent(item);
-        if (item.icon != null) {
+        if (IslandItem.CALL.equals(item.kind) && item.artwork != null) {
+            callerPhoto(canvas, layer, ix, iy, size, accent, a);
+        } else if (IslandItem.PROGRESS.equals(item.kind) && item.progress >= 0) {
+            ring(canvas, ix + size / 2f, iy + size / 2f, size * .46f, item.progress / 100f, accent, a);
+            symbol(canvas, item, ix + size * .2f, iy + size * .2f, size * .6f, accent, a);
+        } else if ("recording".equals(item.kind)) {
+            paint(fill, RED, a * .18f);
+            canvas.drawCircle(ix + size / 2f, iy + size / 2f, size / 2f, fill);
+            paint(fill, RED, a);
+            canvas.drawCircle(ix + size / 2f, iy + size / 2f, size * .23f, fill);
+        } else if (item.icon != null) {
             drawable(canvas, item.icon, ix, iy, size, a, 0);
         } else {
             box.set(ix, iy, ix + size, iy + size);
@@ -1595,6 +1634,8 @@ final class IslandView extends View {
             paint(digits, accent, a);
             digits.setTextAlign(Paint.Align.RIGHT);
             canvas.drawText(clock(layer), f.right - p, iy + 20f * s, digits);
+        } else if (rateVisible(item, EXPANDED)) {
+            drawRate(canvas, layer, f.right - p, iy + 20f * s, s, a);
         } else if (showsBattery(item) && item.level >= 0) {
             float bw = 26f * s;
             float bh = 12.5f * s;
@@ -1984,6 +2025,8 @@ final class IslandView extends View {
         if (item.hasClock()) {
             digits.setTextSize(18f * s);
             clockWidth = digits.measureText("00:00:00") + 10f * s;
+        } else if (rateVisible(item, EXPANDED)) {
+            clockWidth = 80f * s;
         } else if (showsBattery(item)) {
             clockWidth = 40f * s;
         }
@@ -2115,7 +2158,10 @@ final class IslandView extends View {
 
     private void symbol(Canvas canvas, IslandItem item, float x, float y, float size, int color, float a) {
         // A motif that the island chose itself, such as a file transfer, wins over the app's icon.
-        if (item.symbol != 0) {
+        if ("recording".equals(item.kind)) {
+            paint(fill, RED, a);
+            canvas.drawCircle(x + size / 2f, y + size / 2f, size * .26f, fill);
+        } else if (item.symbol != 0) {
             glyphs.draw(canvas, item.symbol, x, y, size, color, a);
         } else if (item.icon != null && isActivity(item)) {
             drawable(canvas, item.icon, x, y, size, a, 0);

@@ -135,6 +135,14 @@ public final class FeatureTest {
 
     private static void checkStatus() {
         long t = 10_000_000;
+        assert LiveStatus.supported("com.discord", "Voice connected", "", true).kind.equals("voice");
+        assert LiveStatus.supported("chat", "Voice connected", "", true) == null;
+        assert LiveStatus.supported("com.discord", "Voice connected", "", false) == null;
+        assert LiveStatus.supported("com.google.android.youtube", "You are live", "", true).kind.equals("stream");
+        assert LiveStatus.supported("com.sec.android.app.shealth", "3,251 steps today", "", true).compact.equals("3,251");
+        assert LiveStatus.read("USB accessory connected", "", true, true, false, 0, t, t).kind.equals("usb");
+        assert LiveStatus.read("USB accessory connected", "", true, false, false, 0, t, t) == null;
+        assert LiveStatus.read("System update", "Installing", true, true, false, 0, t, t).kind.equals("update");
         assert LiveStatus.read("Wi-Fi hotspot active", "", true, true, false, 0, t, t).kind.equals("hotspot");
         assert LiveStatus.read("Hotspot", "", true, false, false, 0, t, t) == null;
         assert LiveStatus.read("Screen recording", "", true, true, false, 0, t, t).kind.equals("recording");

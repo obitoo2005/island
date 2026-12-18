@@ -16,6 +16,7 @@ final class AlertQueue<T> {
         String key;
         T item;
         long posted;
+        long postTime;
         long until;
         int ahead;
         int messages;
@@ -51,6 +52,17 @@ final class AlertQueue<T> {
 
     /** Reposts refresh the tap target but never extend the deadline for unchanged content. */
     void offer(String key, String conversation, String signature, boolean once, T item, long now) {
+        offer(key, conversation, signature, once, item, now, 0);
+    }
+
+    // Retain only identity and wall time for cards still pending at a delayed screen boundary.
+    java.util.Map<String, Long> pendingPosts() {
+        java.util.Map<String, Long> result = new java.util.HashMap<>();
+        for (Entry<T> card : cards.values()) result.put(card.key, card.postTime);
+        return result;
+    }
+
+    void offer(String key, String conversation, String signature, boolean once, T item, long now, long postTime) {
         Entry<T> old = cards.get(conversation);
         boolean quiet = quiet(key, signature, once);
         remember(key, signature);
@@ -68,6 +80,7 @@ final class AlertQueue<T> {
             old.ahead = cards.size();
             cards.put(conversation, old);
         }
+        old.postTime = postTime;
         old.item = item;
         old.key = key;
         if (!quiet) {

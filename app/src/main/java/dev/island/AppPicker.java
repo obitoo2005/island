@@ -181,7 +181,7 @@ final class AppPicker {
         boolean[] allowed = new boolean[kinds.length];
         for (int i = 0; i < kinds.length; i++) {
             allowed[i] = prefs.getBoolean(ActivityRules.key(pkg, kinds[i]), true);
-            if (!prefs.getBoolean("show_" + kinds[i], true)) names[i] = activity.getString(R.string.global_off, names[i]);
+            if (!prefs.getBoolean("show_" + kinds[i], ActivityRules.defaultOn(kinds[i]))) names[i] = activity.getString(R.string.global_off, names[i]);
         }
         new AlertDialog.Builder(activity).setTitle(labels.get(pkg))
                 .setMultiChoiceItems(names, allowed, (d, which, value) -> allowed[which] = value)

@@ -229,6 +229,7 @@ public final class IslandItem {
     public boolean matchesOngoingNotification(IslandItem previous) {
         if (previous == null || !id.equals(previous.id) || !kind.equals(previous.kind)
                 || !title.equals(previous.title) || !subtitle.equals(previous.subtitle)
+                || artwork != previous.artwork || symbol != previous.symbol || level != previous.level
                 || icon != previous.icon || glyph != previous.glyph || accent != previous.accent
                 || !Objects.equals(openIntent, previous.openIntent)
                 || clockBase != previous.clockBase || countDown != previous.countDown || span != previous.span

@@ -898,6 +898,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.lyricsFolder = dev.island.events.LyricsStore.folder(preferences);
         next.economy = preferences.getBoolean("look_economy", false)
                 || context.getSystemService(android.os.PowerManager.class).isPowerSaveMode();
+        next.networkRate = dev.island.Advanced.BUILD && !next.economy
+                && preferences.getBoolean("look_network_rate", false);
         next.compactScale = Math.min(s, h / 33f);
         next.cx = cx;
         next.top = top;

@@ -10,6 +10,15 @@ public final class AlertQueueTest {
         assert !AlertQueue.eligible(3, 4, true, false, true, false);
         assert !AlertQueue.eligible(3, 4, true, false, false, true);
 
+        AlertQueue<String> boundary = new AlertQueue<>();
+        boundary.offer("a", "thread", "one", false, "first", 12, 800);
+        boundary.offer("b", "other", "two", false, "second", 13, 810);
+        assert boundary.pendingPosts().size() == 2;
+        boundary.dismiss("first");
+        assert !boundary.pendingPosts().containsKey("a");
+        assert boundary.pendingPosts().get("b") == 810L;
+        boundary.clear();
+        assert boundary.pendingPosts().isEmpty();
         AlertQueue<String> q = new AlertQueue<>();
         q.offer("a", "chat", "first", false, "one", 0);
         assert q.current(0, 5000).equals("one");

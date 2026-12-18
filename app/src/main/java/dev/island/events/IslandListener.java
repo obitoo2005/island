@@ -137,6 +137,7 @@ public final class IslandListener extends NotificationListenerService {
                 // USER_PRESENT rebuild ongoing activities without replaying alerts.
                 if (active) {
                     long since = alertStart;
+                    Map<String, Long> pending = alerts.pendingPosts();
                     active = false;
                     main.removeCallbacks(checkRenderer);
                     stopSources();
@@ -147,7 +148,12 @@ public final class IslandListener extends NotificationListenerService {
                         // above. Resume now and restore what was posted since that unlock,
                         // at most ten seconds back, because the user was present for it.
                         LifecycleTrace.note(context, "listener: late screen off", false);
-                        pausedAt = Math.max(since, System.currentTimeMillis() - 10_000L);
+                        long cutoff = System.currentTimeMillis() - 10_000L;
+                        pausedAt = Math.max(since, cutoff);
+                        // An alert delivered immediately after unlock can predate alertStart
+                        // when resume raced its delivery. Preserve only the exact queued posts.
+                        pending.values().removeIf(time -> time < cutoff);
+                        latePending.putAll(pending);
                         refresh();
                     }
                 }
@@ -182,6 +188,7 @@ public final class IslandListener extends NotificationListenerService {
      */
     private long pausedAt = -1;
     /** Posts delivered while paused and locked, by key, with their post times: the user was away. */
+    private final Map<String, Long> latePending = new java.util.HashMap<>();
     private final Map<String, Long> awayPosts = new java.util.HashMap<>();
     /** Posts shown from the resume snapshot, so their own delivery does not show them twice. */
     private final Map<String, Long> resumeShown = new java.util.HashMap<>();
@@ -301,6 +308,7 @@ public final class IslandListener extends NotificationListenerService {
     private void pause() {
         pausedAt = System.currentTimeMillis();
         awayPosts.clear();
+        latePending.clear();
         resumeShown.clear();
     }
 
@@ -308,6 +316,8 @@ public final class IslandListener extends NotificationListenerService {
     private boolean postedWhileAway(StatusBarNotification sbn) {
         long time = sbn.getPostTime();
         if (pausedAt < 0) return time < alertStart;
+        Long pending = latePending.get(sbn.getKey());
+        if (pending != null && pending == time) return false;
         Long away = awayPosts.get(sbn.getKey());
         return time < pausedAt || away != null && away == time;
     }
@@ -539,6 +549,7 @@ public final class IslandListener extends NotificationListenerService {
 
     @Override public void onNotificationRemoved(StatusBarNotification sbn) {
         if (sbn == null) return;
+        latePending.remove(sbn.getKey());
         lastRanks.remove(sbn.getKey());
         dirtyRanks.remove(sbn.getKey());
         remove(sbn.getKey());
@@ -725,7 +736,7 @@ public final class IslandListener extends NotificationListenerService {
                     dismiss.run();
                 }).dismiss(dismiss);
         slot[0] = card.build();
-        alerts.offer(key, thread, signature, once, slot[0], SystemClock.elapsedRealtime());
+        alerts.offer(key, thread, signature, once, slot[0], SystemClock.elapsedRealtime(), sbn.getPostTime());
         if (preview && !paymentMotif && alerts.contains(slot[0])
                 && (n.getLargeIcon() != null || n.extras.containsKey(Notification.EXTRA_MESSAGES))) {
             images.load(key, () -> alertArtwork(n), false, (image, ignored) -> {
@@ -895,19 +906,24 @@ public final class IslandListener extends NotificationListenerService {
                 || Notification.CATEGORY_REMINDER.equals(n.category);
         boolean source = "android".equals(pkg) || "com.android.systemui".equals(pkg)
                 || "com.android.settings".equals(pkg) || "com.android.networkstack.tethering".equals(pkg);
-        boolean candidate = !call && !e.containsKey(Notification.EXTRA_MEDIA_SESSION)
+        boolean structuredProgress = e.getInt(Notification.EXTRA_PROGRESS_MAX) > 0
+                || e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)
+                || "android.app.Notification$ProgressStyle".equals(e.getString(Notification.EXTRA_TEMPLATE));
+        boolean candidate = !structuredProgress && !call && !Redaction.paymentApp(pkg)
+                && !e.containsKey(Notification.EXTRA_MESSAGES) && !Notification.CATEGORY_MESSAGE.equals(n.category) && !e.containsKey(Notification.EXTRA_MEDIA_SESSION)
                 && !Notification.CATEGORY_TRANSPORT.equals(n.category) && !Notification.CATEGORY_ALARM.equals(n.category)
                 && !Notification.CATEGORY_STOPWATCH.equals(n.category) && !Notification.CATEGORY_NAVIGATION.equals(n.category)
                 && !Notification.CATEGORY_PROMO.equals(n.category) && !Notification.CATEGORY_RECOMMENDATION.equals(n.category)
                 && IslandConfig.activityEnabled(preferences, pkg, ActivityRules.TEXT);
         LiveStatus status = !candidate ? null : LiveStatus.read(title, detail, sbn.isOngoing(), source, calendar,
                 n.when, sbn.getPostTime(), now);
+        if (status == null && candidate) status = LiveStatus.supported(pkg, title, detail, sbn.isOngoing());
         if (status != null && (!preview || !IslandConfig.activityEnabled(preferences, pkg, status.kind)
                 || !sbn.isOngoing() && (style != AlertStyle.DEFAULT || !ranked(key, map, false)
                 || n.getGroup() != null && n.getGroupAlertBehavior() == Notification.GROUP_ALERT_SUMMARY))) {
             return notifications.remove(key) != null;
         }
-        Journey trip = call || status != null ? null : journey(sbn, n, map);
+        Journey trip = call || status != null || Redaction.paymentApp(pkg) ? null : journey(sbn, n, map);
         if (trip != null && (!IslandConfig.activityEnabled(preferences, pkg, IslandItem.TRIP)
                 || !preview || !sbn.isOngoing() && style != AlertStyle.DEFAULT)) {
             // Classify first, so a hidden trip never reappears as an unredacted progress card.
@@ -937,7 +953,7 @@ public final class IslandListener extends NotificationListenerService {
         // calls, navigation and timers independent while protecting ambiguous payloads.
         boolean ambiguous = IslandItem.ACTIVITY.equals(kind)
                 || IslandItem.PROGRESS.equals(kind) && n.category == null;
-        boolean redact = ambiguous && (!preview || IslandConfig.mode(preferences) == 0);
+        boolean redact = (call && !preview) || ambiguous && (!preview || IslandConfig.mode(preferences) == 0);
         if (redact) {
             title = appLabel(pkg);
             detail = getString(R.string.new_notification);
@@ -959,6 +975,7 @@ public final class IslandListener extends NotificationListenerService {
         if (call && !redact) callerDetails(item, e, title);
 
         String critical = !redact && Build.VERSION.SDK_INT >= 36 ? text(n.getShortCriticalText(), "") : "";
+        if (status != null && "recording".equals(status.kind)) item.accent(0xffff453a);
         if (status != null) {
             String compact = status.compact.isEmpty() ? (title.isEmpty() ? appLabel(pkg) : title) : status.compact;
             item.trip(critical.isEmpty() ? compact : critical, status.expires);
@@ -1015,11 +1032,12 @@ public final class IslandListener extends NotificationListenerService {
                 }
             } catch (RuntimeException ignored) { /* standard progress extras remain usable */ }
         }
-        if (!redact && n.actions != null && (sbn.isOngoing() || call)) {
+        if (!redact && !Redaction.paymentApp(pkg) && n.actions != null && (sbn.isOngoing() || call)) {
             int added = 0;
             for (Notification.Action action : n.actions) {
                 if (added == 3) break;
-                if (action == null || action.actionIntent == null || action.getRemoteInputs() != null
+                if (action == null || action.actionIntent == null || !pkg.equals(action.actionIntent.getCreatorPackage())
+                        || action.getRemoteInputs() != null
                         || Compat.INTENT_DETAILS && action.isAuthenticationRequired()) continue;
                 String label = text(action.title, "");
                 if (label.isEmpty()) continue;
@@ -1478,7 +1496,10 @@ public final class IslandListener extends NotificationListenerService {
         IslandItem event = system.current();
         if (event != null) items.add(event);
         IslandItem optional = dev.island.Advanced.current();
-        if (optional != null && (event == null || optional != event)) items.add(optional);
+        // Prefer the system recorder's controls over the local capture visibility fallback.
+        if (optional != null && (event == null || !event.id.equals(optional.id))
+                && (!"recording".equals(optional.kind)
+                || items.stream().noneMatch(i -> "recording".equals(i.kind)))) items.add(optional);
         long expiry = Long.MAX_VALUE;
         for (Session session : players.values()) {
             IslandItem item;

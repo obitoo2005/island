@@ -117,4 +117,10 @@
     <string name="weather_rain">Rain</string>
     <string name="weather_snow">Snow</string>
     <string name="weather_thunder">Thunderstorms</string>
+    <string name="call_outgoing">Outgoing call ended</string>
+    <string name="call_incoming">Incoming call ended</string>
+    <string name="public_signals">Android signals available without Shizuku</string>
+    <string name="capture_requires_35">Requires Android 15</string>
+    <string name="rate">Device download speed</string>
+    <string name="rate_help">Shows total incoming network traffic across all apps on expanded progress cards. Pauses in Battery Saver and Economy mode. No network request or history.</string>
 </resources>

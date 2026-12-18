@@ -211,7 +211,7 @@ grep -q 'PASS.*Virtual mic and camera passed' smoke.txt || {
   adb logcat -d -s Island AndroidRuntime | tail -70
   adb shell dumpsys accessibility | grep -i island | head -20 || true
   adb shell dumpsys window | grep -iE 'keyguard|showing' | head -12 || true
-  adb shell dumpsys notification --noredact | grep -iE 'dev.island.fixture|IslandListener' | head -20 || true
+  adb shell dumpsys notification | grep -iE 'dev.island.fixture|IslandListener' | head -20 || true
   adb logcat -d -s NotificationService | grep -iE 'fixture|shedding|rate|island' | tail -20 || true
   adb shell dumpsys activity service dev.island.astra/dev.island.events.IslandListener | tail -60 || true
   exit 1
@@ -371,3 +371,23 @@ fi
   adb shell dumpsys meminfo dev.island.astra | grep -E 'TOTAL PSS|TOTAL:|Native Heap|Java Heap|Graphics' || true
 } >> "$perf"
 cat "$perf"
+
+# Inspect synthetic content only, through the same controls available on the phone.
+if [[ "$api" == 34 ]]; then
+  adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
+  wait_for_screen "Try sample activities"
+  tap sample
+  wait_for_screen "Browse simulated activities" catalogue
+  for pair in "Payments and wallet|Payment processing" "Payments and wallet|Payment complete" "Lock and unlock|Face unlock (Shizuku)" "Music and spoken audio|Audiobook" "Timers and simultaneous activities|Timer"; do
+    group=${pair%|*}
+    choice=${pair#*|}
+    tap "Browse simulated activities"
+    wait_for_screen "$group"
+    tap "$group"
+    wait_for_screen "$choice"
+    tap "$choice"
+    wait_for_screen "Previewing $choice" "sample-${choice// /-}"
+    tap "Stop preview"
+    wait_for_screen "Browse simulated activities"
+  done
+fi

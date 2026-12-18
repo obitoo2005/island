@@ -67,7 +67,7 @@ public final class CallerDetails {
     static String number(String uri, String title) {
         if (uri != null && uri.startsWith("tel:")) {
             String n = Uri.decode(uri.substring(4)).trim();
-            return n.isEmpty() ? null : n;
+            return n.length() <= 64 && CallerInfo.looksLikeNumber(n) ? n : null;
         }
         return CallerInfo.looksLikeNumber(title) ? title.trim() : null;
     }
@@ -79,7 +79,12 @@ public final class CallerDetails {
     }
 
     private static CallerInfo byContact(Context context, Uri contact) {
-        if (!ContactsContract.AUTHORITY.equals(contact.getAuthority())) return null;
+        if (!ContactsContract.AUTHORITY.equals(contact.getAuthority()) || contact.getQuery() != null) return null;
+        List<String> parts = contact.getPathSegments();
+        if (parts.size() < 2 || !"contacts".equals(parts.get(0))) return null;
+        boolean single = parts.size() == 2 && parts.get(1).matches("[0-9]+");
+        boolean lookup = (parts.size() == 3 || parts.size() == 4) && "lookup".equals(parts.get(1));
+        if (!single && !lookup) return null;
         return read(context, contact, ContactsContract.Contacts.DISPLAY_NAME,
                 ContactsContract.Contacts.PHOTO_THUMBNAIL_URI);
     }
@@ -96,6 +101,7 @@ public final class CallerDetails {
     }
 
     private static Bitmap photo(ContentResolver resolver, Uri uri) {
+        if (!"content".equals(uri.getScheme()) || !ContactsContract.AUTHORITY.equals(uri.getAuthority())) return null;
         try (InputStream in = resolver.openInputStream(uri)) {
             if (in == null) return null;
             Bitmap bitmap = BitmapFactory.decodeStream(in);
@@ -128,6 +134,8 @@ public final class CallerDetails {
             this.line = line;
             this.missed = missed;
         }
+
+        public boolean outgoing() { return type == CallLog.Calls.OUTGOING_TYPE; }
 
         public boolean missed() {
             return type == CallLog.Calls.MISSED_TYPE;

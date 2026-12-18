@@ -385,7 +385,7 @@ public final class IslandSmoke extends Instrumentation {
         MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
         event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         try {
-            if (!ui.injectInputEvent(event, true)) throw new AssertionError("Touch injection failed");
+            if (!ui.injectInputEvent(event, true)) throw new AssertionError("Touch injection failed at " + x + "," + y + " action " + action + overlays());
         } finally { event.recycle(); }
     }
 
@@ -396,7 +396,8 @@ public final class IslandSmoke extends Instrumentation {
         await("the pause command", () -> action(title, "Pause", false));
         island(title).performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);
         await("the changing timer to expand", () -> island("expanded") != null);
-        SystemClock.sleep(800);
+        Rect panel = settled(title);
+        if (panel.isEmpty() || island("expanded") == null) throw new AssertionError("Timer lost before touch");
         Bitmap raw = ui.takeScreenshot();
         if (raw == null) throw new AssertionError("No timer screenshot");
         Bitmap image = raw.copy(Bitmap.Config.ARGB_8888, false);
@@ -416,6 +417,7 @@ public final class IslandSmoke extends Instrumentation {
         while (left < image.getWidth() && (image.getPixel(left, y) & 0xf8f8f8) != 0) left++;
         image.recycle();
         int x = left + Math.round(41 * dp);
+        if (!panel.contains(x, y)) throw new AssertionError("Control outside touch window " + panel);
         TimerActivity.ReplySink.action = null;
         long down = SystemClock.uptimeMillis();
         touch(MotionEvent.ACTION_DOWN, down, x, y);
@@ -722,6 +724,12 @@ public final class IslandSmoke extends Instrumentation {
                 shell("input keyevent KEYCODE_WAKEUP");
                 shell("wm dismiss-keyguard");
             }
+            // wm dismiss-keyguard returns before the transition on some 12L images.
+            // Post on the first unlocked observation, without waiting for the broadcast or app.
+            android.app.KeyguardManager guard = getContext().getSystemService(android.app.KeyguardManager.class);
+            android.os.PowerManager power = getContext().getSystemService(android.os.PowerManager.class);
+            await("interactive unlock (cycle " + cycle + ")", () -> power.isInteractive()
+                    && !guard.isKeyguardLocked() && !guard.isDeviceLocked());
             TimerActivity.message(getContext(), text, false);
             await("a message after unlock (cycle " + cycle + ")", () -> island(text) != null);
             TimerActivity.clearMessage(getContext());

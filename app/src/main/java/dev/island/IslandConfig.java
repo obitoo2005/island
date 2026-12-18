@@ -59,7 +59,7 @@ public final class IslandConfig {
     }
 
     public static boolean activityEnabled(SharedPreferences prefs, String pkg, String kind) {
-        return prefs.getBoolean("show_" + kind, true)
+        return prefs.getBoolean("show_" + kind, ActivityRules.defaultOn(kind))
                 && (pkg == null || !IslandConfig.blocked(prefs, pkg) && prefs.getBoolean(ActivityRules.key(pkg, kind), true));
     }
 

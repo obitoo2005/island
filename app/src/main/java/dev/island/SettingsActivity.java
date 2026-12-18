@@ -533,7 +533,7 @@ public final class SettingsActivity extends Activity {
                 section(getString(R.string.live_updates));
                 note(getString(R.string.event_hint));
             }
-            toggle(names[i], "show_" + ActivityRules.KINDS[i], true);
+            toggle(names[i], "show_" + ActivityRules.KINDS[i], ActivityRules.defaultOn(ActivityRules.KINDS[i]));
         }
         note(getString(R.string.rule_footnote));
         section(getString(R.string.system_events));

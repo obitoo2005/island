@@ -172,7 +172,11 @@ public final class OptionalEvents {
 
     @android.annotation.TargetApi(35)
     private static void startCapture() {
-        java.util.function.Consumer<Integer> listener = state -> main.post(() -> captureChanged(state));
+        java.util.function.Consumer<Integer> listener = new java.util.function.Consumer<Integer>() {
+            @Override public void accept(Integer state) {
+                if (capture == this && state != null) captureChanged(state);
+            }
+        };
         try {
             int now = windows.addScreenRecordingCallback(main::post, listener);
             capture = listener;
@@ -398,7 +402,7 @@ public final class OptionalEvents {
         boolean rang = ringingSince >= 0;
         offHookSince = -1;
         ringingSince = -1;
-        if (!watching) return;
+        if (!watching || !ready(app, CALLS)) return;
         long length = since < 0 ? 0 : now - since;
         boolean answered = since >= 0 && length >= 1_000L && length <= 24L * 3_600_000L;
         if (!answered && !rang) return;
@@ -408,12 +412,17 @@ public final class OptionalEvents {
         }
         // Android writes the call log entry a moment after the call ends.
         long endedAt = System.currentTimeMillis();
+        long session = watchingSince;
         main.postDelayed(() -> {
+            if (!watching || watchingSince != session || !ready(app, CALLS)
+                    || ringingSince >= 0 || offHookSince >= 0 || !IslandConfig.unlocked(app)
+                    || IslandConfig.privateSharing(app)) return;
             CallerDetails.LastCall last = CallerDetails.lastCall(app, endedAt);
             if (last == null) {
                 if (answered) show(ended(length, null, null));
-            } else if (answered) {
-                show(ended(last.seconds > 0 ? last.seconds * 1_000L : length, last.who, last.line));
+            } else if (answered && !last.missed() && !last.declined()) {
+                show(ended(last.seconds * 1_000L, last.who, last.line,
+                        last.outgoing() ? R.string.call_outgoing : R.string.call_incoming));
             } else if (last.missed() || last.declined()) {
                 String who = last.who == null ? app.getString(R.string.event_call_unknown) : last.who;
                 String title = last.declined() ? app.getString(R.string.event_call_declined)
@@ -430,8 +439,12 @@ public final class OptionalEvents {
     }
 
     private static IslandItem ended(long length, String who, String line) {
+        return ended(length, who, line, R.string.event_call_ended);
+    }
+
+    private static IslandItem ended(long length, String who, String line, int label) {
         return new IslandItem.Builder("system:call", IslandItem.SYSTEM)
-                .title(app.getString(R.string.event_call_ended))
+                .title(app.getString(label))
                 .subtitle(join(who, dev.island.Stopwatch.format(length), line))
                 .accent(0xffff453a)
                 .symbol(IslandItem.SYMBOL_PHONE_DOWN)

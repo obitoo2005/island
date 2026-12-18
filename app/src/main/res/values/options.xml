@@ -71,6 +71,11 @@
         <item>Hotspot</item>
         <item>Screen recording</item>
         <item>Bluetooth battery</item>
+        <item>Voice chat</item>
+        <item>Live streaming</item>
+        <item>Step counts</item>
+        <item>System updates</item>
+        <item>USB connections</item>
         <item>Recognize status text</item>
     </string-array>
     <string name="system_events">System events</string>

@@ -1,21 +1,20 @@
-# Andronymic 7.3.0
+# Andronymic 7.4.0
 
 An Android 10+ notification and live activity overlay. This branch, `android10-support`,
 continues 7.0.3 and keeps its sizing exactly. The standard package is `dev.island.astra`
-(build 70300). The Advanced build, `dev.island.astra.advanced`, installs beside it.
+(build 70400). The Advanced build, `dev.island.astra.advanced`, installs beside it.
 
 ## Install
 
-1. Install **Andronymic-7.3.0.apk** (Standard) or **Andronymic-Advanced-7.3.0.apk** for testing. An update to an existing installation requires
-   the same signing key. To keep a differently signed installation, use the separate
-   **Andronymic-Preview-7.3.0.apk** build and grant access to **Andronymic Preview**.
+1. Install **Andronymic-7.4.0.apk** (Standard) or **Andronymic-Advanced-7.4.0.apk** for testing. An update to an existing installation requires
+   the same signing key. Export your profiles before removing a differently signed installation.
    Each installation has its own settings. If Standard and Advanced are both turned on, only Advanced draws.
 2. Enable the app. Follow the highlighted **Enable Accessibility** button, select the
    matching installation in Android settings and return.
    Repeat for **Allow notification access**. The guide collapses when complete.
    Andronymic cannot read window contents. Notification access supplies messages and live activities.
    Recovery alerts are optional under **Manage permissions**.
-3. Tap **Try sample activities** to open **Preview studio**. Choose one of 20 examples,
+3. Tap **Try sample activities** to open **Preview studio**. Choose one of 57 examples,
    including a call, player, message or three simultaneous activities. Use the sizing links to
    adjust the fit while the preview runs. Restart or stop it from the studio. A real incoming
    call ends the preview. Samples time out after two minutes.
@@ -105,7 +104,7 @@ how Andronymic uses permissions.
 
   | Sent to | When | What is sent | What is not |
   | --- | --- | --- | --- |
-  | `https://lrclib.net/api/search` | The player is open, no local file matches, and the song has not been looked up in the last 30 minutes | The song title and artist, and the app name `Andronymic/7.3.0` | No account, location, device ID, contacts or history |
+  | `https://lrclib.net/api/search` | The player is open, no local file matches, and the song has not been looked up in the last 30 minutes | The song title and artist, and the app name `Andronymic/7.4.0` | No account, location, device ID, contacts or history |
 
   Timed lyrics are preferred; plain lyrics are spread evenly across the song and marked with
   ≈, and that fallback can be turned off. Instrumental tracks show ♪ Instrumental. You can

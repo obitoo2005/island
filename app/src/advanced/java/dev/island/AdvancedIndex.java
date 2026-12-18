@@ -7,6 +7,7 @@ final class AdvancedIndex {
             {R.string.optional_exact_timers, "ACTIVITIES"},
             {R.string.optional_exact_open, "ACTIVITIES"},
             {R.string.optional_section, "PRIVACY"},
+            {R.string.rate, "PRIVACY"},
             {R.string.optional_wifi, "PRIVACY"},
             {R.string.optional_bluetooth, "PRIVACY"},
             {R.string.optional_calls, "PRIVACY"},

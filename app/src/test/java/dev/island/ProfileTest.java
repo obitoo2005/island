@@ -15,6 +15,10 @@ public final class ProfileTest {
         assert ProfileSchema.allowed("schedule_start", 1439);
         assert !ProfileSchema.allowed("schedule_start", 1440);
         assert !ProfileSchema.allowed("hold", 0);
+        for (String k : new String[]{"voice", "stream", "steps", "update", "usb"}) {
+            assert !ActivityRules.defaultOn(k);
+            assert ActivityRules.known(k);
+        }
         assert ProfileSchema.allowed("look_player", 4);
         assert !ProfileSchema.allowed("look_player", 5);
         assert !ProfileSchema.allowed("look_wave", -1);

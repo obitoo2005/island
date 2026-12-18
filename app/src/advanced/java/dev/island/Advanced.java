@@ -66,6 +66,8 @@ public final class Advanced {
     static void settings(SettingsActivity screen) {
         screen.section(screen.getString(R.string.optional_section));
         screen.note(screen.getString(R.string.optional_advanced));
+        screen.toggle(screen.getString(R.string.rate), "look_network_rate", false);
+        screen.note(screen.getString(R.string.rate_help));
         feature(screen, OptionalEvents.WIFI, R.string.optional_wifi, R.string.optional_wifi_help);
         feature(screen, OptionalEvents.BLUETOOTH, R.string.optional_bluetooth, R.string.optional_bluetooth_help);
         feature(screen, OptionalEvents.CALLS, R.string.optional_calls, R.string.optional_calls_help);
@@ -159,8 +161,8 @@ public final class Advanced {
                 : screen.getString(root == null ? R.string.shizuku_running : root
                         ? R.string.shizuku_running_root : R.string.shizuku_running_adb, version))).append('\n');
         text.append(screen.getString(R.string.shizuku_row_permission, screen.getString(
-                state == ShizukuLink.State.NEEDS_PERMISSION || version < 0 ? R.string.shizuku_no
-                        : state == ShizukuLink.State.OFF ? R.string.shizuku_not_asked : R.string.shizuku_yes))).append('\n');
+                ShizukuLink.permitted() ? R.string.shizuku_yes
+                        : state == ShizukuLink.State.OFF ? R.string.shizuku_not_asked : R.string.shizuku_no))).append('\n');
         text.append(screen.getString(R.string.shizuku_row_feature, screen.getString(
                 ShizukuLink.enabled(screen) ? R.string.shizuku_on : R.string.shizuku_off_short))).append('\n');
         text.append(screen.getString(R.string.shizuku_row_reading, screen.getString(
@@ -169,7 +171,19 @@ public final class Advanced {
         text.append(screen.getString(R.string.shizuku_row_last, last <= 0 ? screen.getString(R.string.shizuku_never)
                 : android.text.format.DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(),
                         android.text.format.DateUtils.MINUTE_IN_MILLIS))).append("\n\n");
-        text.append(screen.getString(R.string.shizuku_scope));
+        text.append(screen.getString(R.string.shizuku_scope)).append("\n\n");
+        if (state == ShizukuLink.State.UNSUPPORTED) text.append(screen.getString(R.string.shizuku_unsupported)).append("\n");
+        if (state == ShizukuLink.State.NEEDS_PERMISSION) text.append(screen.getString(R.string.shizuku_permission)).append("\n");
+        text.append(screen.getString(R.string.public_signals)).append("\n");
+        String[] keys = {OptionalEvents.WIFI, OptionalEvents.BLUETOOTH, OptionalEvents.SCREEN_CAPTURE};
+        int[] names = {R.string.optional_wifi, R.string.optional_bluetooth, R.string.optional_capture};
+        for (int i = 0; i < keys.length; i++) {
+            int status = keys[i].equals(OptionalEvents.SCREEN_CAPTURE) && !OptionalEvents.captureSupported()
+                    ? R.string.capture_requires_35 : OptionalEvents.ready(screen, keys[i]) ? R.string.shizuku_on
+                    : IslandConfig.prefs(screen).getBoolean(keys[i], false) ? R.string.optional_not_allowed
+                    : R.string.shizuku_off_short;
+            text.append(screen.getString(names[i])).append(" · ").append(screen.getString(status)).append('\n');
+        }
         AlertDialog.Builder dialog = new AlertDialog.Builder(screen).setTitle(R.string.shizuku_dashboard)
                 .setMessage(text).setPositiveButton(android.R.string.ok, null);
         Intent open = screen.getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");

@@ -46,6 +46,7 @@ public final class ShizukuLink {
 
     private static final Shizuku.OnBinderReceivedListener received = () -> main.post(ShizukuLink::refresh);
     private static final Shizuku.OnBinderDeadListener dead = () -> main.post(() -> {
+        UnlockMethod.clear();
         reader = null;
         bound = false;
         reading = false;
@@ -137,6 +138,12 @@ public final class ShizukuLink {
     }
 
     /** Shizuku's server version, or -1 when it is not running. Read-only, for the dashboard. */
+    public static boolean permitted() {
+        try {
+            return ping() && !Shizuku.isPreV11() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
+        } catch (RuntimeException gone) { return false; }
+    }
+
     public static int serverVersion() {
         if (!ping()) return -1;
         try {
@@ -191,14 +198,16 @@ public final class ShizukuLink {
 
     private static void refresh() {
         if (app == null) return;
-        if (state(app) == State.CONNECTING && !bound) {
+        State current = state(app);
+        if (current == State.CONNECTING && !bound) {
             try {
                 Shizuku.bindUserService(args(), connection);
                 bound = true;
             } catch (RuntimeException failed) {
                 bound = false;
             }
-        } else if (!enabled(app) || state(app) == State.UNSUPPORTED) {
+        } else if (current != State.READY && current != State.CONNECTING) {
+            UnlockMethod.clear();
             stopReading();
             unbind();
         }
@@ -218,7 +227,10 @@ public final class ShizukuLink {
 
     /** The screen came on with the lock screen up: read the log until the unlock, briefly. */
     public static void lockScreenShown() {
-        if (app == null || reader == null || !enabled(app)) return;
+        if (app == null || !enabled(app)) return;
+        UnlockMethod.clear();
+        refresh();
+        if (reader == null || state(app) != State.READY) return;
         main.removeCallbacks(stopReading);
         Parcel data = Parcel.obtain();
         try {
@@ -260,7 +272,7 @@ public final class ShizukuLink {
     }
 
     private static void deliver(int code, int method, long elapsed) {
-        if (app == null || !enabled(app)) return;
+        if (app == null || !reading || state(app) != State.READY) return;
         if (code == UnlockReader.UNAVAILABLE) {
             IslandConfig.prefs(app).edit().putBoolean(UNSUPPORTED, true).apply();
             refresh();
