@@ -1224,7 +1224,8 @@ final class IslandView extends View {
                 break;
             }
             case IslandItem.CALL:
-                glyphs.draw(canvas, Glyphs.PHONE, x, y, size, accent, a);
+                if (item.artwork != null) callerPhoto(canvas, layer, x, y, size, accent, a);
+                else glyphs.draw(canvas, Glyphs.PHONE, x, y, size, accent, a);
                 break;
             case IslandItem.RINGER:
                 drawBell(canvas, layer, x, y, size, accent, a, now);
@@ -1641,12 +1642,27 @@ final class IslandView extends View {
                 break;
             }
             case IslandItem.CALL:
-                glyphs.draw(canvas, Glyphs.PHONE, x, y, size, accent, a);
+                if (item.artwork != null) callerPhoto(canvas, layer, x, y, size, accent, a);
+                else glyphs.draw(canvas, Glyphs.PHONE, x, y, size, accent, a);
                 break;
             default:
                 symbol(canvas, item, x, y, size, accent, a);
                 break;
         }
+    }
+
+    /** The caller's photo in a circle, with a small phone badge in the call's colour. */
+    private void callerPhoto(Canvas canvas, Layer layer, float x, float y, float size, int accent, float a) {
+        artwork(canvas, layer, x, y, size, size / 2f, a);
+        float badge = size * 0.46f;
+        float bx = x + size - badge * 0.8f;
+        float by = y + size - badge * 0.8f;
+        paint(fill, 0xff000000, a);
+        canvas.drawCircle(bx + badge / 2f, by + badge / 2f, badge / 2f + size * 0.05f, fill);
+        paint(fill, accent, a);
+        canvas.drawCircle(bx + badge / 2f, by + badge / 2f, badge / 2f, fill);
+        float inner = badge * 0.7f;
+        glyphs.draw(canvas, Glyphs.PHONE, bx + (badge - inner) / 2f, by + (badge - inner) / 2f, inner, 0xff000000, a);
     }
 
     private void drawHit(Canvas canvas, Hit hit, float a) {

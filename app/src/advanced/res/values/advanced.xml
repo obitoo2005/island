@@ -25,4 +25,20 @@
     <string name="shizuku_waiting">Ready. The next face or fingerprint unlock will show its motif. If this phone\'s system log does not name the method, the padlock stays.</string>
     <string name="shizuku_working">Working. A face or fingerprint unlock has been recognised on this phone.</string>
     <string name="shizuku_unsupported">This phone does not let Shizuku read the system log, so the padlock motif is used.</string>
+    <string name="optional_contacts">Caller names and photos</string>
+    <string name="optional_contacts_help">When a call\'s notification shows only a number, the call card looks up that one number in your contacts and shows the saved name and photo. It never reads, lists or searches the rest of your contacts, and keeps the result in memory only while the app runs.</string>
+    <string name="optional_call_log">Missed and finished call details</string>
+    <string name="optional_call_log_help">After a call, reads the newest call log entry to show who it was, how long it lasted, which SIM it used, and whether it was missed or declined, with the number of new missed calls today. Needs "Time calls with Android\'s call state" too. Nothing else in the call log is read, and nothing is kept.</string>
+    <string name="event_call_missed">Missed call</string>
+    <string name="event_call_declined">Declined call</string>
+    <string name="event_call_unknown">Unknown caller</string>
+    <plurals name="event_calls_missed">
+        <item quantity="one">%d missed call</item>
+        <item quantity="other">%d missed calls</item>
+    </plurals>
+    <string name="optional_exact_timers">Exact timer alarms</string>
+    <string name="optional_exact_timers_help">Lets the island\'s timers end on time even when the phone is in deep sleep. From Android 12 this is a special access you allow on Android\'s own page, and you can take it back there at any time; without it, timers stay best effort. Andronymic uses it for its own timers only.</string>
+    <string name="optional_exact_not_allowed">Access: not allowed yet. Turning this on opens Android\'s page for it.</string>
+    <string name="optional_exact_open">Open alarm access</string>
+    <string name="optional_exact_unavailable">This phone has no page for alarm access.</string>
 </resources>

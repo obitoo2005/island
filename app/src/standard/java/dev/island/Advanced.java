@@ -34,10 +34,22 @@ public final class Advanced {
         return false;
     }
 
+    /** The Standard build never reads contacts. */
+    public static dev.island.events.CallerInfo caller(Context context, String personUri, String title) {
+        return null;
+    }
+
     static void settings(SettingsActivity screen) {
         screen.section(screen.getString(R.string.optional_section));
         screen.note(screen.getString(R.string.optional_standard));
     }
 
     static void permissionResult(SettingsActivity screen) {}
+
+    /** The Standard build has no exact alarm access; timers are best effort. */
+    public static boolean exactTimers(Context context) {
+        return false;
+    }
+
+    static void timerSettings(SettingsActivity screen) {}
 }

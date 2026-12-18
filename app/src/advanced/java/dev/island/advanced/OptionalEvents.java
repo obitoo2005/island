@@ -69,6 +69,8 @@ public final class OptionalEvents {
         switch (feature) {
             case BLUETOOTH: return Build.VERSION.SDK_INT >= 31 ? Manifest.permission.BLUETOOTH_CONNECT : null;
             case CALLS: return Build.VERSION.SDK_INT >= 31 ? Manifest.permission.READ_PHONE_STATE : null;
+            case CallerDetails.CONTACTS: return Manifest.permission.READ_CONTACTS;
+            case CallerDetails.CALL_LOG: return Manifest.permission.READ_CALL_LOG;
             default: return null;
         }
     }
@@ -303,6 +305,7 @@ public final class OptionalEvents {
         }
         callListener = null;
         offHookSince = -1;
+        ringingSince = -1;
     }
 
     @android.annotation.TargetApi(31)
@@ -312,23 +315,70 @@ public final class OptionalEvents {
         }
     }
 
+    private static long ringingSince = -1;
+
     private static void callState(int state) {
         long now = SystemClock.elapsedRealtime();
+        if (state == TelephonyManager.CALL_STATE_RINGING) {
+            if (ringingSince < 0) ringingSince = now;
+            return;
+        }
         if (state == TelephonyManager.CALL_STATE_OFFHOOK) {
             if (offHookSince < 0) offHookSince = now;
             return;
         }
         if (state != TelephonyManager.CALL_STATE_IDLE) return;
         long since = offHookSince;
+        boolean rang = ringingSince >= 0;
         offHookSince = -1;
-        if (since < 0 || !watching) return;
-        long length = now - since;
-        if (length < 1_000L || length > 24L * 3_600_000L) return;
-        show(new IslandItem.Builder("system:call", IslandItem.SYSTEM)
+        ringingSince = -1;
+        if (!watching) return;
+        long length = since < 0 ? 0 : now - since;
+        boolean answered = since >= 0 && length >= 1_000L && length <= 24L * 3_600_000L;
+        if (!answered && !rang) return;
+        if (!ready(app, CallerDetails.CALL_LOG)) {
+            if (answered) show(ended(length, null, null));
+            return;
+        }
+        // Android writes the call log entry a moment after the call ends.
+        long endedAt = System.currentTimeMillis();
+        main.postDelayed(() -> {
+            CallerDetails.LastCall last = CallerDetails.lastCall(app, endedAt);
+            if (last == null) {
+                if (answered) show(ended(length, null, null));
+            } else if (answered) {
+                show(ended(last.seconds > 0 ? last.seconds * 1_000L : length, last.who, last.line));
+            } else if (last.missed() || last.declined()) {
+                String who = last.who == null ? app.getString(R.string.event_call_unknown) : last.who;
+                String title = last.declined() ? app.getString(R.string.event_call_declined)
+                        : last.missed > 1 ? app.getResources().getQuantityString(R.plurals.event_calls_missed,
+                                last.missed, last.missed) : app.getString(R.string.event_call_missed);
+                show(new IslandItem.Builder("system:call", IslandItem.SYSTEM)
+                        .title(title)
+                        .subtitle(join(who, last.line))
+                        .accent(0xffff453a)
+                        .symbol(IslandItem.SYMBOL_PHONE_DOWN)
+                        .build());
+            }
+        }, 1_200L);
+    }
+
+    private static IslandItem ended(long length, String who, String line) {
+        return new IslandItem.Builder("system:call", IslandItem.SYSTEM)
                 .title(app.getString(R.string.event_call_ended))
-                .subtitle(dev.island.Stopwatch.format(length))
+                .subtitle(join(who, dev.island.Stopwatch.format(length), line))
                 .accent(0xffff453a)
                 .symbol(IslandItem.SYMBOL_PHONE_DOWN)
-                .build());
+                .build();
+    }
+
+    private static String join(String... parts) {
+        StringBuilder out = new StringBuilder();
+        for (String part : parts) {
+            if (part == null || part.isEmpty()) continue;
+            if (out.length() > 0) out.append(" \u00b7 ");
+            out.append(part);
+        }
+        return out.toString();
     }
 }

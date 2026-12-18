@@ -46,6 +46,28 @@ return it to Auto, or use **Size and position → Reset size and position** to r
 Tap **About** for the installed version, build number, Android version and a summary of
 how Andronymic uses permissions.
 
+## New in 7.3
+
+- **Android 12 reliability.** Android 12 can deliver the "screen off" broadcast a couple of
+  seconds late, after the phone has already woken and been unlocked again. Andronymic used to
+  take that late broadcast as a real sleep and pause, so a message that arrived in those
+  seconds never showed. It now still clears private content at that moment, but resumes at
+  once when the phone is in fact awake and unlocked, and shows what arrived since the unlock.
+  If the lock screen still reports itself as locked for a moment after an unlock, the island
+  checks again a few times, for about six seconds at most, and then stops.
+- **Caller names, photos and call details (Advanced).** Two more optional features:
+
+  | Advanced feature | Permission | Used for, and nothing else |
+  | --- | --- | --- |
+  | Caller names and photos | Contacts | One lookup of the one number or contact link that a call's own notification names. Returns the name and thumbnail photo only. The address book is never listed or searched |
+  | Missed and finished call details | Call log | The newest call log entry, read once a call ends, for who it was, how long it lasted, which SIM, and whether it was missed or declined; plus a count of today's new missed calls among the newest 20 entries |
+
+  Results stay in memory while the app runs and are dropped when either permission changes.
+  Android's Telecom API gives held, muted and conference states only to the default phone app,
+  so those are shown only when the phone app's own notification says so. Andronymic does not
+  ask to become the default phone app. VoIP calls (WhatsApp, Telegram, Meet and others) come
+  from their own call notifications, with their own caller photos, and need no permission.
+
 ## New in 7.2
 
 - **Two builds.** **Standard** keeps the same two grants as before: accessibility for drawing

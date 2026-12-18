@@ -42,9 +42,20 @@
     <string name="countdown_length">%1$s timer</string>
     <string name="countdown_restart">Restart</string>
     <string name="countdown_dismiss">Dismiss</string>
+    <string name="timer_channel">Finished timers</string>
+    <plurals name="countdowns_done">
+        <item quantity="one">%d timer finished</item>
+        <item quantity="other">%d timers finished</item>
+    </plurals>
+    <string name="timer_vibrate">Vibrate when a timer ends</string>
+    <string name="timer_sound">Play a sound when a timer ends</string>
+    <string name="timer_notify">Post a notification when a timer ends</string>
+    <string name="timer_exact_on">Timers ring on time, even in deep sleep.</string>
+    <string name="timer_exact_off">Best effort: in deep sleep Android may hold the end for a few minutes. The island shows it as done the moment it runs.</string>
+    <string name="countdown_count">%1$d of 3 timers set</string>
     <string name="open_clock_timers">Open Clock timers</string>
     <string name="open_clock_timers_failed">No clock app could open its timers.</string>
-    <string name="countdown_help">The timer counts down in the island with a ring that shows the time left, and it keeps its place after a restart or a reboot. It vibrates when it ends while the island is running. If the phone is asleep at that moment, it shows as soon as you turn the screen on, so for anything that has to ring on time, use the Clock app\'s timers.</string>
+    <string name="countdown_help">The timer counts down in the island with a ring that shows the time left, and it keeps its place after a restart or a reboot. Up to three can run at once, each with its own pause and cancel. When one ends, the island and a notification say so, with vibration and sound as you choose below. The end is set on a clock that a time change or a time zone change never moves, and a timer that ended while the phone was off shows as done after a restart.</string>
     <plurals name="countdown_minutes">
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>

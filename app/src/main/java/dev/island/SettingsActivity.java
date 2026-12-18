@@ -608,6 +608,12 @@ public final class SettingsActivity extends Activity {
             }));
         }
         note(getString(R.string.countdown_help));
+        if (active) note(getString(R.string.countdown_count, Tools.timers(this).size()));
+        toggle(getString(R.string.timer_vibrate), TimerAlarm.VIBRATE, true);
+        toggle(getString(R.string.timer_sound), TimerAlarm.SOUND, false);
+        toggle(getString(R.string.timer_notify), TimerAlarm.NOTIFY, true);
+        note(getString(TimerAlarm.exact(this) ? R.string.timer_exact_on : R.string.timer_exact_off));
+        Advanced.timerSettings(this);
     }
 
     private void appearance() {

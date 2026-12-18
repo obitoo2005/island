@@ -38,7 +38,9 @@ public final class Tools {
     public static final String IDLE = "idle_tools";
     public static final String STOPWATCH_ID = "tool:stopwatch";
     public static final String CARD_ID = "tool:card";
+    /** The single countdown of 7.2, read once and moved to {@link #COUNTDOWNS}. */
     public static final String COUNTDOWN = "tool_countdown";
+    public static final String COUNTDOWNS = "tool_countdowns";
     public static final String COUNTDOWN_ID = "tool:countdown";
     public static final String DONE_ID = "tool:countdown:done";
     /** Lengths offered in settings, in minutes. */
@@ -50,9 +52,10 @@ public final class Tools {
     private static Stopwatch stopwatch;
     private static IslandItem card;
     private static PendingIntent openApp;
-    private static Countdown countdown;
+    private static Countdowns countdowns;
     private static IslandItem done;
     private static long doneLength;
+    private static int doneCount;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final Runnable finish = IslandHub::refresh;
     private static final Runnable hideDone = Tools::dismissDone;
@@ -62,6 +65,9 @@ public final class Tools {
     /** Called when the island's service connects, so a running stopwatch shows again. */
     static void attach(Context context) {
         app = context.getApplicationContext();
+        // Alarms do not survive a reboot. The service starts with the phone, so set them again here.
+        schedule(app);
+        countdowns(app);
     }
 
     /** Items the island shows after live activities, in a fixed order. */
@@ -73,12 +79,13 @@ public final class Tools {
         // While it shows, the card is built again so its time, battery and alarm stay current.
         else if (card != null) card = buildCard(context);
         Stopwatch watch = stopwatch(context);
-        Countdown timer = countdown(context);
-        if (timer.active() && timer.finished(SystemClock.elapsedRealtime())) finishCountdown(context);
-        if (!watch.active() && !timer.active() && done == null && card == null) return Collections.emptyList();
-        List<IslandItem> list = new ArrayList<>(4);
+        Countdowns timers = countdowns(context);
+        finishDue(context);
+        if (!watch.active() && timers.isEmpty() && done == null && card == null) return Collections.emptyList();
+        List<IslandItem> list = new ArrayList<>(6);
         if (done != null) list.add(done);
-        if (timer.active()) list.add(countdownItem(context, timer));
+        boolean numbered = timers.entries().size() > 1;
+        for (Countdowns.Entry e : timers.entries()) list.add(countdownItem(context, e, numbered));
         if (watch.active()) list.add(stopwatchItem(context, watch));
         if (card != null) list.add(card);
         return list;
@@ -90,90 +97,147 @@ public final class Tools {
     }
 
     public static boolean countdownActive(Context context) {
-        return countdown(context).active();
+        return !countdowns(context).isEmpty();
     }
 
     public static boolean countdownRunning(Context context) {
-        return countdown(context).running();
+        return countdowns(context).anyRunning();
     }
 
-    /** Starts a countdown of the given length, replacing any that is running. */
+    /** The running and paused timers, for the settings page. */
+    public static List<Countdowns.Entry> timers(Context context) {
+        return countdowns(context).entries();
+    }
+
+    /** Starts another timer. With three already set, the one closest to its end is replaced. */
     public static void startCountdown(Context context, long length) {
         Context app = context.getApplicationContext();
         dismissDone();
-        countdown(app).start(length, SystemClock.elapsedRealtime(), System.currentTimeMillis(), boot(app));
-        saveCountdown(app);
+        countdowns(app).start(length, SystemClock.elapsedRealtime(), System.currentTimeMillis(), boot(app));
+        saveCountdowns(app);
     }
 
+    public static void toggleCountdown(Context context, int id) {
+        Context app = context.getApplicationContext();
+        Countdowns.Entry e = countdowns(app).find(id);
+        if (e == null) return;
+        e.timer.toggle(SystemClock.elapsedRealtime(), System.currentTimeMillis(), boot(app));
+        saveCountdowns(app);
+    }
+
+    public static void cancelCountdown(Context context, int id) {
+        Context app = context.getApplicationContext();
+        countdowns(app).cancel(id);
+        saveCountdowns(app);
+    }
+
+    /** Pauses or resumes every timer together, as the settings page's single button does. */
     public static void toggleCountdown(Context context) {
         Context app = context.getApplicationContext();
-        countdown(app).toggle(SystemClock.elapsedRealtime(), System.currentTimeMillis(), boot(app));
-        saveCountdown(app);
+        Countdowns set = countdowns(app);
+        boolean pause = set.anyRunning();
+        long now = SystemClock.elapsedRealtime();
+        for (Countdowns.Entry e : set.entries()) {
+            if (pause) e.timer.pause(now);
+            else e.timer.resume(now, System.currentTimeMillis(), boot(app));
+        }
+        saveCountdowns(app);
     }
 
     public static void cancelCountdown(Context context) {
         Context app = context.getApplicationContext();
-        countdown(app).cancel();
-        saveCountdown(app);
+        countdowns(app).cancelAll();
+        saveCountdowns(app);
     }
 
     static void dismissDone() {
         main.removeCallbacks(hideDone);
+        TimerAlarm.clearDone(app);
         if (done == null) return;
         done = null;
         IslandHub.refresh();
     }
 
-    private static Countdown countdown(Context context) {
-        if (countdown == null) {
-            countdown = Countdown.load(IslandConfig.prefs(context).getString(COUNTDOWN, null),
+    private static Countdowns countdowns(Context context) {
+        if (countdowns == null) {
+            SharedPreferences prefs = IslandConfig.prefs(context);
+            countdowns = Countdowns.load(prefs.getString(COUNTDOWNS, null), prefs.getString(COUNTDOWN, null),
                     SystemClock.elapsedRealtime(), System.currentTimeMillis(), boot(context));
-            schedule();
+            if (prefs.contains(COUNTDOWN)) {
+                prefs.edit().remove(COUNTDOWN).putString(COUNTDOWNS, countdowns.save()).apply();
+            }
+            schedule(context);
         }
-        return countdown;
+        return countdowns;
     }
 
-    private static void saveCountdown(Context context) {
+    private static void saveCountdowns(Context context) {
         SharedPreferences.Editor edit = IslandConfig.prefs(context).edit();
-        if (countdown.active()) edit.putString(COUNTDOWN, countdown.save());
-        else edit.remove(COUNTDOWN);
+        if (!countdowns.isEmpty()) edit.putString(COUNTDOWNS, countdowns.save());
+        else edit.remove(COUNTDOWNS);
         edit.apply();
-        schedule();
+        schedule(context);
         IslandHub.refresh();
     }
 
-    /** Wakes the island at the countdown's end while the process runs. Sleep can delay it. */
-    private static void schedule() {
+    /**
+     * Wakes the island at the earliest end. While the process runs a handler does it; an alarm
+     * covers sleep and process death, exact when the person allowed exact alarms, else best effort.
+     */
+    private static void schedule(Context context) {
         main.removeCallbacks(finish);
-        if (countdown == null || !countdown.running()) return;
-        long left = countdown.remaining(SystemClock.elapsedRealtime());
+        long end = countdowns == null ? -1 : countdowns.nextEnd();
+        TimerAlarm.schedule(context, end);
+        if (end < 0) return;
+        long left = Math.max(0L, end - SystemClock.elapsedRealtime());
         main.postAtTime(finish, SystemClock.uptimeMillis() + left + 20L);
     }
 
-    private static void finishCountdown(Context context) {
-        doneLength = countdown.span();
-        countdown.cancel();
-        SharedPreferences.Editor edit = IslandConfig.prefs(context).edit();
-        edit.remove(COUNTDOWN).apply();
-        main.removeCallbacks(finish);
+    /** Sets the alarm again after exact alarm access changes. */
+    public static void rescheduleTimers(Context context) {
+        Context appContext = context.getApplicationContext();
+        countdowns(appContext);
+        schedule(appContext);
+    }
+
+    /** Called by the alarm: finishes due timers even when the island's service is not running. */
+    static void alarmFired(Context context) {
+        Context appContext = context.getApplicationContext();
+        if (app == null) app = appContext;
+        if (finishDue(appContext)) IslandHub.refresh();
+        else schedule(appContext);
+    }
+
+    private static boolean finishDue(Context context) {
+        List<Countdowns.Entry> finished = countdowns(context).takeFinished(SystemClock.elapsedRealtime());
+        if (finished.isEmpty()) return false;
+        Countdowns.Entry last = finished.get(finished.size() - 1);
+        doneLength = last.timer.span();
+        doneCount = finished.size();
+        saveCountdowns(context);
         done = doneItem(context);
         main.removeCallbacks(hideDone);
         main.postDelayed(hideDone, DONE_SHOWN);
-        vibrate(context);
+        TimerAlarm.finished(context, doneLength, doneCount);
+        return true;
     }
 
-    private static IslandItem countdownItem(Context context, Countdown timer) {
+    private static IslandItem countdownItem(Context context, Countdowns.Entry entry, boolean numbered) {
+        Countdown timer = entry.timer;
         long now = SystemClock.elapsedRealtime();
-        IslandItem.Builder b = new IslandItem.Builder(COUNTDOWN_ID, IslandItem.TIMER)
-                .title(context.getString(R.string.countdown))
+        String id = COUNTDOWN_ID + (entry.id == 0 ? "" : ":" + entry.id);
+        int number = entry.id;
+        IslandItem.Builder b = new IslandItem.Builder(id, IslandItem.TIMER)
+                .title(numbered ? context.getString(R.string.countdown_length, Stopwatch.format(timer.span()))
+                        : context.getString(R.string.countdown))
                 .packageName(context.getPackageName())
                 .open(openApp(context))
                 .span(timer.span())
                 .action(new IslandItem.Action(context.getString(timer.running() ? R.string.pause : R.string.resume),
                         timer.running() ? IslandItem.Action.PAUSE : IslandItem.Action.RESUME, null,
-                        () -> toggleCountdown(context), COUNTDOWN_ID + ":toggle"))
+                        () -> toggleCountdown(context, number), id + ":toggle"))
                 .action(new IslandItem.Action(context.getString(R.string.countdown_cancel), IslandItem.Action.CANCEL,
-                        null, () -> cancelCountdown(context), COUNTDOWN_ID + ":cancel"));
+                        null, () -> cancelCountdown(context, number), id + ":cancel"));
         if (timer.running()) b.clock(now + timer.remaining(now), true);
         else {
             b.subtitle(context.getString(R.string.countdown_paused, Stopwatch.format(timer.remaining(now) + 999L)));
@@ -184,9 +248,12 @@ public final class Tools {
 
     private static IslandItem doneItem(Context context) {
         long length = doneLength;
+        String subtitle = context.getString(R.string.countdown_length, Stopwatch.format(length));
+        if (doneCount > 1) subtitle = context.getResources().getQuantityString(R.plurals.countdowns_done,
+                doneCount, doneCount);
         return new IslandItem.Builder(DONE_ID, IslandItem.SYSTEM)
                 .title(context.getString(R.string.countdown_done))
-                .subtitle(context.getString(R.string.countdown_length, Stopwatch.format(length)))
+                .subtitle(subtitle)
                 .packageName(context.getPackageName())
                 .accent(0xFFFF9F0A)
                 .symbol(IslandItem.SYMBOL_BELL, SystemClock.uptimeMillis())
@@ -196,16 +263,6 @@ public final class Tools {
                 .action(new IslandItem.Action(context.getString(R.string.countdown_dismiss), IslandItem.Action.CANCEL,
                         null, Tools::dismissDone, DONE_ID + ":dismiss"))
                 .build();
-    }
-
-    /** Three short pulses, skipped when the ringer is silent. VIBRATE needs no prompt. */
-    private static void vibrate(Context context) {
-        AudioManager audio = context.getSystemService(AudioManager.class);
-        if (audio != null && audio.getRingerMode() == AudioManager.RINGER_MODE_SILENT) return;
-        Vibrator vibrator = context.getSystemService(Vibrator.class);
-        if (vibrator == null || !vibrator.hasVibrator()) return;
-        AudioAttributes alarm = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build();
-        vibrator.vibrate(VibrationEffect.createWaveform(new long[] {0, 160, 110, 160, 110, 220}, -1), alarm);
     }
 
     public static boolean stopwatchActive(Context context) {

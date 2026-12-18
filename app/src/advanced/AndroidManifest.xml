@@ -9,6 +9,12 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Call timing from Android 12: asked for when the feature is turned on. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Caller names and photos on the call card: asked for when that feature is turned on. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Missed and finished call details from the newest call log entry: asked for when turned on. -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <!-- Exact timer alarms: Android 12+ shows it as a special access the person allows in settings. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <application>
         <!-- Lets Shizuku hand its binder to the app. Only Shizuku, which holds this permission, can reach it. -->
         <provider

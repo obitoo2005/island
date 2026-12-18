@@ -56,6 +56,11 @@ public final class Advanced {
         return OptionalEvents.handlesCallEnded();
     }
 
+    /** A caller's contact name and photo, when contact lookup is on and allowed. */
+    public static dev.island.events.CallerInfo caller(Context context, String personUri, String title) {
+        return dev.island.advanced.CallerDetails.lookup(context, personUri, title);
+    }
+
     /** The optional features and their permissions, each with its purpose and its state. */
     static void settings(SettingsActivity screen) {
         screen.section(screen.getString(R.string.optional_section));
@@ -63,6 +68,10 @@ public final class Advanced {
         feature(screen, OptionalEvents.WIFI, R.string.optional_wifi, R.string.optional_wifi_help);
         feature(screen, OptionalEvents.BLUETOOTH, R.string.optional_bluetooth, R.string.optional_bluetooth_help);
         feature(screen, OptionalEvents.CALLS, R.string.optional_calls, R.string.optional_calls_help);
+        feature(screen, dev.island.advanced.CallerDetails.CONTACTS, R.string.optional_contacts,
+                R.string.optional_contacts_help);
+        feature(screen, dev.island.advanced.CallerDetails.CALL_LOG, R.string.optional_call_log,
+                R.string.optional_call_log_help);
         shizuku(screen);
         screen.card.addView(screen.action(screen.getString(R.string.optional_check), screen::recreate));
     }
@@ -127,14 +136,58 @@ public final class Advanced {
         }
     }
 
+    /** Exact timer alarms: on when the person turned them on and Android allows them. */
+    public static final String EXACT_TIMERS = "timer_exact";
+
+    public static boolean exactTimers(Context context) {
+        if (!IslandConfig.prefs(context).getBoolean(EXACT_TIMERS, false)) return false;
+        if (android.os.Build.VERSION.SDK_INT < 31) return true;
+        android.app.AlarmManager alarms = context.getSystemService(android.app.AlarmManager.class);
+        return alarms != null && alarms.canScheduleExactAlarms();
+    }
+
+    /** The exact alarm switch, with Android's own page for the access from Android 12. */
+    static void timerSettings(SettingsActivity screen) {
+        Switch toggle = screen.toggle(screen.getString(R.string.optional_exact_timers), EXACT_TIMERS, false);
+        boolean needsAccess = android.os.Build.VERSION.SDK_INT >= 31;
+        android.app.AlarmManager alarms = screen.getSystemService(android.app.AlarmManager.class);
+        boolean allowed = android.os.Build.VERSION.SDK_INT < 31 || alarms != null && alarms.canScheduleExactAlarms();
+        toggle.setOnCheckedChangeListener((button, on) -> {
+            IslandConfig.prefs(screen).edit().putBoolean(EXACT_TIMERS, on).apply();
+            if (on && !allowed) openExactAlarmAccess(screen);
+            Tools.rescheduleTimers(screen);
+            screen.recreate();
+        });
+        screen.note(screen.getString(R.string.optional_exact_timers_help) + "\n" + screen.getString(
+                !needsAccess ? R.string.optional_no_prompt
+                        : allowed ? R.string.optional_allowed : R.string.optional_exact_not_allowed));
+        if (needsAccess && !allowed && IslandConfig.prefs(screen).getBoolean(EXACT_TIMERS, false)) {
+            screen.card.addView(screen.action(screen.getString(R.string.optional_exact_open),
+                    () -> openExactAlarmAccess(screen)));
+        }
+    }
+
+    private static void openExactAlarmAccess(SettingsActivity screen) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return;
+        try {
+            screen.startActivity(new android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    android.net.Uri.parse("package:" + screen.getPackageName())));
+        } catch (RuntimeException unavailable) {
+            android.widget.Toast.makeText(screen, R.string.optional_exact_unavailable,
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
     /** A denied permission turns its feature back off, so nothing waits on it. */
     static void permissionResult(SettingsActivity screen) {
-        for (String key : new String[] {OptionalEvents.BLUETOOTH, OptionalEvents.CALLS}) {
+        for (String key : new String[] {OptionalEvents.BLUETOOTH, OptionalEvents.CALLS,
+                dev.island.advanced.CallerDetails.CONTACTS, dev.island.advanced.CallerDetails.CALL_LOG}) {
             String permission = OptionalEvents.permissionFor(key);
             if (permission != null && !OptionalEvents.granted(screen, permission)) {
                 IslandConfig.prefs(screen).edit().putBoolean(key, false).apply();
             }
         }
+        dev.island.advanced.CallerDetails.forget();
         OptionalEvents.refresh(screen);
     }
 }

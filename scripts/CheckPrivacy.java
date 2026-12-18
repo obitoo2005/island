@@ -32,9 +32,13 @@ final class CheckPrivacy {
             "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.BLUETOOTH",
             "android.permission.BLUETOOTH_CONNECT",
-            "android.permission.READ_PHONE_STATE");
+            "android.permission.READ_PHONE_STATE",
+            "android.permission.READ_CONTACTS",
+            "android.permission.READ_CALL_LOG",
+            "android.permission.SCHEDULE_EXACT_ALARM");
     /** Where Shizuku and the process API may appear in the Advanced build, and nowhere else. */
     private static final String SHIZUKU_FILE = "app/src/advanced/java/dev/island/advanced/ShizukuLink.java";
+    private static final String CALLER_FILE = "app/src/advanced/java/dev/island/advanced/CallerDetails.java";
     private static final String READER_FILE = "app/src/advanced/java/dev/island/advanced/UnlockReader.java";
     private static final Set<String> COMMANDS = Set.of(
             "new ProcessBuilder(UnlockSignals.command(since))",
@@ -52,6 +56,7 @@ final class CheckPrivacy {
             "findAccessibilityNodeInfosByText", "findAccessibilityNodeInfosByViewId", "event.getText()",
             "Runtime.getRuntime", "ProcessBuilder", "rikka.shizuku", "\"su\"",
             "openCamera", "CameraDevice", "SpeechRecognizer", "LocationManager",
+            "ContactsContract", "CallLog.Calls",
     };
 
     private static final List<String> failures = new ArrayList<>();
@@ -141,7 +146,7 @@ final class CheckPrivacy {
         for (String permission : requested) {
             check(ADVANCED_ALLOWED.contains(permission), "Unreviewed Advanced permission " + permission);
         }
-        for (String forbidden : new String[] {"INTERNET", "READ_CALL_LOG", "READ_CONTACTS", "ACCESS_FINE_LOCATION",
+        for (String forbidden : new String[] {"INTERNET", "USE_EXACT_ALARM", "WRITE_CALL_LOG", "WRITE_CONTACTS", "ACCESS_FINE_LOCATION",
                 "READ_LOGS", "RECORD_AUDIO", "CAMERA", "SYSTEM_ALERT_WINDOW", "QUERY_ALL_PACKAGES"}) {
             check(!manifest.contains("android.permission." + forbidden), "Advanced build must not request " + forbidden);
         }
@@ -168,7 +173,9 @@ final class CheckPrivacy {
                 for (String bad : FORBIDDEN_CODE) {
                     boolean shizuku = bad.equals("rikka.shizuku") && name.equals(SHIZUKU_FILE);
                     boolean process = bad.equals("ProcessBuilder") && name.equals(READER_FILE);
-                    if (!shizuku && !process) check(!code.contains(bad), name + " uses " + bad);
+                    boolean caller = (bad.equals("ContactsContract") || bad.equals("CallLog.Calls"))
+                            && name.equals(CALLER_FILE);
+                    if (!shizuku && !process && !caller) check(!code.contains(bad), name + " uses " + bad);
                 }
                 if (name.equals(READER_FILE)) {
                     Matcher call = Pattern.compile("new ProcessBuilder\\([^;]*?\\)(?=\\s*\\.)").matcher(code);
@@ -180,6 +187,24 @@ final class CheckPrivacy {
                     check(count == COMMANDS.size(), "The unlock reader must run exactly its two reviewed commands");
                     check(!code.contains("FileOutputStream") && !code.contains("FileWriter"),
                             "The unlock reader must not write files");
+                }
+                // Contacts and the call log are read in one reviewed class, by single lookups only.
+                boolean callerFile = name.equals(CALLER_FILE);
+                for (String api : new String[] {"ContactsContract", "CallLog"}) {
+                    if (!callerFile) check(!code.contains(api), name + " uses " + api + " outside the caller lookup");
+                }
+                if (callerFile) {
+                    check(!code.contains("Contacts.CONTENT_URI") && !code.contains("Phone.CONTENT_URI")
+                                    && !code.contains("Data.CONTENT_URI"),
+                            "The caller lookup must not query the whole address book");
+                    check(!code.contains(".insert(") && !code.contains(".update(") && !code.contains(".delete("),
+                            "The caller lookup must not change contacts or the call log");
+                    Matcher query = Pattern.compile("CallLog\\.Calls\\.CONTENT_URI\\.buildUpon\\(\\)\\s*"
+                            + "\\.appendQueryParameter\\(CallLog\\.Calls\\.LIMIT_PARAM_KEY").matcher(code);
+                    int limited = 0;
+                    while (query.find()) limited++;
+                    int all = code.split("CallLog\\.Calls\\.CONTENT_URI", -1).length - 1;
+                    check(all > 0 && limited == all, "Every call log query must carry a row limit");
                 }
                 Matcher log = LOG.matcher(code);
                 while (log.find()) check(false, name + " must not write to the log");
