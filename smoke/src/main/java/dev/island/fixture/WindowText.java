@@ -16,11 +16,31 @@ import android.view.accessibility.AccessibilityWindowInfo;
 final class WindowText {
     private WindowText() {}
 
+    // Test APK only. Export exactly the fields used by the host assertions and tap helper.
+    private static void append(StringBuilder xml, AccessibilityNodeInfo node, int depth) {
+        if (node == null || depth > 60 || xml.length() > 200000) return;
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        if (!node.isPassword() && node.isVisibleToUser() && !r.isEmpty()) {
+            xml.append("<node text=\"").append(escape(node.getText()))
+                    .append("\" resource-id=\"").append(escape(node.getViewIdResourceName()))
+                    .append("\" content-desc=\"").append(escape(node.getContentDescription()))
+                    .append("\" class=\"").append(escape(node.getClassName()))
+                    .append("\" bounds=\"[").append(r.left).append(',').append(r.top)
+                    .append("][").append(r.right).append(',').append(r.bottom).append("]\"/>");
+        }
+        for (int i = 0; i < node.getChildCount(); i++) append(xml, node.getChild(i), depth + 1);
+    }
+
+    private static String escape(CharSequence value) {
+        return value == null ? "" : android.text.TextUtils.htmlEncode(value.toString().replace('\n', ' ').replace('\r', ' '));
+    }
+
     static String list(UiAutomation ui, String find) {
         StringBuilder text = new StringBuilder();
         try {
             AccessibilityServiceInfo info = ui.getServiceInfo();
-            info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            info.flags |= AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
             ui.setServiceInfo(info);
             try {
                 ui.waitForIdle(300, 2_000);
@@ -33,6 +53,16 @@ final class WindowText {
             for (AccessibilityWindowInfo window : ui.getWindows()) {
                 window.getBoundsInScreen(bounds);
                 AccessibilityNodeInfo root = window.getRoot();
+                if ("@xml".equals(find)) {
+                    if (root != null && (window.isFocused() || window.isActive())
+                            && window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION
+                            && "dev.island.astra".contentEquals(String.valueOf(root.getPackageName()))) {
+                        StringBuilder xml = new StringBuilder("<hierarchy>");
+                        append(xml, root, 0);
+                        return "\n" + xml.append("</hierarchy>") + "\n";
+                    }
+                    continue;
+                }
                 boolean has = root != null && !find.isEmpty() && !root.findAccessibilityNodeInfosByText(find).isEmpty();
                 found |= has;
                 text.append("window id=").append(window.getId()).append(" type=").append(window.getType())

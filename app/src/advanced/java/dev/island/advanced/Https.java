@@ -21,7 +21,7 @@ public final class Https {
     /** Every host the app may contact. Adding one is a deliberate review decision. */
     static final Set<String> HOSTS = Set.of("lrclib.net", "api.open-meteo.com", "geocoding-api.open-meteo.com");
     /** Identifies the app, as LRCLIB asks clients to, without anything about the person or the phone. */
-    static final String AGENT = "Andronymic/7.3.0";
+    static final String AGENT = "Andronymic/7.4.0";
     private static final int MAX_BYTES = 512 * 1024;
     private static final int TIMEOUT_MS = 8000;
 

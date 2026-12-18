@@ -73,13 +73,17 @@ adb shell am start -W -n dev.island.astra/dev.island.MainActivity
 mkdir -p previews
 wait_for_screen() {
   for attempt in {1..10}; do
-    adb shell rm -f /sdcard/window.xml
-    # Android 12L can return a null root while a window is still settling; try the compressed
-    # hierarchy too before counting the attempt as a miss.
-    if { adb shell uiautomator dump /sdcard/window.xml 2>&1 | grep -q "null root" &&
-          adb shell uiautomator dump --compressed /sdcard/window.xml >/dev/null; } || true &&
-        adb shell test -s /sdcard/window.xml &&
-        adb exec-out cat /sdcard/window.xml > view.xml &&
+    if [[ "$api" == 32 ]]; then
+      adb shell am instrument -w -e windowText @xml dev.island.fixture/.IslandSmoke |
+        sed -n 's/.*\(<hierarchy>.*<\/hierarchy>\).*/\1/p' > view.xml
+    else
+      adb shell rm -f /sdcard/window.xml
+      if adb shell uiautomator dump /sdcard/window.xml 2>&1 | grep -q "null root"; then
+        adb shell uiautomator dump --compressed /sdcard/window.xml >/dev/null || true
+      fi
+      adb exec-out cat /sdcard/window.xml > view.xml || true
+    fi
+    if test -s view.xml &&
         grep -Fq "$1" view.xml; then
       # Wait for the compositor to present the newly verified view.
       sleep 1
@@ -273,6 +277,23 @@ if [[ -f "$advanced" ]]; then
     echo "The Advanced build holds an optional permission nobody granted"
     exit 1
   fi
+  # Only this disposable emulator is modified. Check process restart after each revocation.
+  pkg=dev.island.astra.advanced
+  grants=(READ_PHONE_STATE READ_CONTACTS READ_CALL_LOG ACCESS_COARSE_LOCATION)
+  if ((api >= 31)); then grants+=(BLUETOOTH_CONNECT); fi
+  for permission in "${grants[@]}"; do
+    for operation in grant revoke grant revoke; do
+      adb shell pm "$operation" "$pkg" "android.permission.$permission"
+      expected=false
+      if [[ "$operation" == grant ]]; then expected=true; fi
+      adb shell dumpsys package "$pkg" > advanced-permissions.txt
+      grep -F "android.permission.$permission: granted=$expected" advanced-permissions.txt
+      adb shell am start -W -n "$pkg/dev.island.MainActivity" > advanced-start.txt
+      grep -F 'Status: ok' advanced-start.txt
+    done
+  done
+  adb logcat -d -b crash > advanced-crash.txt
+  if grep -Fq "$pkg" advanced-crash.txt; then exit 1; fi
   adb uninstall dev.island.astra.advanced
 fi
 
