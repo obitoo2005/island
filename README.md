@@ -1,13 +1,14 @@
-# Andronymic 7.0.3
+# Andronymic 7.1.0
 
-An Android 10+ notification and live activity overlay. This branch, `gpt-persistent`, starts
-from `astra-6.3` at `b76a52c`. The standard package is `dev.island.astra` (build 70003).
+An Android 10+ notification and live activity overlay. This branch, `android10-support`,
+continues 7.0.3 and keeps its sizing exactly. The standard package is `dev.island.astra`
+(build 70100).
 
 ## Install
 
-1. Install **Andronymic-7.0.3.apk** for testing. An update to an existing installation requires
+1. Install **Andronymic-7.1.0.apk** for testing. An update to an existing installation requires
    the same signing key. To keep a differently signed installation, use the separate
-   **Andronymic-Preview-7.0.3.apk** build and grant access to **Andronymic Preview**.
+   **Andronymic-Preview-7.1.0.apk** build and grant access to **Andronymic Preview**.
    Each installation has its own settings. Run only one overlay at a time.
 2. Enable the app. Follow the highlighted **Enable Accessibility** button, select the
    matching installation in Android settings and return.
@@ -44,6 +45,31 @@ return it to Auto, or use **Size and position → Reset size and position** to r
 
 Tap **About** for the installed version, build number, Android version and a summary of
 how Andronymic uses permissions.
+
+## New in 7.1
+
+- **Camera alignment and position.** **Size and position → Pill and position → Position**
+  has **Camera alignment**: Auto, Beside the camera or Below the status bar. Auto keeps the
+  7.0.3 placement. Some phones, most often on Android 10 and 11, report a camera area that
+  covers the whole status bar, so Auto put the island below it. **Beside the camera** keeps
+  it on the camera row. The vertical and horizontal offsets now move in 0.1 dp steps, reach
+  the top of the screen and go up to 160 dp down. Tap a value to type it, or use the arrows.
+  **Reset position** returns only the position to Auto. Sizes are unchanged and saved
+  positions keep their meaning.
+- **Motion.** **Appearance → Motion style** sets speed and bounce together: Native, Fluid,
+  Elastic, Minimal or Reduced motion. **Reduce motion** turns off overshoot, blur and
+  slide while keeping every change visible. Animations stay interruptible and stop drawing
+  when the island is still.
+- **Card material.** **Appearance → Card material** offers OLED black, artwork and app colour,
+  translucent, a simulated frosted look and monochrome. The frosted look is a gradient and a
+  hairline edge, not a blur of what is behind the island. Text and accent colours are lifted
+  to at least 4.5:1 contrast on every material.
+- **Built-in tools.** **Live activities → Built-in tools** starts a stopwatch that shows in
+  the island, keeps counting with the screen off, after the app restarts and after a reboot,
+  and pauses or resets from the expanded card. Turn on **Tap the empty island for tools** to
+  see the time, date, battery, next alarm and shortcuts to the stopwatch, timers and alarms.
+  It is off by default, because while it is on the empty island takes taps. None of this
+  needs a permission or the network.
 
 ## Island controls
 
@@ -178,9 +204,12 @@ bash scripts/test-core.sh
 bash gradlew :app:lintPhoneTest :app:assemblePhoneTest :smoke:assembleDebug
 ```
 
-Pull requests targeting `astra-6.3` or `gpt-persistent` run the core regression tests.
-Ordinary pushes skip hosted jobs. Include `[build-apk]` in the head commit message only
-when you want Actions to build and lint. The hosted runner uses a temporary test signing key.
+Pushes to `android10-support` run the core regression tests, which include the privacy
+checks in `scripts/CheckPrivacy.java`, Android Lint and a release build. The build job
+verifies the APK signature, minimum SDK 29 and the exact permission list, and writes
+SHA-256 checksums. Pull requests run the core tests. On other branches, include
+`[build-apk]` in the head commit message to build and lint. The hosted runner uses a
+temporary test signing key.
 
 For the device smoke test, use an unlocked test phone with both grants, **All** notification mode,
 quick replies on, the activity switcher off, no demo playing and Do Not Disturb off. The fixture posts a timer and message, checks swipe, duplicate and tap
@@ -196,8 +225,9 @@ Manual checks should include real player and messaging apps, unusual camera outl
 large fonts and OEM full-screen behavior. The emulator fixture uses synthetic notifications
 and a local reply receiver.
 
-Include `[device-test]` in a push commit message to run the smoke test on a fresh Android 14
-emulator in Actions after building. The test job also checks that the home and customization
+Include `[device-test]` in a push commit message to run the smoke test on fresh Android 10,
+11 and 14 emulators in Actions after building. You can also start the workflow by hand and
+choose the API levels. The test job also checks that the home and customization
 screens open, checks setup progression and saves screenshots separately. Only the test fixture
 has capture permissions. In CI it uses virtual devices to check indicator priority and clearing
 without reading or saving sensor data. The test also switches between two Android media
@@ -207,4 +237,5 @@ adjustments, screenshots and screen recording. To target the separate Preview in
 a disposable emulator, add `-e preview true` alongside `-e virtualSensors true` in the
 instrumentation command.
 Add `[full-audit]` alongside `[device-test]` to exercise the same APK on Android 12 and 16 as well.
+The walkthrough also starts, checks and resets the built-in stopwatch.
 The guided permission steps and video capture are tested on Android 14. The script is for disposable CI emulators only.

@@ -186,6 +186,18 @@ grep -q 'PASS.*Virtual mic and camera passed' smoke.txt || {
   exit 1
 }
 
+# The built-in stopwatch starts, shows in the island and resets with no extra permission.
+adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
+wait_for_screen "Customize Andronymic"
+tap customize
+wait_for_screen "Live activities"
+tap "Live activities"
+wait_for_screen "Start stopwatch"
+tap "Start stopwatch"
+wait_for_screen "Pause stopwatch" stopwatch
+tap "Reset stopwatch"
+wait_for_screen "Start stopwatch"
+
 # Exercise the real width controls on a synthetic song. The emulator contains no user content.
 adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
 wait_for_screen "Customize Andronymic"

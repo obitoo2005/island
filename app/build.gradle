@@ -10,8 +10,8 @@ android {
         applicationId 'dev.island.astra'
         minSdk 29
         targetSdk 37
-        versionCode 70003
-        versionName '7.0.3'
+        versionCode 70100
+        versionName '7.1.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

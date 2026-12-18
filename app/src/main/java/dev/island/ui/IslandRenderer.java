@@ -134,6 +134,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         else if ("auto_close".equals(key)) scheduleClose();
         else if ("privacy_dots".equals(key) || "mic_square".equals(key) || "stack".equals(key) || "activity_switcher".equals(key)
                 || "lockscreen".equals(key) || "enabled".equals(key) || "idle".equals(key)) IslandHub.refresh();
+        else if (dev.island.Tools.IDLE.equals(key)) syncTouch();
     }
     private boolean swiping;
     private boolean longFired;
@@ -319,6 +320,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private boolean sameTouchTarget() {
         IslandItem current = onBubble ? secondaryFor(primary()) : primary();
+        if (downItem == null && current == null) {
+            // The idle pill, which takes touches only for its tools card.
+            return downMode == IslandView.IDLE && mode == IslandView.IDLE && idleTools();
+        }
         if (downItem == null || !downItem.sameTarget(current)) return false;
         if (longFired) return true;
         if (downMode != mode) return false;
@@ -580,7 +585,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void syncTouch() {
-        if (privateMode || mode == IslandView.HIDDEN || mode == IslandView.IDLE || !canvasAttached) {
+        if (privateMode || mode == IslandView.HIDDEN || !canvasAttached
+                || mode == IslandView.IDLE && !idleTools()) {
             removeTouch();
             return;
         }
@@ -954,7 +960,20 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
     }
 
+    /** The idle pill takes touches only when the user turned on its tools card. */
+    private boolean idleTools() {
+        return preferences.getBoolean(dev.island.Tools.IDLE, false) && present && !privateMode
+                && IslandConfig.unlocked(context) && !IslandConfig.privateSharing(context);
+    }
+
     private void tap(float x, float y) {
+        if (mode == IslandView.IDLE) {
+            if (!idleTools() || !items.isEmpty()) return;
+            dev.island.Tools.showCard(context);
+            int at = indexOf(dev.island.Tools.CARD_ID);
+            if (at >= 0) expand(items.get(at));
+            return;
+        }
         if (mode == IslandView.EXPANDED) {
             IslandView.Hit hit = canvas.hitTest(x, y);
             if (hit != null) {
@@ -1066,6 +1085,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         IslandItem item = onBubble ? secondaryFor(primary()) : primary();
         if (item == null) {
+            if (mode == IslandView.IDLE && dy > threshold && dy > Math.abs(dx)) tap(downX, downY);
             return;
         }
         if (IslandItem.ALERT.equals(item.kind) && dy <= -PillBounds.dismissDistance(downY, density)
@@ -1092,6 +1112,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private void collapse() {
         main.removeCallbacks(closePanel);
         IslandItem item = primary();
+        if (item != null && dev.island.Tools.CARD_ID.equals(item.id)) {
+            expanded = false;
+            dev.island.Tools.hideCard();
+            return;
+        }
         if (item != null && IslandItem.ALERT.equals(item.kind)) {
             expanded = false;
             if (item.dismiss != null) {

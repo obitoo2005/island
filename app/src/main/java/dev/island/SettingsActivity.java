@@ -376,6 +376,10 @@ public final class SettingsActivity extends Activity {
     }
 
     private void activities() {
+        stopwatchControls();
+        toggle(getString(R.string.idle_tools), Tools.IDLE, false);
+        note(getString(R.string.idle_tools_help));
+        divider();
         toggle(getString(R.string.stack), "stack", true);
         note(getString(R.string.stack_help));
         card.addView(action(getString(R.string.per_app), () -> apps(AppPicker.Mode.RULES)));
@@ -396,6 +400,23 @@ public final class SettingsActivity extends Activity {
         note(getString(R.string.charge_hint));
         toggle(getString(R.string.ringer_changes), "show_ringer", true);
         toggle(getString(R.string.headphones), "show_headphones", true);
+    }
+
+    /** Start, pause and reset the island's stopwatch from settings. */
+    private void stopwatchControls() {
+        section(getString(R.string.built_in_tools));
+        boolean active = Tools.stopwatchActive(this);
+        boolean running = Tools.stopwatchRunning(this);
+        card.addView(action(getString(running ? R.string.pause_stopwatch
+                : active ? R.string.resume_stopwatch : R.string.start_stopwatch), () -> {
+            Tools.toggleStopwatch(this);
+            recreate();
+        }));
+        if (active) card.addView(action(getString(R.string.reset_stopwatch), () -> {
+            Tools.resetStopwatch(this);
+            recreate();
+        }));
+        note(getString(R.string.stopwatch_help));
     }
 
     private void appearance() {

@@ -108,7 +108,16 @@ public final class IslandHub {
         if (preview != null) {
             renderer.render(preview, true, 0);
         } else {
-            renderer.render(live, livePresent, waiting);
+            List<IslandItem> tools = Tools.items(livePresent && !live.isEmpty());
+            if (tools.isEmpty()) {
+                renderer.render(live, livePresent, waiting);
+            } else {
+                List<IslandItem> all = new java.util.ArrayList<>(live.size() + tools.size());
+                // A call or an alert keeps its place in front; the tools follow live activities.
+                all.addAll(live);
+                all.addAll(tools);
+                renderer.render(all, true, waiting);
+            }
         }
     }
 }

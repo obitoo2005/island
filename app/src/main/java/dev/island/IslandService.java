@@ -66,6 +66,7 @@ public final class IslandService extends AccessibilityService {
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(screen, filter, Context.RECEIVER_NOT_EXPORTED);
             } else registerReceiver(screen, filter);
+            Tools.attach(this);
             IslandHub.attach(renderer);
             dev.island.events.IslandListener.reconnect(this);
             Recovery.clear(this);

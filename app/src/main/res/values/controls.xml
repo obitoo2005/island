@@ -99,4 +99,19 @@
     <string name="build_code">%1$d</string>
     <string name="sample_reply_hint">Try typing here</string>
     <string name="player_unavailable">This player can’t be opened right now.</string>
+    <string name="built_in_tools">Built-in tools</string>
+    <string name="stopwatch">Stopwatch</string>
+    <string name="stopwatch_paused">Paused at %1$s</string>
+    <string name="start_stopwatch">Start stopwatch</string>
+    <string name="pause_stopwatch">Pause stopwatch</string>
+    <string name="resume_stopwatch">Resume stopwatch</string>
+    <string name="reset_stopwatch">Reset stopwatch</string>
+    <string name="stopwatch_help">The stopwatch shows in the island and keeps counting while the screen is off, after the app restarts and after a reboot. It uses no permission.</string>
+    <string name="idle_tools">Tap the empty island for tools</string>
+    <string name="idle_tools_help">Shows the time, date, battery, your next alarm and shortcuts to the stopwatch, timers and alarms. While this is on, the empty island takes taps, so the status bar under it does not.</string>
+    <string name="tools_battery">Battery %1$d%%</string>
+    <string name="tools_charging">Charging %1$d%%</string>
+    <string name="tools_alarm">Alarm %1$s</string>
+    <string name="tools_timers">Timers</string>
+    <string name="tools_alarms">Alarms</string>
 </resources>
