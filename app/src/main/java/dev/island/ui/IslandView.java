@@ -82,6 +82,10 @@ final class IslandView extends View {
         /** Reduce motion: cross-fades only, no overshoot, blur, scale, slide or stretch. */
         boolean reduced;
         boolean glow, shadow, tint, economy;
+        /** Draw music artwork as a spinning record. */
+        boolean vinyl;
+        /** The lyrics folder the user picked, or null when lyrics are off. */
+        String lyricsFolder;
     }
 
     static final class Hit {
@@ -152,6 +156,10 @@ final class IslandView extends View {
         long mediaRemainingSecond = -1;
         String mediaTime = "";
         String mediaRemaining = "--:--";
+        dev.island.events.Lyrics lyrics;
+        String lyricsTitle, lyricsArtist;
+        int lyricIndex = -2;
+        String lyric = "";
 
         Layer(IslandItem item, int mode, RectF frame, long born, long delay) {
             this.item = item;
@@ -1397,9 +1405,13 @@ final class IslandView extends View {
         label.setTextAlign(Paint.Align.LEFT);
         canvas.drawText(layer.title, tx, ay + 22f * s, label);
         body.setTextSize(16f * s * Math.min(1.18f, m.typeScale));
-        paint(body, SECONDARY, a);
         body.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText(layer.subtitle, tx, ay + 43f * s, body);
+        long position = scrubPosition >= 0 && item == primary ? scrubPosition : position(item);
+        // The current lyric line takes the artist's place while it shows; between lines and in
+        // instrumental breaks the artist returns.
+        String lyric = lyric(layer, position, f.right - p - 38f * s - tx);
+        paint(body, lyric.isEmpty() ? SECONDARY : WHITE, a);
+        canvas.drawText(lyric.isEmpty() ? layer.subtitle : lyric, tx, ay + 43f * s, body);
         if (!layer.output.isEmpty()) {
             body.setTextSize(13f * s * m.typeScale);
             paint(body, accent(item), a);
@@ -1409,7 +1421,6 @@ final class IslandView extends View {
 
         float py = f.top + player.seekY;
         long duration = item.duration;
-        long position = scrubPosition >= 0 && item == primary ? scrubPosition : position(item);
         long second = position / 1000L;
         long remainingSecond = duration > 0 ? (duration - position + 999L) / 1000L : -1L;
         if (layer.mediaSecond != second) {
@@ -1435,6 +1446,31 @@ final class IslandView extends View {
             canvas.drawCircle(start + player.seekSpan(f.width()) * position / duration, py,
                     (scrubPosition < 0 ? 4f : 7f) * s, fill);
         }
+    }
+
+    /** The lyric line at this position, fitted to the width, or "" when there is none to show. */
+    private String lyric(Layer layer, long position, float width) {
+        IslandItem item = layer.item;
+        if (m.lyricsFolder == null) {
+            layer.lyrics = null;
+            return "";
+        }
+        if (!item.title.equals(layer.lyricsTitle) || !item.subtitle.equals(layer.lyricsArtist)) {
+            layer.lyricsTitle = item.title;
+            layer.lyricsArtist = item.subtitle;
+            layer.lyrics = null;
+        }
+        if (layer.lyrics == null) {
+            layer.lyrics = dev.island.events.LyricsStore.find(getContext(), m.lyricsFolder, item.title, item.subtitle);
+            layer.lyricIndex = -2;
+            if (layer.lyrics == null) return "";
+        }
+        int index = layer.lyrics.lineAt(position);
+        if (index != layer.lyricIndex) {
+            layer.lyricIndex = index;
+            layer.lyric = index < 0 ? "" : fit(layer.lyrics.text(index), body, width);
+        }
+        return layer.lyric;
     }
 
     private void drawExpandedTimer(Canvas canvas, Layer layer, float a) {
@@ -1947,6 +1983,10 @@ final class IslandView extends View {
             };
         }
         Bitmap bitmap = item.artwork;
+        if (m.vinyl && IslandItem.MEDIA.equals(item.kind) && bitmap != null && !bitmap.isRecycled()) {
+            vinyl(canvas, layer, bitmap, x, y, size, a);
+            return;
+        }
         if (bitmap != null && !bitmap.isRecycled()) {
             if (layer.shaderSource != bitmap) {
                 layer.shaderSource = bitmap;
@@ -1971,6 +2011,40 @@ final class IslandView extends View {
             float g = size * 0.62f;
             glyphs.draw(canvas, Glyphs.NOTE, x + (size - g) / 2f, y + (size - g) / 2f, g, accent(item), a);
         }
+    }
+
+    /**
+     * Artwork as the label of a record. It turns with playback (one turn every four seconds of
+     * music), so it stops when the music pauses and adds no drawing of its own: the player already
+     * redraws while music plays. Reduced motion and battery saving keep it still.
+     */
+    private void vinyl(Canvas canvas, Layer layer, Bitmap bitmap, float x, float y, float size, float a) {
+        float cx = x + size / 2f, cy = y + size / 2f, r = size / 2f;
+        paint(fill, 0xff0d0d0f, a);
+        canvas.drawCircle(cx, cy, r, fill);
+        line.setStrokeWidth(Math.max(.6f, size * .012f));
+        paint(line, 0x2effffff, a);
+        for (float groove = .9f; groove > .66f; groove -= .08f) canvas.drawCircle(cx, cy, r * groove, line);
+        float label = r * .62f;
+        float turn = m.reduced || m.economy ? 0f : (position(layer.item) % 4_000L) * (360f / 4_000f);
+        if (layer.shaderSource != bitmap) {
+            layer.shaderSource = bitmap;
+            layer.shader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        }
+        float scale = 2f * label / Math.min(bitmap.getWidth(), bitmap.getHeight());
+        matrix.setScale(scale, scale);
+        matrix.postTranslate(cx - bitmap.getWidth() * scale / 2f, cy - bitmap.getHeight() * scale / 2f);
+        matrix.postRotate(turn, cx, cy);
+        layer.shader.setLocalMatrix(matrix);
+        art.setShader(layer.shader);
+        art.setAlpha(Math.round(255f * a));
+        canvas.drawCircle(cx, cy, label, art);
+        art.setShader(null);
+        // A light rim on the disc and the spindle hole, drawn last so they stay still.
+        paint(line, 0x44ffffff, a);
+        canvas.drawCircle(cx, cy, r - line.getStrokeWidth() / 2f, line);
+        paint(fill, 0xff0d0d0f, a);
+        canvas.drawCircle(cx, cy, Math.max(1f, r * .07f), fill);
     }
 
     private void symbol(Canvas canvas, IslandItem item, float x, float y, float size, int color, float a) {

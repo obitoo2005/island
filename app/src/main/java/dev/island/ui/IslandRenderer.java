@@ -882,6 +882,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.shadow = preferences.getBoolean("look_shadow", false);
         next.tint = preferences.getBoolean("look_tint", true);
         next.rounding = preferences.getInt("look_corners", 2);
+        next.vinyl = preferences.getBoolean("look_vinyl", false);
+        next.lyricsFolder = dev.island.events.LyricsStore.folder(preferences);
         next.economy = preferences.getBoolean("look_economy", false)
                 || context.getSystemService(android.os.PowerManager.class).isPowerSaveMode();
         next.compactScale = Math.min(s, h / 33f);

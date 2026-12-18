@@ -149,6 +149,17 @@
     <string name="shadow">Soft shadow</string>
     <string name="music_tint">Tint player with album colors</string>
     <string name="rounding">Artwork corners</string>
+    <string name="search_settings">Search settings</string>
+    <string name="search_result">%1$s · %2$s</string>
+    <string name="search_none">No setting matches that.</string>
+    <string name="vinyl">Vinyl artwork</string>
+    <string name="vinyl_help">Shows album art as a record that turns while music plays and stops when it pauses. Reduce motion and battery saving keep it still.</string>
+    <string name="lyrics">Lyrics from a folder</string>
+    <string name="lyrics_help">Shows the current line of synced lyrics in place of the artist. Pick a folder of .lrc files named \"Artist - Title.lrc\" or \"Title.lrc\". Andronymic reads only that folder, on this phone, and never downloads lyrics.</string>
+    <string name="lyrics_folder_now">Reading .lrc files from %1$s. Andronymic reads only this folder and never downloads lyrics.</string>
+    <string name="lyrics_choose">Choose lyrics folder</string>
+    <string name="lyrics_stop">Stop using this folder</string>
+    <string name="lyrics_unavailable">This phone has no folder picker Andronymic can use.</string>
     <string-array name="corners">
         <item>Square</item>
         <item>Soft</item>

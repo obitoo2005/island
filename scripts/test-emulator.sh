@@ -144,7 +144,13 @@ tap All
 wait_for_screen "Show a card for every eligible alert"
 adb shell input keyevent KEYCODE_BACK
 wait_for_screen "Size and position"
-adb shell input keyevent KEYCODE_BACK
+# Search finds a setting on another page and opens that page at it.
+tap settings_search
+adb shell input text vinyl
+wait_for_screen "Vinyl artwork · Music player" search
+tap "Vinyl artwork · Music player"
+wait_for_screen "Lyrics from a folder" search-result
+adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
 wait_for_screen "Customize Andronymic"
 return_to_andronymic() {
   adb shell input keyevent KEYCODE_BACK
@@ -298,3 +304,28 @@ adb shell input swipe "$x" "$y" "$x" "$y" 660
 sleep 2
 adb exec-out screencap -p > previews/player.png
 test -s previews/player.png
+
+# Performance on this emulator, recorded for review and never used to pass or fail the run.
+# Emulators draw in software on shared CI machines, so these figures compare work done
+# (frames drawn while moving and while still) rather than a phone's real frame times.
+perf="previews/performance-api$api.txt"
+measure() {
+  adb shell dumpsys gfxinfo dev.island.astra reset > /dev/null || true
+  sleep 5
+  {
+    echo "== $1 (5 seconds)"
+    adb shell dumpsys gfxinfo dev.island.astra | grep -E 'Total frames rendered|Janky frames|percentile' || true
+  } >> "$perf"
+}
+measure "Expanded player, music preview playing"
+if wait_for_screen "Stop preview" && tap "Stop preview"; then
+  sleep 4
+  measure "Nothing playing, island still"
+else
+  echo "== The preview could not be stopped from this screen, so no still measurement" >> "$perf"
+fi
+{
+  echo "== Memory"
+  adb shell dumpsys meminfo dev.island.astra | grep -E 'TOTAL PSS|TOTAL:|Native Heap|Java Heap|Graphics' || true
+} >> "$perf"
+cat "$perf"

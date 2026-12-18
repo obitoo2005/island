@@ -100,6 +100,7 @@
     <string name="state_hidden">Ready. The island appears when an activity starts.</string>
     <string name="use_access">Enable Accessibility to try the preview.</string>
     <item name="settings_page" type="id"/>
+    <item name="settings_search" type="id"/>
     <string name="test_haptics">Test haptics</string>
     <string name="width_auto">Auto · %1$d%%</string>
     <string name="width_manual">%1$d%%  ↺</string>

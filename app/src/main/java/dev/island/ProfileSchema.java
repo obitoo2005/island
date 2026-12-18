@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
 final class ProfileSchema {
     private static final Set<String> FLAGS = Set.of("idle", "previews", "quick_replies", "group_count",
             "privacy_dots", "mic_square", "lockscreen", "schedule", "shape_custom_cards", "media_actions",
-            "output", "look_economy", "look_tint", "stack", "charge_estimate", "show_charging",
+            "output", "look_economy", "look_tint", "look_vinyl", "stack", "charge_estimate", "show_charging",
             "show_ringer", "show_headphones", "look_glow", "look_shadow", "haptics", "event_haptics",
             "reverse_swipe", "landscape", "activity_switcher", "look_reduce", "idle_tools",
             "show_system", "event_dnd", "event_battery_low", "event_battery_full", "event_unplugged",

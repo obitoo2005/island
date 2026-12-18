@@ -22,6 +22,7 @@ import java.util.Collections;
 
 /** Framework-only settings. Changes are published immediately to both services. */
 public final class SettingsActivity extends Activity {
+    private static final int LYRICS_FOLDER = 6107;
     private static final int WHITE = 0xfff6f7f4, MUTED = 0xffb8bfbd, MINT = 0xffc1ed9d;
     private SharedPreferences prefs;
     LinearLayout page, card;
@@ -73,6 +74,7 @@ public final class SettingsActivity extends Activity {
         newCard();
         switch (screen) {
             case HOME:
+                search();
                 link(Screen.NOTIFICATIONS, R.drawable.ic_messages);
                 link(Screen.REPLIES, R.drawable.ic_reply);
                 link(Screen.SIZING, R.drawable.ic_size);
@@ -103,6 +105,82 @@ public final class SettingsActivity extends Activity {
                 profiles.show();
                 break;
         }
+        String find = getIntent().getStringExtra("find");
+        if (find != null) page.post(() -> reveal(scroll, find));
+    }
+
+    /** A search box on the home page that finds any setting by its name or its page's name. */
+    private void search() {
+        android.widget.EditText box = new android.widget.EditText(this);
+        box.setId(R.id.settings_search);
+        box.setSingleLine();
+        box.setHint(R.string.search_settings);
+        box.setTextColor(WHITE);
+        box.setHintTextColor(MUTED);
+        box.setMinHeight(dp(52));
+        box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        box.setCompoundDrawablePadding(dp(10));
+        page.addView(box, page.indexOfChild(card));
+        LinearLayout results = column();
+        results.setBackgroundResource(R.drawable.card);
+        results.setPadding(dp(18), dp(10), dp(18), dp(14));
+        results.setVisibility(View.GONE);
+        page.addView(results, page.indexOfChild(card));
+        int first = page.indexOfChild(card);
+        box.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { }
+            @Override public void afterTextChanged(android.text.Editable text) {
+                String query = text.toString().trim().toLowerCase(java.util.Locale.getDefault());
+                boolean searching = !query.isEmpty();
+                results.setVisibility(searching ? View.VISIBLE : View.GONE);
+                for (int i = first; i < page.getChildCount(); i++) page.getChildAt(i).setVisibility(searching ? View.GONE : View.VISIBLE);
+                results.removeAllViews();
+                if (!searching) return;
+                java.util.Set<String> shown = new java.util.HashSet<>();
+                for (Object[] entry : SettingsIndex.ENTRIES) {
+                    String label = getString((Integer) entry[0]);
+                    Screen screen = Screen.valueOf((String) entry[1]);
+                    String where = title(screen);
+                    if (label.contains("%") || !shown.add(label + '\n' + where)) continue;
+                    String lower = label.toLowerCase(java.util.Locale.getDefault());
+                    if (!lower.contains(query) && !where.toLowerCase(java.util.Locale.getDefault()).contains(query)) continue;
+                    Button row = action(getString(R.string.search_result, label, where), () -> startActivity(
+                            new Intent(SettingsActivity.this, SettingsActivity.class)
+                                    .putExtra("screen", screen.name()).putExtra("find", label)));
+                    results.addView(row);
+                    if (results.getChildCount() >= 25) break;
+                }
+                if (results.getChildCount() == 0) {
+                    results.addView(text(getString(R.string.search_none), 15, MUTED, false));
+                }
+            }
+        });
+    }
+
+    /** Scrolls to the setting a search opened, and marks it briefly. */
+    private void reveal(ScrollView scroll, String label) {
+        View match = find(page, label);
+        if (match == null) return;
+        int top = 0;
+        for (View v = match; v != null && v != page; v = (View) v.getParent()) top += v.getTop();
+        scroll.smoothScrollTo(0, Math.max(0, top - dp(96)));
+        android.graphics.drawable.Drawable before = match.getBackground();
+        match.setBackgroundColor(0x3346d39a);
+        match.postDelayed(() -> match.setBackground(before), 1600);
+        match.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED);
+    }
+
+    private static View find(View view, String label) {
+        if (view instanceof TextView && ((TextView) view).getText().toString().startsWith(label)) return view;
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = find(group.getChildAt(i), label);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private void link(Screen target, int icon) {
@@ -376,6 +454,50 @@ public final class SettingsActivity extends Activity {
         note(getString(R.string.economy_help));
         toggle(getString(R.string.music_tint), "look_tint", true);
         choice(R.string.rounding, "look_corners", R.array.corners, 2, 0);
+        toggle(getString(R.string.vinyl), "look_vinyl", false);
+        note(getString(R.string.vinyl_help));
+        lyricsOptions();
+    }
+
+    /** Local lyrics: one folder the user picks, read through Android's picker with no storage permission. */
+    private void lyricsOptions() {
+        Switch lyrics = toggle(getString(R.string.lyrics), dev.island.events.LyricsStore.ENABLED, false);
+        lyrics.setOnCheckedChangeListener((button, on) -> {
+            if (on && prefs.getString(dev.island.events.LyricsStore.FOLDER, null) == null) {
+                button.setChecked(false);
+                chooseLyricsFolder();
+                return;
+            }
+            prefs.edit().putBoolean(dev.island.events.LyricsStore.ENABLED, on).apply();
+            if (!on) dev.island.events.LyricsStore.forget();
+        });
+        String folder = prefs.getString(dev.island.events.LyricsStore.FOLDER, null);
+        note(folder == null ? getString(R.string.lyrics_help)
+                : getString(R.string.lyrics_folder_now, android.net.Uri.decode(android.net.Uri.parse(folder).getLastPathSegment())));
+        card.addView(action(getString(R.string.lyrics_choose), this::chooseLyricsFolder));
+        if (folder != null) card.addView(action(getString(R.string.lyrics_stop), this::stopLyrics));
+    }
+
+    private void chooseLyricsFolder() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(pick, LYRICS_FOLDER); }
+        catch (RuntimeException unavailable) { Toast.makeText(this, R.string.lyrics_unavailable, Toast.LENGTH_LONG).show(); }
+    }
+
+    private void stopLyrics() {
+        String folder = prefs.getString(dev.island.events.LyricsStore.FOLDER, null);
+        if (folder != null) {
+            try {
+                getContentResolver().releasePersistableUriPermission(android.net.Uri.parse(folder),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (RuntimeException alreadyGone) {
+                // The folder was removed or its access revoked already.
+            }
+        }
+        prefs.edit().remove(dev.island.events.LyricsStore.FOLDER).putBoolean(dev.island.events.LyricsStore.ENABLED, false).apply();
+        dev.island.events.LyricsStore.forget();
+        recreate();
     }
 
     private void cardOptions() {
@@ -748,6 +870,20 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == LYRICS_FOLDER) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                try {
+                    getContentResolver().takePersistableUriPermission(data.getData(), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    prefs.edit().putString(dev.island.events.LyricsStore.FOLDER, data.getData().toString())
+                            .putBoolean(dev.island.events.LyricsStore.ENABLED, true).apply();
+                    dev.island.events.LyricsStore.forget();
+                    recreate();
+                } catch (RuntimeException refused) {
+                    Toast.makeText(this, R.string.lyrics_unavailable, Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
         if (profiles != null && result == RESULT_OK && data != null && data.getData() != null) {
             profiles.transfer(request, data.getData());
         }
