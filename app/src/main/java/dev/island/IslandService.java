@@ -35,6 +35,11 @@ public final class IslandService extends AccessibilityService {
                 if (renderer != null) renderer.screenOff();
                 return;
             }
+            if (Intent.ACTION_USER_PRESENT.equals(intent.getAction())
+                    || Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
+                dev.island.events.LifecycleTrace.note(c, Intent.ACTION_USER_PRESENT.equals(intent.getAction())
+                        ? "service: user present" : "service: screen on", false);
+            }
             if (Intent.ACTION_USER_PRESENT.equals(intent.getAction()) && renderer != null) {
                 renderer.userPresent();
                 Advanced.userPresent();
@@ -100,6 +105,11 @@ public final class IslandService extends AccessibilityService {
         if (renderer != null) {
             renderer.refreshConfiguration();
         }
+    }
+
+    @Override
+    protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter out, String[] args) {
+        dev.island.events.LifecycleTrace.dump(out);
     }
 
     @Override

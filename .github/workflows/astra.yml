@@ -11,6 +11,10 @@ on:
         description: Emulator API levels to exercise, as a JSON list
         required: false
         default: '[29,30,34]'
+      repeat:
+        description: Runs per API level, as a JSON list such as [1,2,3]
+        required: false
+        default: '[1]'
 
 permissions:
   contents: read
@@ -177,12 +181,13 @@ jobs:
   device:
     needs: android
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]')
-    name: Android API ${{ matrix.api }} checks
+    name: Android API ${{ matrix.api }} checks${{ matrix.run > 1 && format(' (run {0})', matrix.run) || '' }}
     strategy:
       fail-fast: false
       matrix:
         # Android 10 and 11 always run, beside the Android 14 onboarding check.
-        api: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.devices || contains(github.event.head_commit.message, '[full-audit]') && '[29,30,31,33,34,35,36]' || '[29,30,34]') }}
+        api: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.devices || contains(github.event.head_commit.message, '[full-audit]') && '[29,30,31,32,33,34,35,36]' || '[29,30,34]') }}
+        run: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.repeat || '[1]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -211,6 +216,6 @@ jobs:
         if: always() && hashFiles('previews/*.png') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: Andronymic-API-${{ matrix.api }}
+          name: Andronymic-API-${{ matrix.api }}${{ matrix.run > 1 && format('-run-{0}', matrix.run) || '' }}
           path: previews/
           retention-days: 7

@@ -124,6 +124,9 @@ public final class IslandListener extends NotificationListenerService {
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
             if (Intent.ACTION_TIME_TICK.equals(action) && !preferences.getBoolean(PrivacySchedule.ENABLED, false)) return;
+            if (Intent.ACTION_SCREEN_OFF.equals(action)) LifecycleTrace.note(context, "listener: screen off", active);
+            else if (Intent.ACTION_SCREEN_ON.equals(action)) LifecycleTrace.note(context, "listener: screen on", active);
+            else if (Intent.ACTION_USER_PRESENT.equals(action)) LifecycleTrace.note(context, "listener: user present", active);
             if (Intent.ACTION_TIME_CHANGED.equals(action)) {
                 // StatusBarNotification.getPostTime() follows the wall clock.
                 alertStart = System.currentTimeMillis();
@@ -159,6 +162,8 @@ public final class IslandListener extends NotificationListenerService {
     private SharedPreferences preferences;
     private boolean active;
     private long alertStart;
+    /** A post that itself resumed a paused listener, so it is new rather than in flight. */
+    private String freshKey;
     private ComponentName listenerName;
 
     public static void refreshIfConnected() {
@@ -170,6 +175,7 @@ public final class IslandListener extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
+        LifecycleTrace.note(this, "listener: connected", active);
         if (connected == this) {
             refresh();
             return;
@@ -244,6 +250,7 @@ public final class IslandListener extends NotificationListenerService {
             if (active) scheduleRender();
             return;
         }
+        LifecycleTrace.note(this, wanted ? "listener: resumed" : "listener: paused", wanted);
         active = wanted;
         main.removeCallbacks(checkRenderer);
         if (!active) {
@@ -366,7 +373,12 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn, RankingMap rankings) {
-        if (!active || sbn == null) return;
+        if (sbn == null) return;
+        if (!active) {
+            // Posts are ignored while paused. Note it, so a pause that outlives the lock shows up.
+            LifecycleTrace.note(this, "listener: post while paused", false);
+            return;
+        }
         if (!canPresent()) { refresh(); return; }
         updateSafely(sbn, rankings, false, true);
     }
@@ -403,7 +415,7 @@ public final class IslandListener extends NotificationListenerService {
                             !IslandConfig.activityEnabled(preferences, pkg, item.kind) ? Reason.DISABLED :
                             IslandHub.previewing() ? Reason.PREVIEW : Reason.SHOWN);
                 }
-            } else if (initial || posted && sbn.getPostTime() < alertStart) {
+            } else if (initial || posted && sbn.getPostTime() < alertStart && !key.equals(freshKey)) {
                 // A post can be in flight during unlock or a listener rebind. Android
                 // may deliver it after the initial snapshot even though it predates
                 // this session. Only persistent activities should be restored.
@@ -1360,9 +1372,15 @@ public final class IslandListener extends NotificationListenerService {
 
     @Override
     public void onListenerDisconnected() {
+        LifecycleTrace.note(this, "listener: disconnected", active);
         detach();
         super.onListenerDisconnected();
         reconnect(this);
+    }
+
+    @Override
+    protected void dump(java.io.FileDescriptor fd, java.io.PrintWriter out, String[] args) {
+        LifecycleTrace.dump(out);
     }
 
     @Override

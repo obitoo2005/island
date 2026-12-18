@@ -240,7 +240,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         boolean wasPrivate = privateMode;
         boolean anonymous = enabled && awake && locked && preferences.getBoolean("lockscreen", false);
         // Accessibility alone can show the idle pill and sensor status.
+        boolean wasPresent = present;
         present = enabled && awake && (anonymous || !locked) && !IslandConfig.privateSharing(context);
+        if (present != wasPresent) dev.island.events.LifecycleTrace.present(
+                present ? "renderer: shown" : "renderer: hidden", present);
         if (!present || anonymous != privateMode || (!isPresent && !items.isEmpty())) {
             cancelGesture();
             main.removeCallbacks(closePanel);

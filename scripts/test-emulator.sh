@@ -13,6 +13,7 @@ code="$(sed -n 's/^ *versionCode \([0-9]*\).*/\1/p' app/build.gradle)"
 test -n "$version" && test -n "$code"
 case "$api" in
   29|30|31|33|34) variants=(default google_apis) ;;
+  32) variants=(google_apis) ;;
   35|36) variants=(google_apis default) ;;
   *) echo "Unsupported emulator API $api"; exit 1 ;;
 esac
@@ -192,6 +193,7 @@ grep -q 'PASS.*Virtual mic and camera passed' smoke.txt || {
   adb shell dumpsys window | grep -iE 'keyguard|showing' | head -12 || true
   adb shell dumpsys notification --noredact | grep -iE 'dev.island.fixture|IslandListener' | head -20 || true
   adb logcat -d -s NotificationService | grep -iE 'fixture|shedding|rate|island' | tail -20 || true
+  adb shell dumpsys activity service dev.island.astra/dev.island.events.IslandListener | tail -60 || true
   exit 1
 }
 
