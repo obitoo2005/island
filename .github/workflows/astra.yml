@@ -53,6 +53,18 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0'
           bash gradlew --no-daemon :app:lintPhoneTest
+      - name: Print Android Lint findings
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for report in glob.glob('app/build/reports/lint-results-*.xml'):
+              for issue in ET.parse(report).getroot().iter('issue'):
+                  where = issue.find('location')
+                  path = where.get('file', '').split('/app/src/')[-1] if where is not None else ''
+                  line = where.get('line', '') if where is not None else ''
+                  print(f"{issue.get('severity')}: {issue.get('id')} {path}:{line} {issue.get('message')}")
+          PY
       - name: Save Android Lint findings
         if: always()
         uses: actions/upload-artifact@v4
