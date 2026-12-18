@@ -67,4 +67,9 @@ public final class Advanced {
     static boolean activityResult(SettingsActivity screen, int request, int result, android.content.Intent data) {
         return false;
     }
+
+    /** The Standard build has no weather, which would need the network. */
+    public static String weather(Context context) {
+        return null;
+    }
 }

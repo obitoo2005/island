@@ -91,6 +91,18 @@ how Andronymic uses permissions.
   the lyrics stored on the phone. The Advanced build reaches the network only through one
   class, over HTTPS, to a fixed list of hosts, with plain http refused by its network security
   config. The Standard build still has no network permission at all.
+- **Weather on the at-a-glance card (Advanced, off by default).** Temperature, sky and today's
+  high and low from [Open-Meteo](https://open-meteo.com), which needs no account or key.
+
+  | Sent to | When | What is sent |
+  | --- | --- | --- |
+  | `https://api.open-meteo.com/v1/forecast` | At most every 30 minutes, only while the card is open | The chosen place's coordinates rounded to two decimals (about 1 km), and the unit |
+  | `https://geocoding-api.open-meteo.com/v1/search` | When you search for a city | The name you type and the phone's language |
+
+  The place is a city you pick, or this phone's approximate location read once when you tap
+  "Use my approximate location once" (approximate location permission, asked for only then).
+  The location is never followed or read in the background. Weather older than three hours
+  is not shown.
 
 ## New in 7.2
 

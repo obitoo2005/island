@@ -66,4 +66,29 @@
         <item quantity="one">Clear the lyrics kept on this phone (%d song)</item>
         <item quantity="other">Clear the lyrics kept on this phone (%d songs)</item>
     </plurals>
+    <string name="weather">Weather on the at-a-glance card</string>
+    <string name="weather_help">Shows the temperature, the sky and today\'s high and low from Open-Meteo, a free weather service, when you open the card. Off until you turn it on. Weather data by Open-Meteo.com.</string>
+    <string name="weather_consent">Andronymic sends the coordinates of the place you choose, rounded to about a kilometre, and the unit to Open-Meteo (open-meteo.com) over HTTPS, at most every 30 minutes and only while the at-a-glance card is open. A city search sends the name you type and your phone\'s language. Nothing else is sent: no account, device ID or other data. Like any website, Open-Meteo can see this phone\'s internet address.\n\nYour phone\'s location is used only if you choose "Use my approximate location once", and then only once, with approximate location. It is never followed.</string>
+    <string name="weather_no_place">No place chosen yet.</string>
+    <string name="weather_place_now">Place: %1$s</string>
+    <string name="weather_fahrenheit">Use Fahrenheit</string>
+    <string name="weather_choose">Choose a city</string>
+    <string name="weather_city">City or town</string>
+    <string name="weather_search">Search</string>
+    <string name="weather_locate">Use my approximate location once</string>
+    <string name="weather_forget">Forget this place</string>
+    <string name="weather_located">Your approximate location is set. It won\'t be read again unless you ask.</string>
+    <string name="weather_not_located">Your approximate location isn\'t available. Check that location is on and allowed, or choose a city.</string>
+    <string name="weather_offline">Open-Meteo couldn\'t be reached. Check the connection and try again.</string>
+    <string name="weather_no_match">No place matches that name.</string>
+    <string name="weather_near_you">Near you</string>
+    <string name="weather_clear">Clear</string>
+    <string name="weather_mostly_clear">Mostly clear</string>
+    <string name="weather_partly_cloudy">Partly cloudy</string>
+    <string name="weather_overcast">Overcast</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_drizzle">Drizzle</string>
+    <string name="weather_rain">Rain</string>
+    <string name="weather_snow">Snow</string>
+    <string name="weather_thunder">Thunderstorms</string>
 </resources>

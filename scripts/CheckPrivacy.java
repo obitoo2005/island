@@ -36,12 +36,17 @@ final class CheckPrivacy {
             "android.permission.READ_CONTACTS",
             "android.permission.READ_CALL_LOG",
             "android.permission.SCHEDULE_EXACT_ALARM",
-            "android.permission.INTERNET");
+            "android.permission.INTERNET",
+            "android.permission.ACCESS_COARSE_LOCATION");
     /** The Advanced build's one network class, the hosts it may reach and the classes that may call it. */
     private static final String HTTPS_FILE = "app/src/advanced/java/dev/island/advanced/Https.java";
     private static final String HOSTS = "Set.of(\"lrclib.net\", \"api.open-meteo.com\", \"geocoding-api.open-meteo.com\")";
+    private static final String WEATHER_FILE = "app/src/advanced/java/dev/island/advanced/Weather.java";
     private static final Set<String> NETWORK_CALLERS = Set.of(
-            "app/src/advanced/java/dev/island/advanced/OnlineLyrics.java");
+            "app/src/advanced/java/dev/island/advanced/OnlineLyrics.java", WEATHER_FILE);
+    /** Weather sends rounded coordinates, the unit and fixed field names, or a typed place name. */
+    private static final Set<String> WEATHER_PARAMS = Set.of("latitude", "longitude", "current", "daily",
+            "forecast_days", "timezone", "temperature_unit", "name", "count", "language", "format");
     /** The only query parameters online lyrics may send: the song's title and artist, or the person's own search. */
     private static final Set<String> LYRICS_PARAMS = Set.of("q", "track_name", "artist_name");
     /** Where Shizuku and the process API may appear in the Advanced build, and nowhere else. */
@@ -155,7 +160,8 @@ final class CheckPrivacy {
             check(ADVANCED_ALLOWED.contains(permission), "Unreviewed Advanced permission " + permission);
         }
         for (String forbidden : new String[] {"USE_EXACT_ALARM", "WRITE_CALL_LOG", "WRITE_CONTACTS", "ACCESS_FINE_LOCATION",
-                "READ_LOGS", "RECORD_AUDIO", "CAMERA", "SYSTEM_ALERT_WINDOW", "QUERY_ALL_PACKAGES"}) {
+                "READ_LOGS", "RECORD_AUDIO", "CAMERA", "SYSTEM_ALERT_WINDOW", "QUERY_ALL_PACKAGES",
+                "ACCESS_BACKGROUND_LOCATION"}) {
             check(!manifest.contains("android.permission." + forbidden), "Advanced build must not request " + forbidden);
         }
         m = COMPONENT.matcher(manifest);
@@ -184,7 +190,10 @@ final class CheckPrivacy {
                     boolean caller = (bad.equals("ContactsContract") || bad.equals("CallLog.Calls"))
                             && name.equals(CALLER_FILE);
                     boolean network = (bad.equals("java.net.") || bad.equals("javax.net.")) && name.equals(HTTPS_FILE);
-                    if (!shizuku && !process && !caller && !network) check(!code.contains(bad), name + " uses " + bad);
+                    boolean location = bad.equals("LocationManager") && name.equals(WEATHER_FILE);
+                    if (!shizuku && !process && !caller && !network && !location) {
+                        check(!code.contains(bad), name + " uses " + bad);
+                    }
                 }
                 // The network is reached through one reviewed class, over HTTPS, to reviewed hosts.
                 check(!code.contains("http://"), name + " names a plain http address");
@@ -199,6 +208,22 @@ final class CheckPrivacy {
                             "The network class must send no cookies or device identifiers");
                 } else if (code.contains("Https.")) {
                     check(NETWORK_CALLERS.contains(name), name + " reaches the network outside the reviewed features");
+                }
+                if (name.equals(WEATHER_FILE)) {
+                    // Approximate location, read once on request, rounded before it is kept or sent.
+                    check(!code.contains("requestLocationUpdates") && !code.contains("requestSingleUpdate")
+                                    && !code.contains("ACCESS_FINE_LOCATION") && !code.contains("GPS_PROVIDER")
+                                    && !code.contains("addProximityAlert") && !code.contains("FusedLocation"),
+                            "Weather must read approximate location once and never follow it");
+                    check(code.contains("putString(LAT, rounded(latitude))") && code.contains("putString(LON, rounded(longitude))")
+                                    && code.contains("String.format(Locale.ROOT, \"%.2f\", degrees)"),
+                            "Weather must round coordinates before keeping them");
+                    Matcher param = Pattern.compile("params\\.put\\(\"([^\"]+)\"").matcher(code);
+                    while (param.find()) {
+                        check(WEATHER_PARAMS.contains(param.group(1)), "Weather must not send " + param.group(1));
+                    }
+                    check(code.contains("if (!on(prefs) || prefs.getString(LAT, null) == null) return null;"),
+                            "Weather must stay off until turned on");
                 }
                 if (name.endsWith("/OnlineLyrics.java")) {
                     Matcher param = Pattern.compile("params\\.put\\(\"([^\"]+)\"").matcher(code);

@@ -73,6 +73,7 @@ public final class Advanced {
         feature(screen, dev.island.advanced.CallerDetails.CALL_LOG, R.string.optional_call_log,
                 R.string.optional_call_log_help);
         shizuku(screen);
+        weatherSettings(screen);
         screen.card.addView(screen.action(screen.getString(R.string.optional_check), screen::recreate));
     }
 
@@ -180,6 +181,10 @@ public final class Advanced {
 
     /** A denied permission turns its feature back off, so nothing waits on it. */
     static void permissionResult(SettingsActivity screen) {
+        if (locating) {
+            locating = false;
+            locateOnce(screen);
+        }
         for (String key : new String[] {OptionalEvents.BLUETOOTH, OptionalEvents.CALLS,
                 dev.island.advanced.CallerDetails.CONTACTS, dev.island.advanced.CallerDetails.CALL_LOG}) {
             String permission = OptionalEvents.permissionFor(key);
@@ -353,5 +358,116 @@ public final class Advanced {
                 android.widget.Toast.LENGTH_LONG).show();
         screen.recreate();
         return true;
+    }
+
+    // Weather on the at-a-glance card (Open-Meteo). Off by default.
+
+    private static boolean locating;
+
+    public static String weather(Context context) {
+        return dev.island.advanced.Weather.line(context);
+    }
+
+    private static void weatherSettings(SettingsActivity screen) {
+        android.content.SharedPreferences prefs = IslandConfig.prefs(screen);
+        Switch toggle = screen.toggle(screen.getString(R.string.weather), dev.island.advanced.Weather.ENABLED, false);
+        toggle.setOnCheckedChangeListener((button, on) -> {
+            if (!on) {
+                prefs.edit().putBoolean(dev.island.advanced.Weather.ENABLED, false).apply();
+                screen.recreate();
+                return;
+            }
+            new AlertDialog.Builder(screen)
+                    .setTitle(R.string.weather)
+                    .setMessage(R.string.weather_consent)
+                    .setPositiveButton(R.string.optional_unlock_allow, (dialog, which) -> {
+                        prefs.edit().putBoolean(dev.island.advanced.Weather.ENABLED, true).apply();
+                        screen.recreate();
+                    })
+                    .setNegativeButton(android.R.string.cancel, (dialog, which) -> button.setChecked(false))
+                    .setOnCancelListener(dialog -> button.setChecked(false))
+                    .show();
+        });
+        String place = dev.island.advanced.Weather.placeName(prefs);
+        screen.note(screen.getString(R.string.weather_help) + "\n" + (place == null
+                ? screen.getString(R.string.weather_no_place) : screen.getString(R.string.weather_place_now, place)));
+        if (!dev.island.advanced.Weather.on(prefs)) return;
+        screen.toggle(screen.getString(R.string.weather_fahrenheit), dev.island.advanced.Weather.FAHRENHEIT, false);
+        screen.card.addView(screen.action(screen.getString(R.string.weather_choose), () -> chooseCity(screen)));
+        screen.card.addView(screen.action(screen.getString(R.string.weather_locate), () -> {
+            if (screen.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                locateOnce(screen);
+            } else {
+                locating = true;
+                screen.requestPermissions(new String[] {android.Manifest.permission.ACCESS_COARSE_LOCATION}, PERMISSION_REQUEST);
+            }
+        }));
+        if (place != null) {
+            screen.card.addView(screen.action(screen.getString(R.string.weather_forget), () -> {
+                dev.island.advanced.Weather.forget(screen);
+                screen.recreate();
+            }));
+        }
+    }
+
+    private static void locateOnce(SettingsActivity screen) {
+        dev.island.advanced.Weather.locateOnce(screen, found -> screen.runOnUiThread(() -> {
+            android.widget.Toast.makeText(screen, found ? R.string.weather_located : R.string.weather_not_located,
+                    android.widget.Toast.LENGTH_LONG).show();
+            if (found && !screen.isFinishing() && !screen.isDestroyed()) screen.recreate();
+        }));
+    }
+
+    private static void chooseCity(SettingsActivity screen) {
+        android.widget.EditText name = new android.widget.EditText(screen);
+        name.setHint(R.string.weather_city);
+        name.setSingleLine(true);
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(screen);
+        int pad = Math.round(20 * screen.getResources().getDisplayMetrics().density);
+        frame.setPadding(pad, pad / 2, pad, 0);
+        frame.addView(name);
+        new AlertDialog.Builder(screen)
+                .setTitle(R.string.weather_choose)
+                .setView(frame)
+                .setPositiveButton(R.string.weather_search, (dialog, which) -> {
+                    String query = name.getText().toString().trim();
+                    if (query.length() < 2) return;
+                    new Thread(() -> {
+                        java.util.List<dev.island.advanced.Weather.Place> places;
+                        try {
+                            places = dev.island.advanced.Weather.search(query);
+                        } catch (Exception offline) {
+                            places = null;
+                        }
+                        java.util.List<dev.island.advanced.Weather.Place> found = places;
+                        screen.runOnUiThread(() -> showPlaces(screen, found));
+                    }, "andronymic-weather-search").start();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private static void showPlaces(SettingsActivity screen, java.util.List<dev.island.advanced.Weather.Place> places) {
+        if (screen.isFinishing() || screen.isDestroyed()) return;
+        if (places == null || places.isEmpty()) {
+            android.widget.Toast.makeText(screen, places == null ? R.string.weather_offline : R.string.weather_no_match,
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] rows = new String[places.size()];
+        for (int i = 0; i < rows.length; i++) {
+            dev.island.advanced.Weather.Place p = places.get(i);
+            rows[i] = p.area.isEmpty() ? p.name : p.name + ", " + p.area;
+        }
+        new AlertDialog.Builder(screen)
+                .setTitle(R.string.weather_choose)
+                .setItems(rows, (dialog, which) -> {
+                    dev.island.advanced.Weather.Place p = places.get(which);
+                    dev.island.advanced.Weather.choose(screen, p.name, p.latitude, p.longitude);
+                    screen.recreate();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 }

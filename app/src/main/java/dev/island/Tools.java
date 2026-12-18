@@ -349,12 +349,15 @@ public final class Tools {
         String day = DateFormat.format(DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEMMMd"),
                 date).toString();
         String time = DateFormat.getTimeFormat(context).format(date);
-        List<String> details = new ArrayList<>(2);
+        List<String> details = new ArrayList<>(3);
         BatteryManager battery = context.getSystemService(BatteryManager.class);
         int level = battery == null ? -1 : battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
         if (level >= 0 && level <= 100) {
             details.add(context.getString(battery.isCharging() ? R.string.tools_charging : R.string.tools_battery, level));
         }
+        // Weather comes first when the Advanced build has it on and a recent reading.
+        String weather = Advanced.weather(context);
+        if (weather != null) details.add(0, weather);
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         AlarmManager.AlarmClockInfo next = alarms == null ? null : alarms.getNextAlarmClock();
         if (next != null) {
