@@ -1313,17 +1313,8 @@ final class IslandView extends View {
                 drawBell(canvas, layer, x, y, size, accent, a, now);
                 break;
             case IslandItem.LOCK:
-                // Keep the motif centered, using the larger clear segment around a lens.
-                float center = f.centerX();
-                float span = f.width();
-                if (m.cutoutRight > m.cutoutLeft && m.cutoutLeft < f.right && m.cutoutRight > f.left) {
-                    float before = m.cutoutLeft - f.left, after = f.right - m.cutoutRight;
-                    span = Math.max(before, after);
-                    center = before >= after ? f.left + span / 2f : f.right - span / 2f;
-                }
-                size = Math.min(f.height(), span) * (23f / 33f);
-                drawLock(canvas, item, center - size / 2f, cy - size / 2f, size, a, now);
-                return;
+                drawLock(canvas, item, x, y, size, a, now);
+                break;
             default:
                 symbol(canvas, item, x, y, size, accent, a);
                 break;
@@ -1931,6 +1922,8 @@ final class IslandView extends View {
         switch (layer.mode) {
             case COMPACT:
                 if (!IslandItem.MEDIA.equals(item.kind)) {
+                    // Match the 7.4.0 icon inset to the lock capsule's own height.
+                    if (IslandItem.LOCK.equals(item.kind)) s = Math.min(m.s, f.height() / 33f);
                     layer.alert = new PillBounds.Alert(f.left, f.right, s, m.cutoutLeft, m.cutoutRight);
                 }
                 if (IslandItem.ALERT.equals(item.kind) || IslandItem.TRIP.equals(item.kind)) {
