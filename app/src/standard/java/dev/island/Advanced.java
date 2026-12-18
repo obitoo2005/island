@@ -1,0 +1,43 @@
+package dev.island;
+
+import android.content.Context;
+
+import dev.island.ui.IslandItem;
+
+/**
+ * The Standard build has no optional permissions and no Shizuku. Every hook here does nothing,
+ * so the Standard app keeps exactly the two permissions it asks for at setup.
+ */
+public final class Advanced {
+    /** False in the Standard build. */
+    public static final boolean BUILD = false;
+
+    private Advanced() {}
+
+    static void attach(Context context) {}
+
+    static void detach() {}
+
+    static void screenOn(Context context) {}
+
+    static void screenOff() {}
+
+    static void userPresent() {}
+
+    public static void watch(boolean on, Runnable changed) {}
+
+    public static IslandItem current() {
+        return null;
+    }
+
+    public static boolean handlesCallEnded() {
+        return false;
+    }
+
+    static void settings(SettingsActivity screen) {
+        screen.section(screen.getString(R.string.optional_section));
+        screen.note(screen.getString(R.string.optional_standard));
+    }
+
+    static void permissionResult(SettingsActivity screen) {}
+}

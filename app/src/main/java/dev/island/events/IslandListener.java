@@ -261,6 +261,7 @@ public final class IslandListener extends NotificationListenerService {
         syncMedia();
         headphones.setWatching(true);
         system.setWatching(true);
+        dev.island.Advanced.watch(true, this::scheduleRender);
         scheduleRender();
     }
 
@@ -282,6 +283,7 @@ public final class IslandListener extends NotificationListenerService {
         ringer = null;
         headphones.setWatching(false);
         system.setWatching(false);
+        dev.island.Advanced.watch(false, null);
         main.removeCallbacks(retryMedia);
         main.removeCallbacks(mediaHint);
         mediaWatch.stop();
@@ -1313,6 +1315,8 @@ public final class IslandListener extends NotificationListenerService {
         if (headphone != null) items.add(headphone);
         IslandItem event = system.current();
         if (event != null) items.add(event);
+        IslandItem optional = dev.island.Advanced.current();
+        if (optional != null && (event == null || optional != event)) items.add(optional);
         long expiry = Long.MAX_VALUE;
         for (Session session : players.values()) {
             IslandItem item;

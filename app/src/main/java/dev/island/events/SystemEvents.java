@@ -246,6 +246,8 @@ public final class SystemEvents {
         boolean call = IslandItem.CALL.equals(item.kind);
         boolean recording = "recording".equals(item.kind);
         if (!call && !recording || !wanted(call ? CALL_ENDED : RECORDING_STOPPED)) return;
+        // With the optional call state on, Android's own call state times the call instead.
+        if (call && dev.island.Advanced.handlesCallEnded()) return;
         long length = android.os.SystemClock.elapsedRealtime() - item.clockBase;
         if (length < 1_000L || length > 24L * 3_600_000L) return;
         show(new IslandItem.Builder(call ? "system:call" : "system:recording", IslandItem.SYSTEM)

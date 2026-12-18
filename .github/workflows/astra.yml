@@ -49,10 +49,10 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - name: Check the installable variant
+      - name: Check the Standard and Advanced builds
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0'
-          bash gradlew --no-daemon :app:lintPhoneTest
+          bash gradlew --no-daemon :app:lintStandardPhoneTest :app:lintAdvancedPhoneTest
       - name: Print Android Lint findings
         if: always()
         run: |
@@ -100,8 +100,8 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0'
       - name: Run regression tests
         run: bash scripts/test-core.sh
-      - name: Build phone and smoke-test apps
-        run: bash gradlew --no-daemon --stacktrace :app:assemblePhoneTest :smoke:assembleDebug
+      - name: Build both phone builds and the smoke-test app
+        run: bash gradlew --no-daemon --stacktrace :app:assembleStandardPhoneTest :app:assembleAdvancedPhoneTest :smoke:assembleDebug
       - name: Check signature, package and permissions
         env:
           VERSION: ${{ steps.version.outputs.name }}
@@ -109,26 +109,35 @@ jobs:
           set -euo pipefail
           test -n "$VERSION"
           tools="$ANDROID_HOME/build-tools/37.0.0"
+          # check APK PACKAGE then the permissions that build may request, and nothing else.
+          check() {
+            local apk="$1" package="$2"; shift 2
+            "$tools/apksigner" verify --verbose "$apk"
+            "$tools/aapt" dump badging "$apk" > badging.txt
+            grep "^package: name='$package'.*versionName='$VERSION'" badging.txt
+            grep "^sdkVersion:'29'" badging.txt
+            sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" badging.txt | sort -u > permissions.txt
+            echo "$apk requests:"
+            cat permissions.txt
+            printf '%s\n' "$@" "$package.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" | sort -u > allowed.txt
+            if comm -23 permissions.txt allowed.txt | grep .; then
+              echo "Unexpected permission in $apk"
+              exit 1
+            fi
+            if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|INTERNET|READ_LOGS|READ_CONTACTS|READ_CALL_LOG)' badging.txt; then
+              echo "Unexpected sensor, network or log permission in $apk"
+              exit 1
+            fi
+          }
           apk="Andronymic-$VERSION.apk"
-          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk "$apk"
-          "$tools/apksigner" verify --verbose "$apk"
-          "$tools/aapt" dump badging "$apk" > badging.txt
-          grep "^package: name='dev.island.astra'.*versionName='$VERSION'" badging.txt
-          grep "^sdkVersion:'29'" badging.txt
-          # The installed APK may request exactly these permissions and nothing else.
-          sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" badging.txt | sort -u > permissions.txt
-          cat permissions.txt
-          printf '%s\n' android.permission.POST_NOTIFICATIONS android.permission.VIBRATE \
-            dev.island.astra.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION | sort -u > allowed.txt
-          if comm -23 permissions.txt allowed.txt | grep .; then
-            echo 'Unexpected permission in Andronymic'
-            exit 1
-          fi
-          if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|INTERNET)' badging.txt; then
-            echo 'Unexpected sensor or network permission in Andronymic'
-            exit 1
-          fi
-          sha256sum "$apk" > SHA256SUMS
+          advanced="Andronymic-Advanced-$VERSION.apk"
+          cp app/build/outputs/apk/standard/phoneTest/app-standard-phoneTest.apk "$apk"
+          cp app/build/outputs/apk/advanced/phoneTest/app-advanced-phoneTest.apk "$advanced"
+          check "$apk" dev.island.astra android.permission.POST_NOTIFICATIONS android.permission.VIBRATE
+          check "$advanced" dev.island.astra.advanced android.permission.POST_NOTIFICATIONS android.permission.VIBRATE \
+            android.permission.ACCESS_NETWORK_STATE android.permission.BLUETOOTH android.permission.BLUETOOTH_CONNECT \
+            android.permission.READ_PHONE_STATE moe.shizuku.manager.permission.API_V23
+          sha256sum "$apk" "$advanced" > SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -136,6 +145,7 @@ jobs:
           if-no-files-found: error
           path: |
             Andronymic-${{ steps.version.outputs.name }}.apk
+            Andronymic-Advanced-${{ steps.version.outputs.name }}.apk
             SHA256SUMS
       - name: Save emulator fixture
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]')
@@ -154,7 +164,7 @@ jobs:
       fail-fast: false
       matrix:
         # Android 10 and 11 always run, beside the Android 14 onboarding check.
-        api: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.devices || contains(github.event.head_commit.message, '[full-audit]') && '[29,30,31,34,36]' || '[29,30,34]') }}
+        api: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.devices || contains(github.event.head_commit.message, '[full-audit]') && '[29,30,31,33,34,35,36]' || '[29,30,34]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

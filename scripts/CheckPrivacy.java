@@ -15,12 +15,30 @@ import java.util.stream.Stream;
  * and the accessibility configuration, and fails when any privacy promise in the README could be
  * broken by a change: new permissions, window content access, network or capture code, exported
  * components, backups, external dependencies or notification text in logs.
+ *
+ * <p>The Standard build is held to the original promise: two reviewed permissions, no
+ * dependency and no process or Shizuku code. The Advanced build may add only the optional
+ * permissions listed below, Shizuku's client library and one reader that runs two fixed
+ * commands; anything else fails the check.
  */
 final class CheckPrivacy {
     /** Every permission the app may request. Adding one is a deliberate review decision. */
     private static final Set<String> ALLOWED = Set.of(
             "android.permission.VIBRATE",
             "android.permission.POST_NOTIFICATIONS");
+
+    /** The Advanced build's optional permissions. Each is used only after its feature is turned on. */
+    private static final Set<String> ADVANCED_ALLOWED = Set.of(
+            "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.BLUETOOTH",
+            "android.permission.BLUETOOTH_CONNECT",
+            "android.permission.READ_PHONE_STATE");
+    /** Where Shizuku and the process API may appear in the Advanced build, and nowhere else. */
+    private static final String SHIZUKU_FILE = "app/src/advanced/java/dev/island/advanced/ShizukuLink.java";
+    private static final String READER_FILE = "app/src/advanced/java/dev/island/advanced/UnlockReader.java";
+    private static final Set<String> COMMANDS = Set.of(
+            "new ProcessBuilder(UnlockSignals.command(since))",
+            "new ProcessBuilder(\"/system/bin/pidof\", \"system_server\")");
 
     private static final Pattern PERMISSION = Pattern.compile("<uses-permission(?:-sdk-23)?\\s+android:name=\"([^\"]+)\"");
     private static final Pattern COMPONENT = Pattern.compile("<(activity|service|receiver|provider)\\b([^>]*)>", Pattern.DOTALL);
@@ -99,12 +117,78 @@ final class CheckPrivacy {
             }
         }
 
+        int optional = advanced(root);
+
         if (!failures.isEmpty()) {
             failures.forEach(failure -> System.err.println("PRIVACY: " + failure));
             System.exit(1);
         }
         System.out.println("Privacy checks passed: " + requested.size()
                 + " reviewed permissions, no window content access, network, capture or content logging.");
+        System.out.println("Advanced build checks passed: " + optional
+                + " optional permissions, Shizuku confined to one class and two fixed reader commands.");
+    }
+
+    /** Checks the Advanced build's own manifest and sources. Returns its optional permission count. */
+    private static int advanced(Path root) throws IOException {
+        Path flavor = root.resolve("app/src/advanced");
+        check(!Files.exists(root.resolve("app/src/standard/AndroidManifest.xml")),
+                "The Standard build must not add a manifest of its own");
+        String manifest = read(flavor.resolve("AndroidManifest.xml"));
+        Set<String> requested = new TreeSet<>();
+        Matcher m = PERMISSION.matcher(manifest);
+        while (m.find()) requested.add(m.group(1));
+        for (String permission : requested) {
+            check(ADVANCED_ALLOWED.contains(permission), "Unreviewed Advanced permission " + permission);
+        }
+        for (String forbidden : new String[] {"INTERNET", "READ_CALL_LOG", "READ_CONTACTS", "ACCESS_FINE_LOCATION",
+                "READ_LOGS", "RECORD_AUDIO", "CAMERA", "SYSTEM_ALERT_WINDOW", "QUERY_ALL_PACKAGES"}) {
+            check(!manifest.contains("android.permission." + forbidden), "Advanced build must not request " + forbidden);
+        }
+        m = COMPONENT.matcher(manifest);
+        while (m.find()) {
+            String attributes = m.group(2);
+            if (!"true".equals(attribute(attributes, "exported"))) continue;
+            check("rikka.shizuku.ShizukuProvider".equals(attribute(attributes, "name"))
+                            && "android.permission.INTERACT_ACROSS_USERS_FULL".equals(attribute(attributes, "permission")),
+                    "Advanced exported component must be Shizuku's provider behind its system permission");
+        }
+        String build = read(root.resolve("app/build.gradle"));
+        Matcher dependency = Pattern.compile("^\\s*(\\w+)\\s+'([^']+)'", Pattern.MULTILINE).matcher(
+                build.substring(Math.max(0, build.indexOf("dependencies {"))));
+        while (dependency.find()) {
+            check(dependency.group(1).equals("advancedImplementation")
+                            && dependency.group(2).startsWith("dev.rikka.shizuku:"),
+                    "Only the Advanced build may depend on Shizuku's client: " + dependency.group(0).trim());
+        }
+        try (Stream<Path> files = Files.walk(flavor.resolve("java"))) {
+            for (Path file : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".java"))::iterator) {
+                String code = read(file);
+                String name = root.relativize(file).toString().replace('\\', '/');
+                for (String bad : FORBIDDEN_CODE) {
+                    boolean shizuku = bad.equals("rikka.shizuku") && name.equals(SHIZUKU_FILE);
+                    boolean process = bad.equals("ProcessBuilder") && name.equals(READER_FILE);
+                    if (!shizuku && !process) check(!code.contains(bad), name + " uses " + bad);
+                }
+                if (name.equals(READER_FILE)) {
+                    Matcher call = Pattern.compile("new ProcessBuilder\\([^;]*?\\)(?=\\s*\\.)").matcher(code);
+                    int count = 0;
+                    while (call.find()) {
+                        count++;
+                        check(COMMANDS.contains(call.group()), "Unreviewed command in the unlock reader: " + call.group());
+                    }
+                    check(count == COMMANDS.size(), "The unlock reader must run exactly its two reviewed commands");
+                    check(!code.contains("FileOutputStream") && !code.contains("FileWriter"),
+                            "The unlock reader must not write files");
+                }
+                Matcher log = LOG.matcher(code);
+                while (log.find()) check(false, name + " must not write to the log");
+            }
+        }
+        String signals = read(flavor.resolve("java/dev/island/advanced/UnlockSignals.java"));
+        check(signals.contains("{\"/system/bin/logcat\", \"-v\", \"epoch\"") && !signals.contains("\"sh\"")
+                && !signals.contains("\"-c\""), "The log reader command must stay fixed and run no shell");
+        return requested.size();
     }
 
     private static String attribute(String attributes, String name) {

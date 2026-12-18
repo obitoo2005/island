@@ -1,0 +1,22 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Each of these is used only after the person turns its feature on in settings. -->
+    <!-- Wi-Fi banners. Granted at install; no prompt. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Bluetooth audio banners: Android 10 and 11 grant this at install. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <!-- Bluetooth audio banners from Android 12: asked for when the feature is turned on. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Call timing from Android 12: asked for when the feature is turned on. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <application>
+        <!-- Lets Shizuku hand its binder to the app. Only Shizuku, which holds this permission, can reach it. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+    </application>
+</manifest>

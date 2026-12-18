@@ -229,6 +229,26 @@ if adb logcat -d -b crash | grep -q dev.island.astra; then
 fi
 adb shell pidof dev.island.astra
 
+# The Advanced build installs beside Standard under its own package. It must open with every
+# optional feature off and request nothing on launch.
+advanced="Andronymic-Advanced-$version.apk"
+if [[ -f "$advanced" ]]; then
+  adb install "$advanced"
+  adb shell am start -W -n dev.island.astra.advanced/dev.island.MainActivity
+  sleep 2
+  adb exec-out screencap -p > previews/advanced-launch.png
+  if adb logcat -d -b crash | grep -q dev.island.astra.advanced; then
+    adb logcat -d -b crash | tail -60
+    echo "The Advanced build crashed on launch"
+    exit 1
+  fi
+  if adb shell dumpsys package dev.island.astra.advanced | grep -E 'READ_PHONE_STATE: granted=true|BLUETOOTH_CONNECT: granted=true'; then
+    echo "The Advanced build holds an optional permission nobody granted"
+    exit 1
+  fi
+  adb uninstall dev.island.astra.advanced
+fi
+
 # Exercise the real width controls on a synthetic song. The emulator contains no user content.
 adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
 wait_for_screen "Customize Andronymic"

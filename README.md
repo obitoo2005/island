@@ -201,7 +201,7 @@ the Gradle dependencies available. The Gradle debug signing key is separate from
 
 ```sh
 bash scripts/test-core.sh
-bash gradlew :app:lintPhoneTest :app:assemblePhoneTest :smoke:assembleDebug
+bash gradlew :app:lintStandardPhoneTest :app:assembleStandardPhoneTest :app:assembleAdvancedPhoneTest :smoke:assembleDebug
 ```
 
 Pushes to `android10-support` run the core regression tests, which include the privacy

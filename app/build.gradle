@@ -17,6 +17,19 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    // Standard keeps the two permissions granted at setup. Advanced adds optional features, each
+    // off until it is turned on; it installs beside Standard under its own package name.
+    flavorDimensions 'level'
+    productFlavors {
+        standard {
+            dimension 'level'
+        }
+        advanced {
+            dimension 'level'
+            applicationIdSuffix '.advanced'
+            proguardFile 'proguard-advanced.pro'
+        }
+    }
     buildTypes {
         release {
             minifyEnabled true
@@ -28,4 +41,11 @@ android {
             signingConfig signingConfigs.debug
         }
     }
+}
+
+dependencies {
+    // Only the Advanced build has a dependency: Shizuku's client library, for the optional
+    // face and fingerprint unlock motifs.
+    advancedImplementation 'dev.rikka.shizuku:api:13.1.5'
+    advancedImplementation 'dev.rikka.shizuku:provider:13.1.5'
 }

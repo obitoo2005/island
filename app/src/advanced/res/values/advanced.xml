@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="optional_advanced">This is the Advanced build. Each feature below is off until you turn it on, and its permission is asked for only then. Turning a feature off stops it at once, and Android\'s app settings can take any permission back. Nothing is saved or sent anywhere.</string>
+    <string name="optional_wifi">Wi-Fi banners</string>
+    <string name="optional_wifi_help">Shows when Wi-Fi joins or leaves. It does not show the network\'s name, which would need location access.</string>
+    <string name="optional_bluetooth">Bluetooth audio banners</string>
+    <string name="optional_bluetooth_help">Shows the name and battery of headphones, speakers and car audio as they connect. Other Bluetooth devices are ignored.</string>
+    <string name="optional_calls">Time calls with Android\'s call state</string>
+    <string name="optional_calls_help">Times "Call ended" from the moment a call is answered, even when the phone app shows no timer. It reads only whether a call is ringing, active or over, never the number.</string>
+    <string name="optional_no_prompt">Permission: none to ask for. Android grants it when the app is installed.</string>
+    <string name="optional_allowed">Permission: allowed.</string>
+    <string name="optional_not_allowed">Permission: not allowed yet. Turning this on asks for it.</string>
+    <string name="optional_check">Check permissions again</string>
+    <string name="optional_unlock">Face and fingerprint unlock motifs</string>
+    <string name="optional_unlock_help">Uses Shizuku to tell a face unlock from a fingerprint unlock, so the island can show a face or a fingerprint as it opens. Without it, or whenever the method is unclear, the island shows the padlock opening.</string>
+    <string name="optional_unlock_consent">While the lock screen shows, and for 3 seconds after you unlock, Andronymic asks Shizuku to read the system log lines of Android\'s face and fingerprint services only. It keeps nothing but "face" or "fingerprint", and only until the unlock motif plays. It runs no other command, reads no other log lines and sends nothing anywhere. The face or fingerprint shows only after Android confirms that the phone unlocked.\n\nShizuku will ask you to allow Andronymic next. You can turn this off here, or deny it in Shizuku, at any time.</string>
+    <string name="optional_unlock_allow">Turn on</string>
+    <string name="shizuku_off">Off. The padlock motif is used.</string>
+    <string name="shizuku_not_installed">Shizuku is not installed, so the padlock motif is used.</string>
+    <string name="shizuku_not_running">Shizuku is not running. Start it in the Shizuku app, then check again.</string>
+    <string name="shizuku_too_old">This Shizuku version is too old. Update Shizuku, then check again.</string>
+    <string name="shizuku_permission">Shizuku has not allowed Andronymic yet.</string>
+    <string name="shizuku_ask">Ask Shizuku again</string>
+    <string name="shizuku_connecting">Connecting to Shizuku.</string>
+    <string name="shizuku_waiting">Ready. The next face or fingerprint unlock will show its motif. If this phone\'s system log does not name the method, the padlock stays.</string>
+    <string name="shizuku_working">Working. A face or fingerprint unlock has been recognised on this phone.</string>
+    <string name="shizuku_unsupported">This phone does not let Shizuku read the system log, so the padlock motif is used.</string>
+</resources>

@@ -30,13 +30,16 @@ public final class IslandService extends AccessibilityService {
                 return;
             }
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                Advanced.screenOff();
                 IslandHub.stopPreview();
                 if (renderer != null) renderer.screenOff();
                 return;
             }
             if (Intent.ACTION_USER_PRESENT.equals(intent.getAction()) && renderer != null) {
                 renderer.userPresent();
+                Advanced.userPresent();
             }
+            if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) Advanced.screenOn(c);
             if ((!IslandConfig.unlocked(c) || IslandConfig.privateSharing(c)) && IslandHub.previewing()) Samples.stop();
             dev.island.events.IslandListener.refreshIfConnected();
             IslandHub.refresh();
@@ -74,6 +77,7 @@ public final class IslandService extends AccessibilityService {
                 registerReceiver(screen, filter, Context.RECEIVER_NOT_EXPORTED);
             } else registerReceiver(screen, filter);
             Tools.attach(this);
+            Advanced.attach(this);
             IslandHub.attach(renderer);
             dev.island.events.IslandListener.reconnect(this);
             Recovery.clear(this);
@@ -112,6 +116,7 @@ public final class IslandService extends AccessibilityService {
 
     private void shutdown() {
         if (renderer != null) {
+            Advanced.detach();
             unregisterReceiver(screen);
             IslandHub.detach(renderer);
             renderer.close();

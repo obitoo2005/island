@@ -24,7 +24,7 @@ import java.util.Collections;
 public final class SettingsActivity extends Activity {
     private static final int WHITE = 0xfff6f7f4, MUTED = 0xffb8bfbd, MINT = 0xffc1ed9d;
     private SharedPreferences prefs;
-    private LinearLayout page, card;
+    LinearLayout page, card;
     private Button preview, excluded, stop, reset, sampleChoice;
     private TextView previewState, overlayState, listenerState, mediaState, scheduleState;
     private Switch privacy;
@@ -225,6 +225,14 @@ public final class SettingsActivity extends Activity {
         toggle(getString(R.string.unlock_motif), dev.island.ui.IslandRenderer.UNLOCK_MOTIF, true);
         choice(R.string.unlock_length, dev.island.ui.IslandRenderer.UNLOCK_LENGTH, R.array.unlock_lengths, 1, 0);
         note(getString(R.string.unlock_motif_help));
+        Advanced.settings(this);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        Advanced.permissionResult(this);
+        recreate();
     }
 
     private void sizeMenu() {
@@ -751,7 +759,7 @@ public final class SettingsActivity extends Activity {
         updateSample();
     }
 
-    private Switch toggle(String title, String key, boolean def) {
+    Switch toggle(String title, String key, boolean def) {
         return toggle(title, key, def, null);
     }
 
@@ -884,7 +892,7 @@ public final class SettingsActivity extends Activity {
         return box;
     }
 
-    private TextView text(String label, int size, int color, boolean medium) {
+    TextView text(String label, int size, int color, boolean medium) {
         TextView view = new TextView(this);
         view.setText(label);
         view.setTextSize(size);
@@ -894,7 +902,7 @@ public final class SettingsActivity extends Activity {
         return view;
     }
 
-    private void section(String title) {
+    void section(String title) {
         TextView heading = text(title, 20, WHITE, true);
         heading.setAccessibilityHeading(true);
         heading.setPaddingRelative(dp(2), dp(24), 0, dp(10));
@@ -909,7 +917,7 @@ public final class SettingsActivity extends Activity {
         page.addView(card);
     }
 
-    private void note(String value) {
+    void note(String value) {
         TextView note = text(value, 14, MUTED, false);
         note.setPadding(0, dp(4), 0, dp(6));
         card.addView(note);
@@ -923,7 +931,7 @@ public final class SettingsActivity extends Activity {
         card.addView(rule, lp);
     }
 
-    private Button action(String title, Runnable run) {
+    Button action(String title, Runnable run) {
         Button button = new Button(this, null, 0, R.style.AccessButton);
         button.setText(title);
         button.setOnClickListener(v -> run.run());
