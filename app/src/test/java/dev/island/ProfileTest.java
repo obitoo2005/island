@@ -15,6 +15,10 @@ public final class ProfileTest {
         assert ProfileSchema.allowed("schedule_start", 1439);
         assert !ProfileSchema.allowed("schedule_start", 1440);
         assert !ProfileSchema.allowed("hold", 0);
+        assert ProfileSchema.allowed("look_player", 4);
+        assert !ProfileSchema.allowed("look_player", 5);
+        assert !ProfileSchema.allowed("look_wave", -1);
+        assert ProfileSchema.allowed("look_wave", 2);
         assert !ProfileSchema.allowed("look_corners", 4);
         assert !ProfileSchema.allowed("shape_x_percent", 0);
         assert ProfileSchema.allowed("shape_width_music_percent", 100);

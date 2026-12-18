@@ -24,7 +24,9 @@ final class Samples {
         COMPACT, EXPANDED, CALL, TIMER, MUSIC, NAVIGATION, DELIVERY, DOWNLOAD, CHARGING,
         HEADPHONES, RINGER, CALENDAR, SCORE, FLIGHT, TRAIN, BATTERY, HOTSPOT, RECORDING, TWO, STACK,
         DND, LOW_BATTERY, FLASHLIGHT, AIRPLANE, LOCKED, UNLOCK, FACE_UNLOCK, FINGERPRINT_UNLOCK,
-        PAYMENT, CALL_ENDED, TRANSFER, TIMER_DONE, PAYMENT_PENDING, PAYMENT_FAILED, REFUND
+        PAYMENT, CALL_ENDED, TRANSFER, TIMER_DONE, PAYMENT_PENDING, PAYMENT_FAILED, REFUND,
+        SILENT, RING, FULL, WIFI, NFC, WEATHER, MISSED, CAPTURE_END,
+        PAID, PROCESSING, CANCELLED, ACTION, READY, TAP, PASS, KEY, OPEN, VINYL, MINIMAL, LYRICS, PODCAST, BOOK
     }
 
     private static Kind kind;
@@ -181,6 +183,40 @@ final class Samples {
                     .symbol(IslandItem.SYMBOL_TRANSFER).progress(60, false).build();
             case TIMER_DONE -> sample(type, IslandItem.SYSTEM).accent(0xffff9f0a)
                     .symbol(IslandItem.SYMBOL_BELL, lockStart).build();
+            case SILENT -> sample(type, IslandItem.RINGER).accent(0xffff534c)
+                    .symbol(IslandItem.SYMBOL_BELL).level(0).build();
+            case RING -> sample(type, IslandItem.RINGER).accent(0xffffffff)
+                    .symbol(IslandItem.SYMBOL_BELL).level(2).build();
+            case FULL -> sample(type, IslandItem.SYSTEM).accent(0xff51e889)
+                    .symbol(IslandItem.SYMBOL_BATTERY).level(100).build();
+            case WIFI -> sample(type, IslandItem.SYSTEM).accent(0xff71caff)
+                    .symbol(IslandItem.SYMBOL_WIFI).build();
+            case NFC -> sample(type, IslandItem.SYSTEM).accent(0xff77bdff)
+                    .symbol(IslandItem.SYMBOL_NFC).build();
+            case WEATHER -> sample(type, IslandItem.ACTIVITY).accent(0xffffe264)
+                    .symbol(IslandItem.SYMBOL_NONE).build();
+            case MISSED -> sample(type, IslandItem.SYSTEM).accent(0xffff534c)
+                    .symbol(IslandItem.SYMBOL_PHONE_DOWN).build();
+            case CAPTURE_END -> sample(type, IslandItem.SYSTEM).accent(0xffff534c)
+                    .symbol(IslandItem.SYMBOL_NONE).build();
+            case PAID -> sample(type, IslandItem.ALERT).accent(0xff30d158)
+                    .symbol(IslandItem.SYMBOL_CARD_DONE).dismiss(Samples::stop).build();
+            case PROCESSING -> sample(type, IslandItem.ALERT).accent(0xff459cff)
+                    .symbol(IslandItem.SYMBOL_CARD_BUSY).dismiss(Samples::stop).build();
+            case CANCELLED -> sample(type, IslandItem.ALERT).accent(0xffb9bbc5)
+                    .symbol(IslandItem.SYMBOL_CARD_CANCEL).dismiss(Samples::stop).build();
+            case ACTION -> sample(type, IslandItem.ALERT).accent(0xffffffff)
+                    .symbol(IslandItem.SYMBOL_CARD_ACTION).dismiss(Samples::stop).build();
+            case READY -> sample(type, IslandItem.ALERT).accent(0xff70caff)
+                    .symbol(IslandItem.SYMBOL_NFC).dismiss(Samples::stop).build();
+            case TAP -> sample(type, IslandItem.ALERT).accent(0xff30d158)
+                    .symbol(IslandItem.SYMBOL_NFC).dismiss(Samples::stop).build();
+            case PASS -> sample(type, IslandItem.ALERT).accent(0xffc3a2ff)
+                    .symbol(IslandItem.SYMBOL_CARD).dismiss(Samples::stop).build();
+            case KEY -> sample(type, IslandItem.ALERT).accent(0xffc3a2ff)
+                    .symbol(IslandItem.SYMBOL_LOCK).dismiss(Samples::stop).build();
+            case OPEN -> sample(type, IslandItem.ALERT).accent(0xffffffff)
+                    .symbol(IslandItem.SYMBOL_CARD).dismiss(Samples::stop).build();
             default -> throw new IllegalArgumentException(type.name());
         };
     }
@@ -204,10 +240,18 @@ final class Samples {
             else timer.subtitle(string(R.string.paused)).progress(Math.round(100f * timerLeft / SAMPLE_TIMER), false);
             items.add(timer.build());
         }
-        if (kind == Kind.MUSIC || kind == Kind.TWO || kind == Kind.STACK) {
+        int style = switch (kind) {
+            case VINYL -> 0;
+            case MINIMAL -> 1;
+            case LYRICS -> 2;
+            case PODCAST -> 3;
+            case BOOK -> 4;
+            default -> -1;
+        };
+        if (style >= 0 || kind == Kind.MUSIC || kind == Kind.TWO || kind == Kind.STACK) {
             long at = playing ? position + (now - positionTime) : position;
-            IslandItem.Builder player = sample(Kind.MUSIC, IslandItem.MEDIA)
-                    .title(app.getResources().getStringArray(R.array.sample_tracks)[track])
+            IslandItem.Builder player = sample(style < 0 ? Kind.MUSIC : kind, IslandItem.MEDIA)
+                    .level(style)
                     .artwork(artwork(track)).accent(COLORS[track][2])
                     .seek(ms -> {
                         position = ms;
@@ -219,6 +263,7 @@ final class Samples {
                             command(playing ? R.string.pause : R.string.play,
                                     playing ? IslandItem.Action.PAUSE : IslandItem.Action.RESUME, Samples::togglePlay),
                             command(R.string.skip_next, 0, () -> skip(1)));
+            if (style < 3 || track != 0) player.title(app.getResources().getStringArray(R.array.sample_tracks)[track]);
             if (IslandConfig.prefs(app).getBoolean("media_actions", true)) {
                 player.action(option(R.string.shuffle, shuffle, () -> shuffle = !shuffle))
                         .action(option(R.string.repeat, repeat, () -> repeat = !repeat))

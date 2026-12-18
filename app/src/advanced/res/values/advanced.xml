@@ -15,10 +15,10 @@
     <string name="optional_unlock_help">Uses Shizuku to tell a face unlock from a fingerprint unlock, so the island can show a face or a fingerprint as it opens. Without it, or whenever the method is unclear, the island shows the padlock opening.</string>
     <string name="optional_unlock_consent">While the lock screen shows, and for 3 seconds after you unlock, Andronymic asks Shizuku to read the system log lines of Android\'s face and fingerprint services only. It keeps nothing but "face" or "fingerprint", and only until the unlock motif plays. It runs no other command, reads no other log lines and sends nothing anywhere. The face or fingerprint shows only after Android confirms that the phone unlocked.\n\nShizuku will ask you to allow Andronymic next. You can turn this off here, or deny it in Shizuku, at any time.</string>
     <string name="optional_unlock_allow">Turn on</string>
-    <string name="optional_capture">Screen recording</string>
+    <string name="optional_capture">Andronymic in recording</string>
     <string name="optional_capture_help">Shows a red recording pill while the screen is being recorded or shared. Android 15 and later tell an app only whether its own windows are in a recording, so this works while the island\'s window is on screen. Nothing about the recording is read or kept.</string>
-    <string name="event_screen_capture">Screen recording</string>
-    <string name="event_screen_capture_detail">The screen is being captured</string>
+    <string name="event_screen_capture">Andronymic in recording</string>
+    <string name="event_screen_capture_detail">Time since Android reported this window visible</string>
     <string name="shizuku_dashboard">Shizuku status</string>
     <string name="shizuku_guide">How to start Shizuku</string>
     <string name="shizuku_guide_wireless">Shizuku runs with the same access as a computer connected over USB debugging. Andronymic never starts it for you.\n\n1. Install Shizuku from its official store listing or its project page.\n2. Turn on Developer options: Settings › About phone, tap Build number seven times.\n3. Connect to Wi-Fi, then open Shizuku and choose Start via Wireless debugging. Follow its pairing steps.\n4. Come back here and turn on the unlock method. Shizuku asks you to allow Andronymic.\n\nShizuku stops when the phone restarts. Start it again the same way; until then Andronymic shows the padlock. A rooted phone can start Shizuku with root instead.</string>

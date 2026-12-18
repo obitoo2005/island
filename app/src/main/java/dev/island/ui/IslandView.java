@@ -83,6 +83,7 @@ final class IslandView extends View {
         boolean reduced;
         boolean glow, shadow, tint, economy;
         /** Draw music artwork as a spinning record. */
+        int playerStyle, waveStyle;
         boolean vinyl;
         /** The lyrics folder the user picked, or null when lyrics are off. */
         String lyricsFolder;
@@ -1290,10 +1291,18 @@ final class IslandView extends View {
             long now) {
         float t = (now - layer.born) / 1000f;
         float angle = 0f;
-        if (layer.item.level != 0 && t >= 0f && t < 1.1f) {
+        if (!m.reduced && durationScale > 0f && layer.item.level != 0 && t >= 0f && t < 1.1f) {
             angle = (float) (22.0 * Math.exp(-t * 4.5) * Math.sin(t * 2.0 * Math.PI * 5.5));
         }
         int save = canvas.save();
+        if (layer.item.level == 0) {
+            paint(fill, RED, a);
+            canvas.drawRoundRect(x, y + size * .08f, x + size, y + size * .92f, size * .36f, size * .36f, fill);
+            x += size * .15f;
+            y += size * .15f;
+            size *= .70f;
+            color = WHITE;
+        }
         canvas.rotate(angle, x + size / 2f, y + size * 0.18f);
         glyphs.draw(canvas, layer.item.level == 0 ? Glyphs.BELL_SLASH : Glyphs.BELL, x, y, size, color, a);
         canvas.restoreToCount(save);
@@ -1333,7 +1342,8 @@ final class IslandView extends View {
         if (item.symbol == Glyphs.LOCK || item.symbol == 0) {
             float open = lockOpening(item, now, instant);
             // The padlock turns green only once it has opened, after Android reported the unlock.
-            int color = item.level == LOCK_OPENING && open >= 1f ? Material.mix(WHITE, GREEN, 0.65f) : WHITE;
+            float confirmation = item.level == LOCK_OPENING ? clamp((open - .8f) * 5f) : 0f;
+            int color = Material.mix(WHITE, GREEN, .65f * confirmation);
             glyphs.draw(canvas, Glyphs.LOCK, x, y, size, color, a, open);
             return;
         }
@@ -1366,6 +1376,10 @@ final class IslandView extends View {
                 shown = Math.round(item.level * easeOut(Math.min(1f, t)));
             }
             battery(canvas, bx, cy - bh / 2f, bw, bh, shown, accent(item), a);
+            if (IslandItem.CHARGING.equals(item.kind)) {
+                glyphs.draw(canvas, Glyphs.BOLT, bx + bw / 2f - 6f * s, cy - 6f * s, 12f * s,
+                        shown >= 60 ? 0xff102819 : WHITE, a);
+            }
             paint(label, accent(item), a);
             label.setTextAlign(Paint.Align.RIGHT);
             canvas.drawText(layer.trailing, bx - 6f * s, base, label);
@@ -1390,6 +1404,20 @@ final class IslandView extends View {
         canvas.drawText(layer.trailing, banner.right, base, body);
     }
 
+    // The sample carries its own style. It never writes the real player preferences.
+    private int playerStyle(IslandItem item) {
+        return item.id.startsWith("sample:") && item.level >= 0 ? item.level : m.playerStyle;
+    }
+
+    private static float headerOffset(int style) {
+        return switch (style) {
+            case 1, 2 -> 0f;
+            case 3 -> 54f;
+            case 4 -> 48f;
+            default -> 64f;
+        };
+    }
+
     private void drawExpandedMedia(Canvas canvas, Layer layer, float a, long now) {
         IslandItem item = layer.item;
         RectF f = layer.frame;
@@ -1399,20 +1427,31 @@ final class IslandView extends View {
         float size = 52f * s;
         float ax = f.left + p;
         float ay = f.top + p;
-        artwork(canvas, layer, ax, ay, size, 12f * s, a);
-        float tx = ax + size + 12f * s;
+        int style = playerStyle(item);
+        if (style == 3) {
+            artwork(canvas, layer, ax, ay + 5f * s, 42f * s, 21f * s, a);
+        } else if (style == 4) {
+            paint(fill, accent(item), a);
+            canvas.drawRoundRect(ax, ay, ax + 36f * s, ay + size, 4f * s, 4f * s, fill);
+            artwork(canvas, layer, ax + 4f * s, ay + 2f * s, 30f * s, 2f * s, a);
+            paint(fill, 0x99000000, a);
+            canvas.drawRect(ax + 5f * s, ay + 36f * s, ax + 29f * s, ay + 39f * s, fill);
+            canvas.drawRect(ax + 5f * s, ay + 42f * s, ax + 21f * s, ay + 45f * s, fill);
+        } else if (style == 0) artwork(canvas, layer, ax, ay, size, 12f * s, a);
+        float tx = ax + headerOffset(style) * s;
         label.setTextSize(16f * s * Math.min(1.18f, m.typeScale));
         paint(label, WHITE, a);
         label.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText(layer.title, tx, ay + 22f * s, label);
+        long position = scrubPosition >= 0 && item == primary ? scrubPosition : position(item);
+        body.setTextSize(label.getTextSize());
+        String lyric = style == 0 || style == 2 ? lyric(layer, position, f.right - p - 38f * s - tx) : "";
+        boolean lead = style == 2 && !lyric.isEmpty();
+        if (lead) paint(label, accent(item), a);
+        canvas.drawText(lead ? lyric : layer.title, tx, ay + 22f * s, label);
         body.setTextSize(16f * s * Math.min(1.18f, m.typeScale));
         body.setTextAlign(Paint.Align.LEFT);
-        long position = scrubPosition >= 0 && item == primary ? scrubPosition : position(item);
-        // The current lyric line takes the artist's place while it shows; between lines and in
-        // instrumental breaks the artist returns.
-        String lyric = lyric(layer, position, f.right - p - 38f * s - tx);
-        paint(body, lyric.isEmpty() ? SECONDARY : WHITE, a);
-        canvas.drawText(lyric.isEmpty() ? layer.subtitle : lyric, tx, ay + 43f * s, body);
+        paint(body, lead || lyric.isEmpty() ? SECONDARY : WHITE, a);
+        canvas.drawText(lead ? layer.title : lyric.isEmpty() ? layer.subtitle : lyric, tx, ay + 43f * s, body);
         if (!layer.output.isEmpty()) {
             body.setTextSize(13f * s * m.typeScale);
             paint(body, accent(item), a);
@@ -1452,6 +1491,11 @@ final class IslandView extends View {
     /** The lyric line at this position, fitted to the width, or "" when there is none to show. */
     private String lyric(Layer layer, long position, float width) {
         IslandItem item = layer.item;
+        if (item.id.startsWith("sample:")) {
+            if (playerStyle(item) != 2) return "";
+            if (layer.lyric.isEmpty()) layer.lyric = fit(getContext().getString(dev.island.R.string.demo_line), label, width);
+            return layer.lyric;
+        }
         if (m.lyricsFolder == null) {
             layer.lyrics = null;
             return "";
@@ -1483,6 +1527,9 @@ final class IslandView extends View {
         float s = m.cardScale;
         float p = 20f * s;
         int accent = accent(item);
+        if (layer.contentHits > 0 && countdownLeft(item) >= 0f) {
+            ring(canvas, f.left + p + 25f * s, f.centerY(), 27f * s, countdownLeft(item), accent, a);
+        }
         if (layer.contentHits == 0) {
             float d = 50f * s;
             box.set(f.left + p, f.centerY() - d / 2f, f.left + p + d, f.centerY() + d / 2f);
@@ -1815,7 +1862,7 @@ final class IslandView extends View {
         PlayerLayout player = m.player;
         float s = player.scale;
         float p = 20f * s;
-        float tx = f.left + p + 52f * s + 12f * s;
+        float tx = f.left + p + headerOffset(playerStyle(item)) * s;
         float tr = f.right - p - 24f * s - 14f * s;
         label.setTextSize(16f * s * Math.min(1.18f, m.typeScale));
         layer.title = fit(item.title, label, tr - tx);
@@ -2002,7 +2049,7 @@ final class IslandView extends View {
             };
         }
         Bitmap bitmap = item.artwork;
-        if (m.vinyl && IslandItem.MEDIA.equals(item.kind) && bitmap != null && !bitmap.isRecycled()) {
+        if ((m.vinyl || item.id.equals("sample:VINYL")) && IslandItem.MEDIA.equals(item.kind) && bitmap != null && !bitmap.isRecycled()) {
             vinyl(canvas, layer, bitmap, x, y, size, a);
             return;
         }
@@ -2103,10 +2150,11 @@ final class IslandView extends View {
 
     private void wave(Canvas canvas, Layer layer, float cx, float cy, float w, float maxH, int bars,
             int color, float a, long now) {
+        if (m.waveStyle == 2) bars += 4;
         float barWidth = w / (bars * 1.9f - 0.9f);
         float step = barWidth * 1.9f;
         float start = cx - w / 2f + barWidth / 2f;
-        double t = m.economy || durationScale <= 0f ? 0 : now / 1000.0;
+        double t = m.economy || m.reduced || durationScale <= 0f ? 0 : now / 1000.0;
         line.setStrokeWidth(barWidth);
         paint(line, color, a);
         for (int i = 0; i < bars; i++) {
@@ -2114,7 +2162,10 @@ final class IslandView extends View {
             float level = (float) Math.max(0.12, Math.min(1.0, motion)) * layer.wave;
             float half = Math.max(0f, (maxH - barWidth) * level / 2f);
             float x = start + i * step;
-            canvas.drawLine(x, cy - half, x, cy + half, line);
+            if (m.waveStyle == 1) {
+                paint(fill, color, a);
+                canvas.drawCircle(x, cy + (i % 2 == 0 ? half : -half) * .65f, barWidth * .55f, fill);
+            } else canvas.drawLine(x, cy - half, x, cy + half, line);
         }
     }
 

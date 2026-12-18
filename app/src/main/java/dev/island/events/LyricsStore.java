@@ -50,6 +50,7 @@ public final class LyricsStore {
     };
     private static final Map<String, Long> checked = new LinkedHashMap<>();
     private static final List<String> pending = new ArrayList<>();
+    private static int generation;
     private static String listedFolder;
     private static List<String[]> listing;
     private static long listedAt;
@@ -79,6 +80,7 @@ public final class LyricsStore {
     /** The lyrics for this track, or null while they are looked up or when there are none. Never blocks. */
     public static Lyrics find(Context context, String folder, String title, String artist, long durationMs) {
         if (folder == null || title == null || title.isEmpty()) return null;
+        final int request;
         String key = folder + '\n' + artist + '\n' + title;
         synchronized (found) {
             lastTitle = title;
@@ -89,15 +91,24 @@ public final class LyricsStore {
             Long when = checked.get(key);
             if (known == NONE && when != null && SystemClock.elapsedRealtime() - when < STALE) return null;
             if (pending.contains(key)) return null;
+            if (pending.size() >= 8) return null;
+            request = generation;
             pending.add(key);
         }
         Context app = context.getApplicationContext();
         ContentResolver resolver = app.getContentResolver();
         worker.execute(() -> {
+            synchronized (found) {
+                if (request != generation) { pending.remove(key); return; }
+            }
             Lyrics lyrics = folder.isEmpty() ? null : load(resolver, Uri.parse(folder), title, artist);
+            synchronized (found) {
+                if (request != generation) { pending.remove(key); return; }
+            }
             if (lyrics == null) lyrics = dev.island.Advanced.onlineLyrics(app, title, artist, durationMs);
             synchronized (found) {
                 pending.remove(key);
+                if (request != generation) return;
                 found.put(key, lyrics == null ? NONE : lyrics);
                 checked.put(key, SystemClock.elapsedRealtime());
                 if (checked.size() > 32) checked.remove(checked.keySet().iterator().next());
@@ -110,6 +121,9 @@ public final class LyricsStore {
     /** Forgets every cached listing and result, for a new folder or when lyrics are turned off. */
     public static void forget() {
         synchronized (found) {
+            generation++;
+            lastTitle = lastArtist = null;
+            lastDuration = 0;
             found.clear();
             checked.clear();
             listing = null;

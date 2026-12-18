@@ -305,6 +305,7 @@ public final class SettingsActivity extends Activity {
         toggle(getString(R.string.unlock_motif), dev.island.ui.IslandRenderer.UNLOCK_MOTIF, true);
         choice(R.string.unlock_length, dev.island.ui.IslandRenderer.UNLOCK_LENGTH, R.array.unlock_lengths, 1, 0);
         note(getString(R.string.unlock_motif_help));
+        card.addView(action(getString(R.string.catalogue), this::catalogue));
         Advanced.settings(this);
     }
 
@@ -456,6 +457,8 @@ public final class SettingsActivity extends Activity {
         note(getString(R.string.economy_help));
         toggle(getString(R.string.music_tint), "look_tint", true);
         choice(R.string.rounding, "look_corners", R.array.corners, 2, 0);
+        choice(R.string.player_design, "look_player", R.array.player_designs, 0, 0);
+        choice(R.string.wave_design, "look_wave", R.array.wave_designs, 0, 0);
         toggle(getString(R.string.vinyl), "look_vinyl", false);
         note(getString(R.string.vinyl_help));
         lyricsOptions();
@@ -665,7 +668,7 @@ public final class SettingsActivity extends Activity {
         Button button = action("", () -> {});
         String[] labels = getResources().getStringArray(options);
         Runnable update = () -> button.setText(getString(R.string.choice_label, getString(label),
-                labels[prefs.getInt(key, fallback) - offset]));
+                labels[Math.max(0, Math.min(labels.length - 1, prefs.getInt(key, fallback) - offset))]));
         button.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(label)
                 .setSingleChoiceItems(labels, prefs.getInt(key, fallback) - offset, (dialog, i) -> {
                     prefs.edit().putInt(key, i + offset).apply();
@@ -763,12 +766,36 @@ public final class SettingsActivity extends Activity {
         card.addView(reset);
         card.addView(stop);
         note(getString(R.string.sample_no_close));
+        card.addView(action(getString(R.string.catalogue), this::catalogue));
         section(getString(R.string.studio_fit));
         link(Screen.PILL, R.drawable.ic_size);
         link(Screen.CARDS, R.drawable.ic_messages);
         link(Screen.PLAYER, R.drawable.ic_music);
         link(Screen.APPEARANCE, R.drawable.ic_controls);
         link(Screen.NOTIFICATIONS, R.drawable.ic_messages);
+    }
+
+    private void catalogue() {
+        String[] labels = getResources().getStringArray(R.array.preview_names);
+        String[] groups = getResources().getStringArray(R.array.studio_groups);
+        Samples.Kind[][] pages = {
+                {Samples.Kind.LOCKED, Samples.Kind.UNLOCK, Samples.Kind.FACE_UNLOCK, Samples.Kind.FINGERPRINT_UNLOCK},
+                {Samples.Kind.MUSIC, Samples.Kind.VINYL, Samples.Kind.MINIMAL, Samples.Kind.LYRICS, Samples.Kind.PODCAST, Samples.Kind.BOOK},
+                {Samples.Kind.OPEN, Samples.Kind.READY, Samples.Kind.PROCESSING, Samples.Kind.PAID, Samples.Kind.PAYMENT, Samples.Kind.REFUND, Samples.Kind.PAYMENT_PENDING, Samples.Kind.PAYMENT_FAILED, Samples.Kind.CANCELLED, Samples.Kind.ACTION, Samples.Kind.TAP, Samples.Kind.PASS, Samples.Kind.KEY},
+                {Samples.Kind.COMPACT, Samples.Kind.EXPANDED, Samples.Kind.CALL, Samples.Kind.MISSED, Samples.Kind.CALL_ENDED},
+                {Samples.Kind.SILENT, Samples.Kind.RINGER, Samples.Kind.RING, Samples.Kind.DND, Samples.Kind.CHARGING, Samples.Kind.LOW_BATTERY, Samples.Kind.FULL, Samples.Kind.FLASHLIGHT},
+                {Samples.Kind.WIFI, Samples.Kind.AIRPLANE, Samples.Kind.HOTSPOT, Samples.Kind.NFC, Samples.Kind.HEADPHONES, Samples.Kind.BATTERY, Samples.Kind.RECORDING, Samples.Kind.CAPTURE_END},
+                {Samples.Kind.NAVIGATION, Samples.Kind.DELIVERY, Samples.Kind.DOWNLOAD, Samples.Kind.TRANSFER, Samples.Kind.CALENDAR, Samples.Kind.SCORE, Samples.Kind.FLIGHT, Samples.Kind.TRAIN, Samples.Kind.WEATHER},
+                {Samples.Kind.TIMER, Samples.Kind.TIMER_DONE, Samples.Kind.TWO, Samples.Kind.STACK},
+        };
+        new AlertDialog.Builder(this).setTitle(R.string.catalogue).setItems(groups, (menu, page) -> {
+            Samples.Kind[] entries = pages[page];
+            String[] names = new String[entries.length];
+            for (int i = 0; i < names.length; i++) names[i] = labels[entries[i].ordinal()];
+            new AlertDialog.Builder(this).setTitle(groups[page])
+                    .setItems(names, (dialog, index) -> Samples.start(this, entries[index]))
+                    .setNegativeButton(R.string.catalogue, (dialog, which) -> catalogue()).show();
+        }).show();
     }
 
     private void updateSample() {

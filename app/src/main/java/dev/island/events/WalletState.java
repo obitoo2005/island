@@ -57,7 +57,7 @@ public final class WalletState {
     /** Classifies a payment app's notification text. Order matters: doubt always wins over success. */
     public static int classify(String title, String text, boolean ongoing) {
         String all = ((title == null ? "" : title) + " \n " + (text == null ? "" : text)).toLowerCase(Locale.ROOT);
-        if (all.isBlank() || EXCLUDE.matcher(all).find()) return GENERIC;
+        if (all.trim().isEmpty() || EXCLUDE.matcher(all).find()) return GENERIC;
         if (CANCEL.matcher(all).find()) return CANCELLED;
         if (FAILED_WORDS.matcher(all).find()) return FAILED;
         if (PENDING_WORDS.matcher(all).find()) return PENDING;

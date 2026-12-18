@@ -33,3 +33,4 @@ java -ea -cp "$out" dev.island.ui.MaterialTest
 java -ea -cp "$out" dev.island.advanced.UnlockSignalsTest
 java scripts/SettingsIndexGen.java . --check
 java scripts/CheckPrivacy.java .
+python3 scripts/check-studio.py

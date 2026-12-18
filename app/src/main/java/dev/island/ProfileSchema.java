@@ -52,6 +52,7 @@ final class ProfileSchema {
             case "tap", "hold_action" -> n >= 0 && n <= 4;
             case "double_tap" -> n >= 0 && n <= 5;
             case "linger" -> n >= 0 && n <= 6;
+            case "look_player", "look_wave" -> n >= 0 && n <= (key.equals("look_player") ? 4 : 2);
             case "fullscreen", "unlock_length" -> n >= 0 && n <= 2;
             case "auto_close" -> n >= 0 && n <= 20;
             case "hold" -> n >= 2 && n <= 10;
