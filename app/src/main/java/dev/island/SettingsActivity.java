@@ -138,7 +138,9 @@ public final class SettingsActivity extends Activity {
                 results.removeAllViews();
                 if (!searching) return;
                 java.util.Set<String> shown = new java.util.HashSet<>();
-                for (Object[] entry : SettingsIndex.ENTRIES) {
+                java.util.List<Object[]> entries = new java.util.ArrayList<>(java.util.Arrays.asList(SettingsIndex.ENTRIES));
+                entries.addAll(java.util.Arrays.asList(AdvancedIndex.ENTRIES));
+                for (Object[] entry : entries) {
                     String label = getString((Integer) entry[0]);
                     Screen screen = Screen.valueOf((String) entry[1]);
                     String where = title(screen);
