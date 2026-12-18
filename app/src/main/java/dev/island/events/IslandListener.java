@@ -556,6 +556,9 @@ public final class IslandListener extends NotificationListenerService {
         String detail = preview ? words[1] : getString(R.string.new_notification);
         boolean payment = Redaction.paymentApp(pkg);
         boolean paymentMotif = payment && preferences.getBoolean(Redaction.PAYMENTS, true);
+        // A missed call gets its own motif. The dialer marks it with Android's category, so
+        // nothing is guessed from its text.
+        boolean missed = Notification.CATEGORY_MISSED_CALL.equals(n.category);
         if (preview) {
             title = hideSensitive(pkg, title);
             detail = hideSensitive(pkg, detail);
@@ -580,8 +583,8 @@ public final class IslandListener extends NotificationListenerService {
                         ? replyFor(sbn, signature) : null)
                 .packageName(pkg).icon(paymentMotif ? null : appIcon(pkg))
                 .glyph(preview && !paymentMotif ? smallIcon(sbn) : null)
-                .accent(paymentMotif ? SystemEvents.GREEN : accent(n.color))
-                .symbol(paymentMotif ? IslandItem.SYMBOL_CARD : IslandItem.SYMBOL_NONE)
+                .accent(paymentMotif ? SystemEvents.GREEN : missed ? SystemEvents.RED : accent(n.color))
+                .symbol(paymentMotif ? IslandItem.SYMBOL_CARD : missed ? IslandItem.SYMBOL_PHONE_DOWN : IslandItem.SYMBOL_NONE)
                 .open(open).open(() -> {
                     if (autoCancel && alerts.contains(slot[0])) {
                         try { cancelNotification(key); } catch (SecurityException ignored) {}
