@@ -36,8 +36,12 @@ final class Glyphs {
     static final int PHONE_DOWN = IslandItem.SYMBOL_PHONE_DOWN;
     static final int TRANSFER = IslandItem.SYMBOL_TRANSFER;
     static final int CARD = IslandItem.SYMBOL_CARD;
+    static final int CARD_DONE = IslandItem.SYMBOL_CARD_DONE;
+    static final int CARD_FAILED = IslandItem.SYMBOL_CARD_FAILED;
+    static final int CARD_PENDING = IslandItem.SYMBOL_CARD_PENDING;
+    static final int CARD_IN = IslandItem.SYMBOL_CARD_IN;
     /** The highest glyph id, for tests that walk every glyph. */
-    static final int LAST = CARD;
+    static final int LAST = CARD_IN;
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint solid = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -45,8 +49,14 @@ final class Glyphs {
     private final Path path = new Path();
     private final Path cut = new Path();
     private final RectF oval = new RectF();
+    private final Paint punch = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     Glyphs() {
+        punch.setStyle(Paint.Style.STROKE);
+        punch.setStrokeWidth(1.9f);
+        punch.setStrokeCap(Paint.Cap.ROUND);
+        punch.setStrokeJoin(Paint.Join.ROUND);
+        punch.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT));
         fill.setStyle(Paint.Style.FILL);
         solid.setStyle(Paint.Style.FILL_AND_STROKE);
         solid.setStrokeJoin(Paint.Join.ROUND);
@@ -340,6 +350,43 @@ final class Glyphs {
                 canvas.drawLine(3.4f, 9.6f, 20.6f, 9.6f, stroke);
                 stroke.setStrokeWidth(1.9f);
                 canvas.drawLine(5.8f, 14.8f, 10.2f, 14.8f, stroke);
+                break;
+            case CARD_DONE:
+            case CARD_FAILED:
+            case CARD_PENDING:
+            case CARD_IN:
+                // The card, smaller and to the upper left, with a round badge that says the state.
+                stroke.setStrokeWidth(1.8f);
+                oval.set(1.6f, 3.6f, 17.6f, 14.8f);
+                canvas.drawRoundRect(oval, 2.2f, 2.2f, stroke);
+                stroke.setStrokeWidth(2.2f);
+                canvas.drawLine(2.3f, 7.2f, 16.9f, 7.2f, stroke);
+                // Punch the badge's mark out of the fill so it reads on any background.
+                int mark = canvas.saveLayer(10f, 10f, 24f, 24f, null);
+                canvas.drawCircle(17.2f, 17.2f, 6.2f, fill);
+                path.rewind();
+                if (glyph == CARD_DONE) {
+                    path.moveTo(14.4f, 17.4f);
+                    path.lineTo(16.4f, 19.4f);
+                    path.lineTo(20.2f, 15.2f);
+                } else if (glyph == CARD_FAILED) {
+                    path.moveTo(14.9f, 14.9f);
+                    path.lineTo(19.5f, 19.5f);
+                    path.moveTo(19.5f, 14.9f);
+                    path.lineTo(14.9f, 19.5f);
+                } else if (glyph == CARD_PENDING) {
+                    path.moveTo(17.2f, 14.2f);
+                    path.lineTo(17.2f, 17.4f);
+                    path.lineTo(19.4f, 18.6f);
+                } else {
+                    path.moveTo(17.2f, 13.9f);
+                    path.lineTo(17.2f, 20.2f);
+                    path.moveTo(14.6f, 17.7f);
+                    path.lineTo(17.2f, 20.3f);
+                    path.lineTo(19.8f, 17.7f);
+                }
+                canvas.drawPath(path, punch);
+                canvas.restoreToCount(mark);
                 break;
             default:
                 canvas.drawCircle(12f, 12f, 4.2f, fill);

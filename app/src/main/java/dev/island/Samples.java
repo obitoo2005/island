@@ -24,7 +24,7 @@ final class Samples {
         COMPACT, EXPANDED, CALL, TIMER, MUSIC, NAVIGATION, DELIVERY, DOWNLOAD, CHARGING,
         HEADPHONES, RINGER, CALENDAR, SCORE, FLIGHT, TRAIN, BATTERY, HOTSPOT, RECORDING, TWO, STACK,
         DND, LOW_BATTERY, FLASHLIGHT, AIRPLANE, LOCKED, UNLOCK, FACE_UNLOCK, FINGERPRINT_UNLOCK,
-        PAYMENT, CALL_ENDED, TRANSFER, TIMER_DONE
+        PAYMENT, CALL_ENDED, TRANSFER, TIMER_DONE, PAYMENT_PENDING, PAYMENT_FAILED, REFUND
     }
 
     private static Kind kind;
@@ -167,7 +167,14 @@ final class Samples {
             }
             // A sample payment. Its amount reads as dots, as real payments do by default.
             case PAYMENT -> sample(type, IslandItem.ALERT).accent(0xff30d158)
-                    .symbol(IslandItem.SYMBOL_CARD).dismiss(Samples::stop).build();
+                    .symbol(IslandItem.SYMBOL_CARD_IN).dismiss(Samples::stop).build();
+            // Wallet states each have their own colour and badge, so a glance tells them apart.
+            case PAYMENT_PENDING -> sample(type, IslandItem.ALERT).accent(0xffff9f0a)
+                    .symbol(IslandItem.SYMBOL_CARD_PENDING).dismiss(Samples::stop).build();
+            case PAYMENT_FAILED -> sample(type, IslandItem.ALERT).accent(0xffff453a)
+                    .symbol(IslandItem.SYMBOL_CARD_FAILED).dismiss(Samples::stop).build();
+            case REFUND -> sample(type, IslandItem.ALERT).accent(0xff0a84ff)
+                    .symbol(IslandItem.SYMBOL_CARD_IN).dismiss(Samples::stop).build();
             case CALL_ENDED -> sample(type, IslandItem.SYSTEM).accent(0xffff453a)
                     .symbol(IslandItem.SYMBOL_PHONE_DOWN).build();
             case TRANSFER -> sample(type, IslandItem.PROGRESS).accent(0xff0a84ff)

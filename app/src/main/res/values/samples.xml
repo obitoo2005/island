@@ -34,6 +34,9 @@
         <item>Call ended</item>
         <item>File transfer</item>
         <item>Timer done</item>
+        <item>Payment pending</item>
+        <item>Payment failed</item>
+        <item>Refund</item>
     </string-array>
     <string-array name="sample_titles">
         <item>Maya</item>
@@ -68,6 +71,9 @@
         <item>Call ended</item>
         <item>Sharing 3 photos</item>
         <item>Timer done</item>
+        <item>Payment pending</item>
+        <item>Payment declined</item>
+        <item>Refund issued</item>
     </string-array>
     <string-array name="sample_bodies">
         <item>See you soon</item>
@@ -102,6 +108,9 @@
         <item>2:14</item>
         <item>To Sara\'s phone</item>
         <item>5:00 timer</item>
+        <item>••• to Corner Café · Processing</item>
+        <item>••• to Corner Café · Not charged</item>
+        <item>••• back from Corner Café</item>
     </string-array>
     <string-array name="sample_tracks">
         <item>Evening Walk</item>

@@ -42,6 +42,14 @@ public final class IslandService extends AccessibilityService {
                 Advanced.screenOff();
                 IslandHub.stopPreview();
                 if (renderer != null) renderer.screenOff();
+                // Android 12 can deliver SCREEN_OFF seconds late, after the user has woken and
+                // unlocked again. The listener drops its content at the same boundary and then
+                // publishes what is new since the unlock, but the two receivers run in either
+                // order. Ask the listener for its current state so a late blank never wins.
+                if (c.getSystemService(android.os.PowerManager.class).isInteractive() && IslandConfig.unlocked(c)) {
+                    dev.island.events.LifecycleTrace.note(c, "service: late screen off", false);
+                    dev.island.events.IslandListener.refreshIfConnected();
+                }
                 return;
             }
             if (Intent.ACTION_USER_PRESENT.equals(intent.getAction())

@@ -57,7 +57,15 @@ how Andronymic uses permissions.
   checks again a few times, for about six seconds at most, and then stops. A message that
   reaches Android after the unlock but before Android tells the island about the unlock is
   also shown now: the island remembers which posts arrived while the phone was really locked
-  and treats any other post since the lock as new.
+  and treats any other post since the lock as new. The overlay and the listener hear that late
+  broadcast separately and in either order, so the overlay now asks the listener for its
+  current state after it clears, and a late blank can no longer hide a message that just came.
+- **Wallet states.** A payment app's notification now shows done, received, refunded, pending,
+  failed or needs action with its own colour and badge on the card. The state comes only from
+  the app's own words: "paid" or "sent" counts as done only when nothing says pending, failed
+  or declined, and an ongoing notification is always pending. Amounts stay hidden by default.
+  Andronymic never asks for card details, never starts a payment and never draws anything that
+  looks like a bank or system confirmation screen. Preview studio has samples for each state.
 - **Both builds installed.** When the Standard and Advanced builds are both turned on, only
   the Advanced island draws and the Standard home screen says so; turning Advanced off brings
   Standard back at once. The two keep their own package names and settings.

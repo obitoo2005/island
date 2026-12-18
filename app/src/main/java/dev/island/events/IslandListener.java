@@ -617,6 +617,30 @@ public final class IslandListener extends NotificationListenerService {
                 + Integer.toHexString(new StringBuilder(whole).reverse().toString().hashCode());
     }
 
+    private static int walletSymbol(int state) {
+        switch (state) {
+            case WalletState.DONE: return IslandItem.SYMBOL_CARD_DONE;
+            case WalletState.FAILED: return IslandItem.SYMBOL_CARD_FAILED;
+            case WalletState.PENDING: return IslandItem.SYMBOL_CARD_PENDING;
+            case WalletState.RECEIVED:
+            case WalletState.REFUNDED: return IslandItem.SYMBOL_CARD_IN;
+            default: return IslandItem.SYMBOL_CARD;
+        }
+    }
+
+    /** Green only for a confirmed payment or money in; a request to act stays neutral. */
+    private static int walletAccent(int state) {
+        switch (state) {
+            case WalletState.DONE:
+            case WalletState.RECEIVED: return SystemEvents.GREEN;
+            case WalletState.FAILED: return SystemEvents.RED;
+            case WalletState.PENDING: return SystemEvents.ORANGE;
+            case WalletState.REFUNDED: return SystemEvents.BLUE;
+            case WalletState.ACTION: return SystemEvents.WHITE;
+            default: return SystemEvents.INDIGO;
+        }
+    }
+
     private boolean showAlert(StatusBarNotification sbn, RankingMap rankings) {
         Notification n = sbn.getNotification();
         String key = sbn.getKey();
@@ -643,6 +667,8 @@ public final class IslandListener extends NotificationListenerService {
         // A missed call gets its own motif. The dialer marks it with Android's category, so
         // nothing is guessed from its text.
         boolean missed = Notification.CATEGORY_MISSED_CALL.equals(n.category);
+        // A payment's state comes from the app's own words; success only when it says so plainly.
+        int wallet = paymentMotif ? WalletState.classify(words[0], words[1], sbn.isOngoing()) : WalletState.GENERIC;
         if (preview) {
             title = hideSensitive(pkg, title);
             detail = hideSensitive(pkg, detail);
@@ -667,8 +693,8 @@ public final class IslandListener extends NotificationListenerService {
                         ? replyFor(sbn, signature) : null)
                 .packageName(pkg).icon(paymentMotif ? null : appIcon(pkg))
                 .glyph(preview && !paymentMotif ? smallIcon(sbn) : null)
-                .accent(paymentMotif ? SystemEvents.GREEN : missed ? SystemEvents.RED : accent(n.color))
-                .symbol(paymentMotif ? IslandItem.SYMBOL_CARD : missed ? IslandItem.SYMBOL_PHONE_DOWN : IslandItem.SYMBOL_NONE)
+                .accent(paymentMotif ? walletAccent(wallet) : missed ? SystemEvents.RED : accent(n.color))
+                .symbol(paymentMotif ? walletSymbol(wallet) : missed ? IslandItem.SYMBOL_PHONE_DOWN : IslandItem.SYMBOL_NONE)
                 .open(open).open(() -> {
                     if (autoCancel && alerts.contains(slot[0])) {
                         try { cancelNotification(key); } catch (SecurityException ignored) {}

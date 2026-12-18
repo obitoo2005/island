@@ -47,6 +47,11 @@ public final class IslandItem {
     public static final int SYMBOL_PHONE_DOWN = 26;
     public static final int SYMBOL_TRANSFER = 27;
     public static final int SYMBOL_CARD = 28;
+    /** Payment cards with a state badge: done, failed, waiting and money in. */
+    public static final int SYMBOL_CARD_DONE = 29;
+    public static final int SYMBOL_CARD_FAILED = 30;
+    public static final int SYMBOL_CARD_PENDING = 31;
+    public static final int SYMBOL_CARD_IN = 32;
     public static final int SYMBOL_BELL = 7;
     public static final int SYMBOL_HEADPHONES = 9;
     public static final int SYMBOL_BOLT = 10;
