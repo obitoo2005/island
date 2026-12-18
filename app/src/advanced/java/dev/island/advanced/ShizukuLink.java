@@ -28,6 +28,8 @@ public final class ShizukuLink {
     public static final String SEEN = "unlock_method_seen";
     /** Set when this phone's log does not show which method unlocked it. */
     public static final String UNSUPPORTED = "unlock_method_unsupported";
+    /** Wall-clock time of the last face or fingerprint signal, for the dashboard. Nothing else is kept. */
+    public static final String LAST_SIGNAL = "unlock_method_last";
 
     public enum State { OFF, NOT_RUNNING, TOO_OLD, NEEDS_PERMISSION, CONNECTING, READY, UNSUPPORTED }
 
@@ -134,6 +136,31 @@ public final class ShizukuLink {
         return reader == null ? State.CONNECTING : State.READY;
     }
 
+    /** Shizuku's server version, or -1 when it is not running. Read-only, for the dashboard. */
+    public static int serverVersion() {
+        if (!ping()) return -1;
+        try {
+            return Shizuku.getVersion();
+        } catch (RuntimeException gone) {
+            return -1;
+        }
+    }
+
+    /** True when Shizuku runs as root, false for adb or wireless debugging, null when unknown. */
+    public static Boolean rootMode() {
+        if (!ping()) return null;
+        try {
+            return Shizuku.getUid() == 0;
+        } catch (RuntimeException gone) {
+            return null;
+        }
+    }
+
+    /** True while the reader is bound and reading the log, for the dashboard. */
+    public static boolean readingNow() {
+        return reading;
+    }
+
     /** Asks Shizuku for its permission. Only called from settings, after the person turned this on. */
     public static boolean requestPermission() {
         if (!ping()) return false;
@@ -148,7 +175,8 @@ public final class ShizukuLink {
 
     /** Turning the feature off unbinds and removes the reader at once. */
     public static void setEnabled(Context context, boolean on) {
-        IslandConfig.prefs(context).edit().putBoolean(UnlockMethod.KEY, on).remove(UNSUPPORTED).apply();
+        IslandConfig.prefs(context).edit().putBoolean(UnlockMethod.KEY, on).remove(UNSUPPORTED)
+                .remove(LAST_SIGNAL).apply();
         if (!on) UnlockMethod.clear();
         if (app != null) refresh();
     }
@@ -242,8 +270,7 @@ public final class ShizukuLink {
         long age = SystemClock.elapsedRealtime() - elapsed;
         if (age < 0 || age > 10_000L) return;
         UnlockMethod.report(method, SystemClock.uptimeMillis() - age);
-        if (!IslandConfig.prefs(app).getBoolean(SEEN, false)) {
-            IslandConfig.prefs(app).edit().putBoolean(SEEN, true).apply();
-        }
+        IslandConfig.prefs(app).edit().putBoolean(SEEN, true)
+                .putLong(LAST_SIGNAL, System.currentTimeMillis() - age).apply();
     }
 }

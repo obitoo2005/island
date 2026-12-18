@@ -3,6 +3,7 @@ package dev.island;
 import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.widget.Switch;
 
 import dev.island.advanced.OptionalEvents;
@@ -135,6 +136,48 @@ public final class Advanced {
                 screen.recreate();
             }));
         }
+        screen.card.addView(screen.action(screen.getString(R.string.shizuku_dashboard), () -> shizukuDashboard(screen)));
+        screen.card.addView(screen.action(screen.getString(R.string.shizuku_guide), () -> new AlertDialog.Builder(screen)
+                .setTitle(R.string.shizuku_guide)
+                .setMessage(android.os.Build.VERSION.SDK_INT >= 30 ? R.string.shizuku_guide_wireless : R.string.shizuku_guide_adb)
+                .setPositiveButton(android.R.string.ok, null).show()));
+    }
+
+    /** Everything Andronymic knows about its Shizuku link, read when opened. Nothing is changed here. */
+    private static void shizukuDashboard(SettingsActivity screen) {
+        ShizukuLink.State state = ShizukuLink.state(screen);
+        int version = ShizukuLink.serverVersion();
+        Boolean root = ShizukuLink.rootMode();
+        StringBuilder text = new StringBuilder();
+        text.append(screen.getString(R.string.shizuku_row_app,
+                screen.getString(ShizukuLink.installed(screen) ? R.string.shizuku_yes : R.string.shizuku_no))).append('\n');
+        text.append(screen.getString(R.string.shizuku_row_service, version < 0
+                ? screen.getString(R.string.shizuku_stopped)
+                : screen.getString(root == null ? R.string.shizuku_running : root
+                        ? R.string.shizuku_running_root : R.string.shizuku_running_adb, version))).append('\n');
+        text.append(screen.getString(R.string.shizuku_row_permission, screen.getString(
+                state == ShizukuLink.State.NEEDS_PERMISSION || version < 0 ? R.string.shizuku_no
+                        : state == ShizukuLink.State.OFF ? R.string.shizuku_not_asked : R.string.shizuku_yes))).append('\n');
+        text.append(screen.getString(R.string.shizuku_row_feature, screen.getString(
+                ShizukuLink.enabled(screen) ? R.string.shizuku_on : R.string.shizuku_off_short))).append('\n');
+        text.append(screen.getString(R.string.shizuku_row_reading, screen.getString(
+                ShizukuLink.readingNow() ? R.string.shizuku_yes : R.string.shizuku_no))).append('\n');
+        long last = IslandConfig.prefs(screen).getLong(ShizukuLink.LAST_SIGNAL, 0);
+        text.append(screen.getString(R.string.shizuku_row_last, last <= 0 ? screen.getString(R.string.shizuku_never)
+                : android.text.format.DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(),
+                        android.text.format.DateUtils.MINUTE_IN_MILLIS))).append("\n\n");
+        text.append(screen.getString(R.string.shizuku_scope));
+        AlertDialog.Builder dialog = new AlertDialog.Builder(screen).setTitle(R.string.shizuku_dashboard)
+                .setMessage(text).setPositiveButton(android.R.string.ok, null);
+        Intent open = screen.getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
+        if (open != null) dialog.setNeutralButton(R.string.shizuku_open, (d, w) -> {
+            try {
+                screen.startActivity(open);
+            } catch (RuntimeException unavailable) {
+                // Shizuku was removed while the dialog was open.
+            }
+        });
+        dialog.show();
     }
 
     /** Exact timer alarms: on when the person turned them on and Android allows them. */
