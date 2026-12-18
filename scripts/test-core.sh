@@ -9,7 +9,7 @@ javac -encoding UTF-8 -d "$out" "$src/AlertStyle.java" "$src/events/Journey.java
   "$tests/events/FeatureTest.java" "$src/events/LiveStatus.java" "$src/PrivacySchedule.java" "$src/ActivityRules.java" "$src/ProfileSchema.java" "$tests/ProfileTest.java" \
   "$src/events/Durations.java" "$tests/events/DurationsTest.java" "$src/events/MediaOptions.java" "$src/events/MediaWatch.java" "$src/events/AlertQueue.java" "$src/IslandFit.java" "$src/IslandWidths.java" "$src/ui/PillBounds.java" \
   "$src/ui/PlayerLayout.java" "$src/ui/PlaybackTimeline.java" "$src/ui/Spring.java" "$src/ui/FocusHistory.java" "$src/ui/PrivacyDot.java" "$src/ui/OverlayOrigin.java" "$src/MotionStyle.java" "$src/ui/Material.java" "$tests/ui/MaterialTest.java" "$tests/ui/MotionTest.java" "$tests/PositionTest.java" "$tests/ui/OriginTest.java" "$src/Stopwatch.java" "$tests/StopwatchTest.java" "$src/Countdown.java" "$tests/CountdownTest.java" "$src/Countdowns.java" "$tests/CountdownsTest.java" "$src/events/Redaction.java" "$tests/events/RedactionTest.java" "$src/events/Lyrics.java" "$tests/events/LyricsTest.java" "$tests/events/AlertQueueTest.java" "$tests/events/StressTest.java" "$tests/ui/LayoutTest.java" \
-  "$src/ui/LockMotif.java" "$tests/ui/LockMotifTest.java" "$src/events/BatteryWatch.java" "$tests/events/BatteryWatchTest.java" \
+  "$src/ui/LockMotif.java" "$tests/ui/LockMotifTest.java" "$src/EditionNames.java" "$tests/EditionsTest.java" "$src/events/BatteryWatch.java" "$tests/events/BatteryWatchTest.java" \
   app/src/advanced/java/dev/island/advanced/UnlockSignals.java app/src/testAdvanced/java/dev/island/advanced/UnlockSignalsTest.java
 java -ea -cp "$out" dev.island.events.DurationsTest
 java -ea -cp "$out" dev.island.events.AlertQueueTest
@@ -25,6 +25,7 @@ java -ea -cp "$out" dev.island.CountdownsTest
 java -ea -cp "$out" dev.island.events.RedactionTest
 java -ea -cp "$out" dev.island.events.LyricsTest
 java -ea -cp "$out" dev.island.ui.LockMotifTest
+java -ea -cp "$out" dev.island.EditionsTest
 java -ea -cp "$out" dev.island.events.BatteryWatchTest
 java -ea -cp "$out" dev.island.ui.MotionTest
 java -ea -cp "$out" dev.island.ui.MaterialTest

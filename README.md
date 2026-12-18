@@ -58,6 +58,9 @@ how Andronymic uses permissions.
   reaches Android after the unlock but before Android tells the island about the unlock is
   also shown now: the island remembers which posts arrived while the phone was really locked
   and treats any other post since the lock as new.
+- **Both builds installed.** When the Standard and Advanced builds are both turned on, only
+  the Advanced island draws and the Standard home screen says so; turning Advanced off brings
+  Standard back at once. The two keep their own package names and settings.
 - **Timers.** Up to three timers at once, each with pause, resume, restart and cancel. They
   survive the app being closed, a restart of the phone and clock changes, and finish with a
   notification, vibration and an optional sound. In Advanced, exact alarms can be turned on;

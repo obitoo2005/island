@@ -17,6 +17,15 @@ import dev.island.ui.IslandRenderer;
  */
 public final class IslandService extends AccessibilityService {
     private IslandRenderer renderer;
+    /** Notices the other build's island being turned on or off, so only one draws. */
+    private final android.database.ContentObserver services =
+            new android.database.ContentObserver(new android.os.Handler(android.os.Looper.getMainLooper())) {
+        @Override public void onChange(boolean selfChange) {
+            Editions.invalidate();
+            IslandHub.refresh();
+            dev.island.events.IslandListener.refreshIfConnected();
+        }
+    };
     private final android.content.BroadcastReceiver screen = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent intent) {
             if (android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(intent.getAction())) {
@@ -83,6 +92,11 @@ public final class IslandService extends AccessibilityService {
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(screen, filter, Context.RECEIVER_NOT_EXPORTED);
             } else registerReceiver(screen, filter);
+            if (!Advanced.BUILD) {
+                getContentResolver().registerContentObserver(android.provider.Settings.Secure.getUriFor(
+                        android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, services);
+                Editions.invalidate();
+            }
             Tools.attach(this);
             Advanced.attach(this);
             IslandHub.attach(renderer);
@@ -130,6 +144,7 @@ public final class IslandService extends AccessibilityService {
     private void shutdown() {
         if (renderer != null) {
             Advanced.detach();
+            if (!Advanced.BUILD) getContentResolver().unregisterContentObserver(services);
             unregisterReceiver(screen);
             IslandHub.detach(renderer);
             renderer.close();

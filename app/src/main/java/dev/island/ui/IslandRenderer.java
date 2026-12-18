@@ -229,7 +229,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if (closed) {
             return;
         }
-        boolean enabled = preferences.getBoolean("enabled", false);
+        // With both builds on, only the Advanced build draws, so one island shows.
+        boolean enabled = preferences.getBoolean("enabled", false) && !dev.island.Editions.yielding(context);
         boolean awake = context.getSystemService(android.os.PowerManager.class).isInteractive();
         boolean locked = !IslandConfig.unlocked(context);
         lastNext = next == null ? Collections.emptyList() : next;
@@ -355,7 +356,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     public void userPresent() {
         if (closed) return;
         long now = android.os.SystemClock.uptimeMillis();
-        boolean enabled = preferences.getBoolean("enabled", false)
+        boolean enabled = preferences.getBoolean("enabled", false) && !dev.island.Editions.yielding(context)
                 && preferences.getBoolean(UNLOCK_MOTIF, true) && !IslandConfig.privateSharing(context);
         int length = preferences.getInt(UNLOCK_LENGTH, 1);
         int duration = UNLOCK_LENGTHS[Math.max(0, Math.min(UNLOCK_LENGTHS.length - 1, length))];

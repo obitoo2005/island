@@ -107,4 +107,5 @@
     <string name="excluded_count">Excluded apps · %1$d ›</string>
     <string name="privacy_tile">Andronymic privacy</string>
     <string name="sharing_private">Privacy mode is on. Turn it off in Customize Andronymic or Quick Settings.</string>
+    <string name="state_yielding">Andronymic Advanced is also on, so this copy stays hidden and only one island shows. Turn Advanced off in Accessibility settings to use this one.</string>
 </resources>

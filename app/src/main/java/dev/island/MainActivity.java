@@ -185,6 +185,7 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         state.removeCallbacks(refreshState);
+        Editions.invalidate();
         boolean on = enabled.isChecked();
         boolean canDraw = IslandService.isEnabled(this);
         boolean canRead = getSystemService(NotificationManager.class)
@@ -203,6 +204,7 @@ public final class MainActivity extends Activity {
             if (canRead && !IslandListener.connected() && retries == 0) IslandListener.reconnect(this);
             if (step == 2) message = R.string.state_draw;
             else if (step == 3) message = R.string.state_listen;
+            else if (ready && Editions.yielding(this)) message = R.string.state_yielding;
             else if (ready && preferences.getBoolean("game_mode", false)) message = R.string.why_game;
             else if (ready && IslandConfig.scheduled(preferences)) message = R.string.active_schedule;
             else if (ready && IslandConfig.privateSharing(this)) message = R.string.sharing_private;

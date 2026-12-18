@@ -262,6 +262,7 @@ public final class IslandListener extends NotificationListenerService {
 
     private boolean canPresent() {
         return connected == this && preferences.getBoolean("enabled", false)
+                && !dev.island.Editions.yielding(this)
                 && !IslandConfig.privateSharing(this) && IslandConfig.unlocked(this);
     }
 
