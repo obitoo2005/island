@@ -112,6 +112,17 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private final FocusHistory focus = new FocusHistory();
     private final Runnable closePanel = this::collapse;
     private boolean privateMode;
+    private final LockMotif lock = new LockMotif();
+    private List<IslandItem> lastNext = Collections.emptyList();
+    private boolean lastPresent;
+    private int lastWaiting;
+    private final Runnable endUnlock = () -> render(lastNext, lastPresent, lastWaiting);
+    /** Settings for the padlock on the lock screen and the unlock motif. */
+    public static final String LOCK_PADLOCK = "lock_padlock";
+    public static final String UNLOCK_MOTIF = "unlock_motif";
+    public static final String UNLOCK_LENGTH = "unlock_length";
+    /** Short, standard and long unlock motifs, in milliseconds. */
+    static final int[] UNLOCK_LENGTHS = {600, 900, 1400};
     private boolean scrubbing;
     private boolean tracking;
     private IslandItem downItem;
@@ -221,6 +232,12 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         boolean enabled = preferences.getBoolean("enabled", false);
         boolean awake = context.getSystemService(android.os.PowerManager.class).isInteractive();
         boolean locked = !IslandConfig.unlocked(context);
+        lastNext = next == null ? Collections.emptyList() : next;
+        lastPresent = isPresent;
+        lastWaiting = waiting;
+        lock.observe(awake, keyguardLocked());
+        boolean showedUnlocked = present && !privateMode && mode != IslandView.HIDDEN;
+        boolean wasPrivate = privateMode;
         boolean anonymous = enabled && awake && locked && preferences.getBoolean("lockscreen", false);
         // Accessibility alone can show the idle pill and sensor status.
         present = enabled && awake && (anonymous || !locked) && !IslandConfig.privateSharing(context);
@@ -240,6 +257,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if ((!present || privateMode || !isPresent) && composer != null) composer.close();
         IslandItem old = primary();
         items = next == null || privateMode || !present || !isPresent ? Collections.emptyList() : next;
+        if (privateMode && !wasPrivate) lock.enterLocked(showedUnlocked, android.os.SystemClock.uptimeMillis());
+        items = withLockMotif(items);
         waitingAlerts = items.isEmpty() ? 0 : waiting;
         String arrived = null;
         String playing = null;
@@ -315,7 +334,65 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private static boolean temporary(IslandItem item) {
         return IslandItem.ALERT.equals(item.kind) || IslandItem.RINGER.equals(item.kind)
-                || IslandItem.CHARGING.equals(item.kind) || IslandItem.HEADPHONES.equals(item.kind);
+                || IslandItem.CHARGING.equals(item.kind) || IslandItem.HEADPHONES.equals(item.kind)
+                || IslandItem.SYSTEM.equals(item.kind) || IslandItem.LOCK.equals(item.kind);
+    }
+
+    // ---------------------------------------------------------------- lock and unlock
+
+    private boolean keyguardLocked() {
+        android.app.KeyguardManager guard = context.getSystemService(android.app.KeyguardManager.class);
+        return guard != null && guard.isKeyguardLocked();
+    }
+
+    /**
+     * Android reported that the user is present, which it sends once the keyguard has gone. Only
+     * then may the island show that the device unlocked.
+     */
+    public void userPresent() {
+        if (closed) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean enabled = preferences.getBoolean("enabled", false)
+                && preferences.getBoolean(UNLOCK_MOTIF, true) && !IslandConfig.privateSharing(context);
+        int length = preferences.getInt(UNLOCK_LENGTH, 1);
+        int duration = UNLOCK_LENGTHS[Math.max(0, Math.min(UNLOCK_LENGTHS.length - 1, length))];
+        int method = enabled ? UnlockMethod.take(context, now) : 0;
+        if (lock.userPresent(now, duration, enabled, method)) {
+            main.removeCallbacks(endUnlock);
+            main.postAtTime(endUnlock, lock.unlockUntil() + 16L);
+        }
+    }
+
+    /** Puts the padlock or the unlock motif in front of the live items, when either is due. */
+    private List<IslandItem> withLockMotif(List<IslandItem> live) {
+        long now = android.os.SystemClock.uptimeMillis();
+        int state = present ? lock.state(privateMode, preferences.getBoolean(LOCK_PADLOCK, true), now)
+                : LockMotif.NONE;
+        if (state == LockMotif.LOCKED) {
+            return Collections.singletonList(new IslandItem.Builder("lock:padlock", IslandItem.LOCK)
+                    .title(context.getString(R.string.lock_locked))
+                    .compactTitle("")
+                    .level(IslandView.LOCK_CLOSING)
+                    .symbol(Glyphs.LOCK, lock.lockedSince(now))
+                    .build());
+        }
+        if (state != LockMotif.UNLOCKING) return live;
+        if (!live.isEmpty() && IslandItem.CALL.equals(live.get(0).kind)) {
+            // A call needs the island at once.
+            lock.cancelUnlock();
+            main.removeCallbacks(endUnlock);
+            return live;
+        }
+        int method = lock.method();
+        java.util.ArrayList<IslandItem> shown = new java.util.ArrayList<>(live.size() + 1);
+        shown.add(new IslandItem.Builder("lock:unlock", IslandItem.LOCK)
+                .title(context.getString(R.string.lock_unlocked))
+                .compactTitle("")
+                .level(IslandView.LOCK_OPENING)
+                .symbol(method == 0 ? Glyphs.LOCK : method, lock.unlockSince())
+                .build());
+        shown.addAll(live);
+        return shown;
     }
 
     private boolean sameTouchTarget() {
@@ -365,6 +442,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     /** Clear the editor even if the phone woke before the off event was dispatched. */
     public void screenOff() {
+        lock.screenOff(keyguardLocked());
+        main.removeCallbacks(endUnlock);
         if (composer != null) composer.close();
         render(Collections.emptyList(), false, 0);
     }
@@ -424,7 +503,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         } else if (expanded || (IslandItem.ALERT.equals(primary.kind) && !primary.compactAlert)) {
             // A new notification shows as an expanded card, like a banner in the island.
             next = IslandView.EXPANDED;
-        } else if (IslandItem.CHARGING.equals(primary.kind) || IslandItem.HEADPHONES.equals(primary.kind)) {
+        } else if (IslandItem.CHARGING.equals(primary.kind) || IslandItem.HEADPHONES.equals(primary.kind)
+                || IslandItem.SYSTEM.equals(primary.kind)) {
             next = IslandView.WIDE;
         } else {
             next = IslandView.COMPACT;
@@ -585,7 +665,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     }
 
     private void syncTouch() {
+        IslandItem shown = primary();
         if (privateMode || mode == IslandView.HIDDEN || !canvasAttached
+                || shown != null && IslandItem.LOCK.equals(shown.kind)
                 || mode == IslandView.IDLE && !idleTools()) {
             removeTouch();
             return;

@@ -30,6 +30,9 @@ public final class IslandService extends AccessibilityService {
                 if (renderer != null) renderer.screenOff();
                 return;
             }
+            if (Intent.ACTION_USER_PRESENT.equals(intent.getAction()) && renderer != null) {
+                renderer.userPresent();
+            }
             if ((!IslandConfig.unlocked(c) || IslandConfig.privateSharing(c)) && IslandHub.previewing()) Samples.stop();
             dev.island.events.IslandListener.refreshIfConnected();
             IslandHub.refresh();

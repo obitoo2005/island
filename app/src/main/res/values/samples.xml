@@ -22,6 +22,14 @@
         <item>Screen recording</item>
         <item>Two activities</item>
         <item>Activity stack</item>
+        <item>Do Not Disturb</item>
+        <item>Low battery</item>
+        <item>Flashlight</item>
+        <item>Airplane mode</item>
+        <item>Lock screen padlock</item>
+        <item>Unlock</item>
+        <item>Face unlock (Shizuku)</item>
+        <item>Fingerprint unlock (Shizuku)</item>
     </string-array>
     <string-array name="sample_titles">
         <item>Maya</item>
@@ -44,6 +52,14 @@
         <item>Screen recording</item>
         <item>Two activities</item>
         <item>Activity stack</item>
+        <item>Do Not Disturb</item>
+        <item>Low battery</item>
+        <item>Flashlight</item>
+        <item>Airplane mode</item>
+        <item>Locked</item>
+        <item>Unlocked</item>
+        <item>Unlocked</item>
+        <item>Unlocked</item>
     </string-array>
     <string-array name="sample_bodies">
         <item>See you soon</item>
@@ -64,6 +80,14 @@
         <item>Battery 76%</item>
         <item>2 connected devices</item>
         <item>Recording in progress</item>
+        <item></item>
+        <item></item>
+        <item>On</item>
+        <item>20%</item>
+        <item>On</item>
+        <item>On</item>
+        <item></item>
+        <item></item>
         <item></item>
         <item></item>
     </string-array>

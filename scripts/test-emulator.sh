@@ -198,6 +198,37 @@ wait_for_screen "Pause stopwatch" stopwatch
 tap "Reset stopwatch"
 wait_for_screen "Start stopwatch"
 
+# System events and the unlock motif, driven by Android's own broadcasts. Screenshots are kept
+# for review; a crash in Andronymic fails the run.
+adb logcat -c -b crash || true
+adb shell cmd notification set_dnd on || true
+sleep 1
+adb exec-out screencap -p > previews/event-dnd.png
+adb shell cmd notification set_dnd off || true
+sleep 3
+adb shell dumpsys battery unplug || true
+adb shell dumpsys battery set level 4 || true
+sleep 1
+adb exec-out screencap -p > previews/event-battery-critical.png
+adb shell dumpsys battery reset || true
+sleep 3
+adb shell input keyevent KEYCODE_SLEEP
+sleep 2
+adb shell input keyevent KEYCODE_WAKEUP
+sleep 1
+adb exec-out screencap -p > previews/lock-screen.png
+adb shell wm dismiss-keyguard || adb shell input keyevent 82
+sleep 0.4
+adb exec-out screencap -p > previews/unlock-motif.png
+sleep 2
+adb shell wm dismiss-keyguard || true
+if adb logcat -d -b crash | grep -q dev.island.astra; then
+  adb logcat -d -b crash | tail -60
+  echo "Andronymic crashed during system events or unlock"
+  exit 1
+fi
+adb shell pidof dev.island.astra
+
 # Exercise the real width controls on a synthetic song. The emulator contains no user content.
 adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
 wait_for_screen "Customize Andronymic"

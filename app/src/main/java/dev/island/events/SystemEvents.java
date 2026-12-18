@@ -1,0 +1,268 @@
+package dev.island.events;
+
+import android.app.NotificationManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.hardware.camera2.CameraManager;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.PowerManager;
+
+import java.util.HashMap;
+
+import dev.island.R;
+import dev.island.ui.IslandItem;
+
+/**
+ * Short system state changes shown as banners: Do Not Disturb, battery, Battery Saver, flashlight,
+ * airplane mode and NFC. Every signal here is a broadcast or callback that needs no permission.
+ * Nothing is polled; the receivers run only while the island is showing.
+ */
+public final class SystemEvents {
+    public static final String DND = "event_dnd";
+    public static final String BATTERY_LOW = "event_battery_low";
+    public static final String BATTERY_FULL = "event_battery_full";
+    public static final String UNPLUGGED = "event_unplugged";
+    public static final String SAVER = "event_saver";
+    public static final String FLASHLIGHT = "event_flashlight";
+    public static final String AIRPLANE = "event_airplane";
+    public static final String NFC = "event_nfc";
+    /** Every per-event setting, with its default. */
+    static final String[] KEYS = {DND, BATTERY_LOW, BATTERY_FULL, UNPLUGGED, SAVER, FLASHLIGHT, AIRPLANE, NFC};
+
+    public static boolean defaultFor(String key) {
+        return !NFC.equals(key);
+    }
+
+    private static final String NFC_STATE_CHANGED = "android.nfc.action.ADAPTER_STATE_CHANGED";
+    private static final String NFC_STATE = "android.nfc.extra.ADAPTER_STATE";
+    private static final int NFC_OFF = 1;
+    private static final int NFC_ON = 3;
+    private static final long SHOW = 3_000L;
+
+    static final int INDIGO = 0xff5e5ce6;
+    static final int RED = 0xffff453a;
+    static final int GREEN = 0xff30d158;
+    static final int YELLOW = 0xffffd60a;
+    static final int ORANGE = 0xffff9f0a;
+    static final int BLUE = 0xff0a84ff;
+    static final int WHITE = 0xffffffff;
+
+    private final Context context;
+    private final SharedPreferences preferences;
+    private final Handler main;
+    private final Runnable changed;
+    private final Runnable clear;
+    private final BatteryWatch battery = new BatteryWatch();
+    private final HashMap<String, Boolean> torches = new HashMap<>();
+    private IslandItem current;
+    private boolean watching;
+    private boolean torchRegistered;
+
+    private final BroadcastReceiver receiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent intent) {
+            if (!watching || isInitialStickyBroadcast()) {
+                if (Intent.ACTION_BATTERY_CHANGED.equals(intent.getAction())) battery.prime(read(intent));
+                return;
+            }
+            handle(intent);
+        }
+    };
+
+    private final CameraManager.TorchCallback torch = new CameraManager.TorchCallback() {
+        @Override
+        public void onTorchModeChanged(String cameraId, boolean enabled) {
+            // The first callback for each camera reports its current state, not a change.
+            Boolean before = torches.put(cameraId, enabled);
+            if (before == null || before == enabled || !watching) return;
+            if (!wanted(FLASHLIGHT)) return;
+            show(new IslandItem.Builder("system:flashlight", IslandItem.SYSTEM)
+                    .title(context.getString(R.string.event_flashlight))
+                    .subtitle(context.getString(enabled ? R.string.event_on : R.string.event_off))
+                    .accent(enabled ? YELLOW : WHITE)
+                    .symbol(IslandItem.SYMBOL_FLASHLIGHT)
+                    .build());
+        }
+
+        @Override
+        public void onTorchModeUnavailable(String cameraId) {
+            torches.remove(cameraId);
+        }
+    };
+
+    SystemEvents(Context context, SharedPreferences preferences, Handler main, Runnable changed) {
+        this.context = context;
+        this.preferences = preferences;
+        this.main = main;
+        this.changed = changed;
+        this.clear = () -> {
+            current = null;
+            changed.run();
+        };
+    }
+
+    IslandItem current() {
+        return current;
+    }
+
+    void setWatching(boolean watch) {
+        if (watch == watching) return;
+        watching = watch;
+        if (watch) {
+            IntentFilter filter = new IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED);
+            filter.addAction(Intent.ACTION_BATTERY_CHANGED);
+            filter.addAction(Intent.ACTION_BATTERY_LOW);
+            filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
+            filter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+            filter.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
+            filter.addAction(NFC_STATE_CHANGED);
+            Intent sticky;
+            if (Build.VERSION.SDK_INT >= 33) {
+                sticky = context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                sticky = context.registerReceiver(receiver, filter);
+            }
+            if (sticky != null) battery.prime(read(sticky));
+            CameraManager cameras = context.getSystemService(CameraManager.class);
+            if (cameras != null && preferences.getBoolean(FLASHLIGHT, true)) {
+                torches.clear();
+                try {
+                    cameras.registerTorchCallback(torch, main);
+                    torchRegistered = true;
+                } catch (RuntimeException unavailable) {
+                    torchRegistered = false;
+                }
+            }
+        } else {
+            try { context.unregisterReceiver(receiver); }
+            catch (IllegalArgumentException alreadyGone) { /* never registered */ }
+            if (torchRegistered) {
+                CameraManager cameras = context.getSystemService(CameraManager.class);
+                if (cameras != null) cameras.unregisterTorchCallback(torch);
+                torchRegistered = false;
+            }
+            torches.clear();
+            main.removeCallbacks(clear);
+            current = null;
+        }
+    }
+
+    private void handle(Intent intent) {
+        String action = intent.getAction();
+        if (action == null) return;
+        switch (action) {
+            case NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED: {
+                if (!wanted(DND)) return;
+                NotificationManager notifications = context.getSystemService(NotificationManager.class);
+                int filter = notifications == null ? NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+                        : notifications.getCurrentInterruptionFilter();
+                if (filter == NotificationManager.INTERRUPTION_FILTER_UNKNOWN) return;
+                boolean on = filter != NotificationManager.INTERRUPTION_FILTER_ALL;
+                show(new IslandItem.Builder("system:dnd", IslandItem.SYSTEM)
+                        .title(context.getString(R.string.event_dnd))
+                        .subtitle(context.getString(on ? R.string.event_on : R.string.event_off))
+                        .accent(on ? INDIGO : WHITE)
+                        .symbol(IslandItem.SYMBOL_MOON)
+                        .build());
+                break;
+            }
+            case Intent.ACTION_BATTERY_CHANGED: {
+                int event = battery.update(read(intent));
+                if (event == BatteryWatch.CRITICAL && wanted(BATTERY_LOW)) {
+                    showBattery("system:battery", R.string.event_battery_critical, battery.level(), RED);
+                } else if (event == BatteryWatch.FULL && wanted(BATTERY_FULL)) {
+                    showBattery("system:battery", R.string.event_battery_full, battery.level(), GREEN);
+                }
+                break;
+            }
+            case Intent.ACTION_BATTERY_LOW:
+                if (battery.low() && wanted(BATTERY_LOW)) {
+                    showBattery("system:battery", R.string.event_battery_low, battery.level(), RED);
+                }
+                break;
+            case Intent.ACTION_POWER_DISCONNECTED:
+                battery.unplugged();
+                if (wanted(UNPLUGGED)) {
+                    showBattery("system:battery", R.string.event_unplugged, battery.level(), WHITE);
+                }
+                break;
+            case PowerManager.ACTION_POWER_SAVE_MODE_CHANGED: {
+                if (!wanted(SAVER)) return;
+                PowerManager power = context.getSystemService(PowerManager.class);
+                boolean on = power != null && power.isPowerSaveMode();
+                showBattery("system:saver", on ? R.string.event_saver_on : R.string.event_saver_off,
+                        battery.level(), on ? YELLOW : WHITE);
+                break;
+            }
+            case Intent.ACTION_AIRPLANE_MODE_CHANGED: {
+                if (!wanted(AIRPLANE) || !intent.hasExtra("state")) return;
+                boolean on = intent.getBooleanExtra("state", false);
+                show(new IslandItem.Builder("system:airplane", IslandItem.SYSTEM)
+                        .title(context.getString(R.string.event_airplane))
+                        .subtitle(context.getString(on ? R.string.event_on : R.string.event_off))
+                        .accent(on ? ORANGE : WHITE)
+                        .symbol(IslandItem.SYMBOL_AIRPLANE)
+                        .build());
+                break;
+            }
+            case NFC_STATE_CHANGED: {
+                int state = intent.getIntExtra(NFC_STATE, 0);
+                if (!wanted(NFC) || state != NFC_ON && state != NFC_OFF) return;
+                show(new IslandItem.Builder("system:nfc", IslandItem.SYSTEM)
+                        .title(context.getString(R.string.event_nfc))
+                        .subtitle(context.getString(state == NFC_ON ? R.string.event_on : R.string.event_off))
+                        .accent(state == NFC_ON ? BLUE : WHITE)
+                        .symbol(IslandItem.SYMBOL_NFC)
+                        .build());
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    private boolean wanted(String key) {
+        return preferences.getBoolean("show_" + IslandItem.SYSTEM, true)
+                && preferences.getBoolean(key, defaultFor(key));
+    }
+
+    private void showBattery(String id, int title, int level, int accent) {
+        if (level < 0) return;
+        show(new IslandItem.Builder(id, IslandItem.SYSTEM)
+                .title(context.getString(title))
+                .subtitle(level + "%")
+                .level(level)
+                .accent(accent)
+                .symbol(IslandItem.SYMBOL_BATTERY)
+                .build());
+    }
+
+    private void show(IslandItem item) {
+        current = item;
+        main.removeCallbacks(clear);
+        main.postDelayed(clear, SHOW);
+        changed.run();
+    }
+
+    private static BatteryWatch.Reading read(Intent intent) {
+        int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        int percent = level < 0 || scale <= 0 ? -1 : Math.round(level * 100f / scale);
+        int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN);
+        int plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+        return new BatteryWatch.Reading(percent, status == BatteryManager.BATTERY_STATUS_FULL, plugged != 0,
+                plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS);
+    }
+
+    /** True when the battery sticky broadcast says the phone charges wirelessly. */
+    static boolean wireless(Context context) {
+        Intent sticky = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return sticky != null && sticky.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+                == BatteryManager.BATTERY_PLUGGED_WIRELESS;
+    }
+}

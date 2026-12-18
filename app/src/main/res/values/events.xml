@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lock and unlock -->
+    <string name="lock_locked">Locked</string>
+    <string name="lock_unlocked">Unlocked</string>
+    <string name="lock_motifs">Lock and unlock</string>
+    <string name="lock_padlock">Padlock on the lock screen</string>
+    <string name="lock_padlock_help">With Show on lock screen turned on, the pill shows a closed padlock while the lock screen is up. It never shows notification content and takes no touches.</string>
+    <string name="unlock_motif">Unlock animation</string>
+    <string name="unlock_length">Unlock animation length</string>
+    <string-array name="unlock_lengths">
+        <item>Short</item>
+        <item>Standard</item>
+        <item>Long</item>
+    </string-array>
+    <string name="unlock_motif_help">After Android confirms the unlock, the padlock opens and the island returns to what it was showing. Notifications are not shown again.</string>
+
+    <!-- System events -->
+    <string name="event_on">On</string>
+    <string name="event_off">Off</string>
+    <string name="event_dnd">Do Not Disturb</string>
+    <string name="event_flashlight">Flashlight</string>
+    <string name="event_airplane">Airplane mode</string>
+    <string name="event_nfc">NFC</string>
+    <string name="event_battery_low">Low battery</string>
+    <string name="event_battery_critical">Battery critical</string>
+    <string name="event_battery_full">Fully charged</string>
+    <string name="event_unplugged">Unplugged</string>
+    <string name="event_saver_on">Battery Saver on</string>
+    <string name="event_saver_off">Battery Saver off</string>
+    <string name="event_setting_battery_low">Low and critical battery</string>
+    <string name="event_setting_saver">Battery Saver</string>
+    <string name="charging_wireless">Charging wirelessly</string>
+    <string name="system_events_help">These come from Android\'s own broadcasts and need no extra permissions. Each shows for three seconds.</string>
+</resources>

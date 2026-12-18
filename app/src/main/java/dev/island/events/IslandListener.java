@@ -153,6 +153,7 @@ public final class IslandListener extends NotificationListenerService {
 
     private MediaSessionManager media;
     private HeadphoneConnections headphones;
+    private SystemEvents system;
     private IslandItem charge;
     private IslandItem ringer;
     private SharedPreferences preferences;
@@ -179,6 +180,7 @@ public final class IslandListener extends NotificationListenerService {
         preferences.registerOnSharedPreferenceChangeListener(preferencesChanged);
         media = getSystemService(MediaSessionManager.class);
         listenerName = new ComponentName(this, IslandListener.class);
+        system = new SystemEvents(this, preferences, main, this::scheduleRender);
         headphones = new HeadphoneConnections(this, () -> {
             if (preferences.getBoolean("output", false)) {
                 for (Session session : players.values()) session.invalidate();
@@ -258,6 +260,7 @@ public final class IslandListener extends NotificationListenerService {
         }
         syncMedia();
         headphones.setWatching(true);
+        system.setWatching(true);
         scheduleRender();
     }
 
@@ -278,6 +281,7 @@ public final class IslandListener extends NotificationListenerService {
         charge = null;
         ringer = null;
         headphones.setWatching(false);
+        system.setWatching(false);
         main.removeCallbacks(retryMedia);
         main.removeCallbacks(mediaHint);
         mediaWatch.stop();
@@ -1205,9 +1209,10 @@ public final class IslandListener extends NotificationListenerService {
         String estimate = left > 0 && left <= 86_400_000L ? getString(R.string.charge_eta,
                 android.text.format.DateFormat.getTimeFormat(this).format(
                         new java.util.Date(System.currentTimeMillis() + left))) : "";
+        String title = getString(SystemEvents.wireless(this) ? R.string.charging_wireless : R.string.charging);
         charge = new IslandItem.Builder("charging", IslandItem.CHARGING)
-                .title(getString(R.string.charging))
-                .compactTitle(estimate.isEmpty() ? getString(R.string.charging) : estimate)
+                .title(title)
+                .compactTitle(estimate.isEmpty() ? title : estimate)
                 .subtitle(estimate.isEmpty() && level >= 0 && level <= 100 ? level + "%" : estimate)
                 .level(level >= 0 && level <= 100 ? level : -1)
                 .build();
@@ -1269,6 +1274,8 @@ public final class IslandListener extends NotificationListenerService {
         if (ringer != null) items.add(ringer);
         IslandItem headphone = headphones.current();
         if (headphone != null) items.add(headphone);
+        IslandItem event = system.current();
+        if (event != null) items.add(event);
         long expiry = Long.MAX_VALUE;
         for (Session session : players.values()) {
             IslandItem item;
@@ -1300,6 +1307,7 @@ public final class IslandListener extends NotificationListenerService {
             case IslandItem.ALERT:
             case IslandItem.RINGER:
             case IslandItem.CHARGING:
+            case IslandItem.SYSTEM:
             case IslandItem.HEADPHONES: return 1;
             case IslandItem.TRIP:
             case "calendar":

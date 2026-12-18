@@ -816,6 +816,7 @@ final class IslandView extends View {
                     && now - layer.born < 1100) {
                 busy = true;
             }
+            if (layer.item != null && moving(layer, now)) busy = true;
         }
         if (bubbleLayer != null) {
             busy |= smoothWave(bubbleLayer, dt);
@@ -1149,7 +1150,7 @@ final class IslandView extends View {
                 drawCompact(canvas, layer, a, now);
                 break;
             case WIDE:
-                drawWide(canvas, layer, a);
+                drawWide(canvas, layer, a, now);
                 break;
             case EXPANDED:
                 String kind = layer.item.kind;
@@ -1215,6 +1216,9 @@ final class IslandView extends View {
             case IslandItem.RINGER:
                 drawBell(canvas, layer, x, y, size, accent, a, now);
                 break;
+            case IslandItem.LOCK:
+                drawLock(canvas, item, x, y, size, a, now);
+                break;
             default:
                 symbol(canvas, item, x, y, size, accent, a);
                 break;
@@ -1248,6 +1252,12 @@ final class IslandView extends View {
         }
     }
 
+    /** Charging and battery states draw the battery itself with its level. */
+    static boolean showsBattery(IslandItem item) {
+        return IslandItem.CHARGING.equals(item.kind)
+                || IslandItem.SYSTEM.equals(item.kind) && item.level >= 0 && item.symbol == Glyphs.BATTERY;
+    }
+
     private static boolean isActivity(IslandItem item) {
         return IslandItem.ACTIVITY.equals(item.kind) || IslandItem.PROGRESS.equals(item.kind)
                 || IslandItem.TRIP.equals(item.kind);
@@ -1275,7 +1285,52 @@ final class IslandView extends View {
         canvas.restoreToCount(save);
     }
 
-    private void drawWide(Canvas canvas, Layer layer, float a) {
+    /** True while a symbol's own motion or the charging fill is still moving. */
+    private boolean moving(Layer layer, long now) {
+        IslandItem item = layer.item;
+        if (durationScale <= 0f || m != null && m.reduced) return false;
+        if (IslandItem.LOCK.equals(item.kind)) return now - item.symbolSince < LOCK_MOTION + 200L;
+        return IslandItem.CHARGING.equals(item.kind) && now - layer.born < CHARGE_FILL + FADE_IN;
+    }
+
+    static final long LOCK_MOTION = 420L;
+    static final long CHARGE_FILL = 900L;
+
+    /** How far the padlock is open, from 0 to 1, at uptime {@code now}. */
+    static float lockOpening(IslandItem item, long now, boolean instant) {
+        boolean opening = item.level == LOCK_OPENING;
+        if (instant) return opening ? 1f : 0f;
+        // A short pause first, so the closed padlock is seen before it opens.
+        float t = (now - item.symbolSince - (opening ? 90L : 0L)) / (float) LOCK_MOTION;
+        float eased = easeOut(Math.max(0f, Math.min(1f, t)));
+        return opening ? eased : 1f - eased;
+    }
+
+    static float easeOut(float t) {
+        float u = 1f - t;
+        return 1f - u * u * u;
+    }
+
+    static final int LOCK_CLOSING = IslandItem.LOCK_CLOSING;
+    static final int LOCK_OPENING = IslandItem.LOCK_OPENING;
+
+    private void drawLock(Canvas canvas, IslandItem item, float x, float y, float size, float a, long now) {
+        boolean instant = durationScale <= 0f || m.reduced;
+        if (item.symbol == Glyphs.LOCK || item.symbol == 0) {
+            float open = lockOpening(item, now, instant);
+            // The padlock turns green only once it has opened, after Android reported the unlock.
+            int color = item.level == LOCK_OPENING && open >= 1f ? Material.mix(WHITE, GREEN, 0.65f) : WHITE;
+            glyphs.draw(canvas, Glyphs.LOCK, x, y, size, color, a, open);
+            return;
+        }
+        // A method-specific confirmation: the face or fingerprint symbol settles in green.
+        float t = instant ? 1f : Math.max(0f, Math.min(1f, (now - item.symbolSince) / (float) LOCK_MOTION));
+        float scale = 0.82f + 0.18f * easeOut(t);
+        float inset = size * (1f - scale) / 2f;
+        glyphs.draw(canvas, item.symbol, x + inset, y + inset, size * scale, GREEN, a * (0.4f + 0.6f * t));
+    }
+
+    private void drawWide(Canvas canvas, Layer layer, float a, long now) {
         IslandItem item = layer.item;
         RectF f = layer.frame;
         float s = Math.min(m.s, f.height() / 33f);
@@ -1283,14 +1338,20 @@ final class IslandView extends View {
         PillBounds.Banner banner = layer.banner;
         label.setTextSize(15f * s);
         float base = cy - (label.ascent() + label.descent()) / 2f;
-        if (IslandItem.CHARGING.equals(item.kind)) {
+        if (showsBattery(item)) {
             paint(label, WHITE, a);
             label.setTextAlign(Paint.Align.LEFT);
             canvas.drawText(layer.title, banner.left, base, label);
             float bw = 26f * s;
             float bh = 12.5f * s;
             float bx = banner.right - bw - 2.5f * s;
-            battery(canvas, bx, cy - bh / 2f, bw, bh, item.level, accent(item), a);
+            int shown = item.level;
+            if (IslandItem.CHARGING.equals(item.kind) && moving(layer, now)) {
+                // The charge level fills in as the banner arrives.
+                float t = Math.max(0f, (now - layer.born - FADE_IN) / (float) CHARGE_FILL);
+                shown = Math.round(item.level * easeOut(Math.min(1f, t)));
+            }
+            battery(canvas, bx, cy - bh / 2f, bw, bh, shown, accent(item), a);
             paint(label, accent(item), a);
             label.setTextAlign(Paint.Align.RIGHT);
             canvas.drawText(layer.trailing, bx - 6f * s, base, label);
@@ -1298,7 +1359,9 @@ final class IslandView extends View {
         }
         float size = 23f * s;
         float x = banner.left;
-        if (item.glyph == null && item.icon == null) {
+        if (IslandItem.SYSTEM.equals(item.kind) && item.symbol != 0) {
+            glyphs.draw(canvas, item.symbol, x, cy - size / 2f, size, accent(item), a);
+        } else if (item.glyph == null && item.icon == null) {
             glyphs.draw(canvas, IslandItem.HEADPHONES.equals(item.kind) ? Glyphs.HEADPHONES : Glyphs.DOT,
                     x, cy - size / 2f, size, WHITE, a);
         } else {
@@ -1438,7 +1501,7 @@ final class IslandView extends View {
             paint(digits, accent, a);
             digits.setTextAlign(Paint.Align.RIGHT);
             canvas.drawText(clock(layer), f.right - p, iy + 20f * s, digits);
-        } else if (IslandItem.CHARGING.equals(item.kind) && item.level >= 0) {
+        } else if (showsBattery(item) && item.level >= 0) {
             float bw = 26f * s;
             float bh = 12.5f * s;
             battery(canvas, f.right - p - bw - 2.5f * s, iy + 14f * s - bh / 2f, bw, bh, item.level, accent, a);
@@ -1628,7 +1691,7 @@ final class IslandView extends View {
                 break;
             case WIDE:
                 label.setTextSize(15f * s);
-                if (IslandItem.CHARGING.equals(item.kind)) {
+                if (showsBattery(item)) {
                     float battery = 34.5f * s + label.measureText(item.level + "%");
                     layer.banner = new PillBounds.Banner(f.left, f.right, s, m.cutoutLeft, m.cutoutRight, battery);
                     layer.title = fit(item.compactTitle, label, layer.banner.split - layer.banner.left);
@@ -1806,7 +1869,7 @@ final class IslandView extends View {
         if (item.hasClock()) {
             digits.setTextSize(18f * s);
             clockWidth = digits.measureText("00:00:00") + 10f * s;
-        } else if (IslandItem.CHARGING.equals(item.kind)) {
+        } else if (showsBattery(item)) {
             clockWidth = 40f * s;
         }
         label.setTextSize(16f * s);
@@ -1906,6 +1969,10 @@ final class IslandView extends View {
             drawable(canvas, item.icon, x, y, size, a, 0);
         } else {
             int glyph;
+            if (item.symbol != 0) {
+                glyphs.draw(canvas, item.symbol, x, y, size, color, a);
+                return;
+            }
             switch (item.kind) {
                 case IslandItem.NAVIGATION: glyph = Glyphs.ARROW; break;
                 case IslandItem.CHARGING: glyph = Glyphs.BOLT; break;

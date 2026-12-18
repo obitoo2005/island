@@ -9,7 +9,9 @@ final class ProfileSchema {
             "privacy_dots", "mic_square", "lockscreen", "schedule", "shape_custom_cards", "media_actions",
             "output", "look_economy", "look_tint", "stack", "charge_estimate", "show_charging",
             "show_ringer", "show_headphones", "look_glow", "look_shadow", "haptics", "event_haptics",
-            "reverse_swipe", "landscape", "activity_switcher", "look_reduce", "idle_tools");
+            "reverse_swipe", "landscape", "activity_switcher", "look_reduce", "idle_tools",
+            "show_system", "event_dnd", "event_battery_low", "event_battery_full", "event_unplugged",
+            "event_saver", "event_flashlight", "event_airplane", "event_nfc", "lock_padlock", "unlock_motif");
     private static final Pattern PACKAGE = Pattern.compile("[a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)*");
     private static final Pattern WIDTH = Pattern.compile("shape_width_(?:idle|music|compact|banner|player|expanded)");
     private static final Pattern PERCENT = Pattern.compile(
@@ -48,7 +50,7 @@ final class ProfileSchema {
             case "tap", "hold_action" -> n >= 0 && n <= 4;
             case "double_tap" -> n >= 0 && n <= 5;
             case "linger" -> n >= 0 && n <= 6;
-            case "fullscreen" -> n >= 0 && n <= 2;
+            case "fullscreen", "unlock_length" -> n >= 0 && n <= 2;
             case "auto_close" -> n >= 0 && n <= 20;
             case "hold" -> n >= 2 && n <= 10;
             case "schedule_start", "schedule_end" -> n >= 0 && n < 1440;

@@ -14,7 +14,7 @@
     <string name="mic_square">Use a square for the microphone</string>
     <string name="sensor_help">These indicators depend on your phone. Use Android’s own privacy indicators to confirm sensor use.</string>
     <string name="lockscreen">Show pill on lock screen</string>
-    <string name="lockscreen_help">Only the empty pill appears while locked. Messages, artwork and actions wait for unlock. The pill is hidden when the screen is off.</string>
+    <string name="lockscreen_help">Only the empty pill, or a closed padlock, appears while locked. Messages, artwork and actions wait for unlock. The pill is hidden when the screen is off.</string>
     <string name="reset_widths">Reset all widths</string>
     <string name="reset_geometry">Reset size and position</string>
     <string name="idle_width">Idle pill</string>

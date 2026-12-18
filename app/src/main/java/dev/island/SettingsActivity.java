@@ -219,6 +219,12 @@ public final class SettingsActivity extends Activity {
         divider();
         toggle(getString(R.string.lockscreen), "lockscreen", false);
         note(getString(R.string.lockscreen_help));
+        section(getString(R.string.lock_motifs));
+        toggle(getString(R.string.lock_padlock), dev.island.ui.IslandRenderer.LOCK_PADLOCK, true);
+        note(getString(R.string.lock_padlock_help));
+        toggle(getString(R.string.unlock_motif), dev.island.ui.IslandRenderer.UNLOCK_MOTIF, true);
+        choice(R.string.unlock_length, dev.island.ui.IslandRenderer.UNLOCK_LENGTH, R.array.unlock_lengths, 1, 0);
+        note(getString(R.string.unlock_motif_help));
     }
 
     private void sizeMenu() {
@@ -400,6 +406,15 @@ public final class SettingsActivity extends Activity {
         note(getString(R.string.charge_hint));
         toggle(getString(R.string.ringer_changes), "show_ringer", true);
         toggle(getString(R.string.headphones), "show_headphones", true);
+        toggle(getString(R.string.event_dnd), dev.island.events.SystemEvents.DND, true);
+        toggle(getString(R.string.event_setting_battery_low), dev.island.events.SystemEvents.BATTERY_LOW, true);
+        toggle(getString(R.string.event_battery_full), dev.island.events.SystemEvents.BATTERY_FULL, true);
+        toggle(getString(R.string.event_unplugged), dev.island.events.SystemEvents.UNPLUGGED, true);
+        toggle(getString(R.string.event_setting_saver), dev.island.events.SystemEvents.SAVER, true);
+        toggle(getString(R.string.event_flashlight), dev.island.events.SystemEvents.FLASHLIGHT, true);
+        toggle(getString(R.string.event_airplane), dev.island.events.SystemEvents.AIRPLANE, true);
+        toggle(getString(R.string.event_nfc), dev.island.events.SystemEvents.NFC, false);
+        note(getString(R.string.system_events_help));
     }
 
     /** Start, pause and reset the island's stopwatch from settings. */

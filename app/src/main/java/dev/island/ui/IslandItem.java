@@ -23,6 +23,34 @@ public final class IslandItem {
     public static final String ACTIVITY = "activity";
     /** A new notification from any app, shown briefly as an expanded card. */
     public static final String ALERT = "alert";
+    /** A short system state change, such as Do Not Disturb or low battery, shown as a banner. */
+    public static final String SYSTEM = "system";
+    /** The lock-screen padlock and its unlock motif. Never carries private content. */
+    public static final String LOCK = "lock";
+
+    /** {@link #LOCK} levels: the padlock closing or shown closed, and the unlock motif. */
+    public static final int LOCK_CLOSING = 0;
+    public static final int LOCK_OPENING = 1;
+
+    /** Symbols that system items can ask for. They match the island's own drawn glyphs. */
+    public static final int SYMBOL_NONE = 0;
+    public static final int SYMBOL_MOON = 16;
+    public static final int SYMBOL_LOCK = 17;
+    public static final int SYMBOL_FLASHLIGHT = 18;
+    public static final int SYMBOL_AIRPLANE = 19;
+    public static final int SYMBOL_NFC = 20;
+    public static final int SYMBOL_WIFI = 21;
+    public static final int SYMBOL_BATTERY = 22;
+    public static final int SYMBOL_CHECK = 23;
+    public static final int SYMBOL_FACE = 24;
+    public static final int SYMBOL_FINGERPRINT = 25;
+    public static final int SYMBOL_PHONE_DOWN = 26;
+    public static final int SYMBOL_TRANSFER = 27;
+    public static final int SYMBOL_CARD = 28;
+    public static final int SYMBOL_BELL = 7;
+    public static final int SYMBOL_HEADPHONES = 9;
+    public static final int SYMBOL_BOLT = 10;
+    public static final int SYMBOL_PHONE = 11;
 
     /** Marks an item without a running clock. */
     public static final long NO_CLOCK = Long.MIN_VALUE;
@@ -72,6 +100,10 @@ public final class IslandItem {
     public final Action next;
     /** Battery percentage, ringer mode, or -1. */
     public final int level;
+    /** One of the SYMBOL constants, drawn in place of the kind's default glyph. */
+    public final int symbol;
+    /** In uptimeMillis: when the symbol's own motion, such as a padlock opening, began. */
+    public final long symbolSince;
 
     private IslandItem(Builder b) {
         id = b.id;
@@ -109,6 +141,8 @@ public final class IslandItem {
         toggle = b.toggle;
         next = b.next;
         level = b.level;
+        symbol = b.symbol;
+        symbolSince = b.symbolSince;
     }
 
     public boolean hasClock() {
@@ -251,6 +285,8 @@ public final class IslandItem {
         private Action toggle;
         private Action next;
         private int level = -1;
+        private int symbol;
+        private long symbolSince;
 
         public Builder(String id, String kind) {
             this.id = id;
@@ -274,6 +310,13 @@ public final class IslandItem {
         public Builder seek(java.util.function.LongConsumer value) { seek = value; return this; }
         public Builder level(int value) { level = value; return this; }
         public Builder dismiss(Runnable value) { dismiss = value; return this; }
+        public Builder symbol(int value) { symbol = value; return this; }
+
+        public Builder symbol(int value, long since) {
+            symbol = value;
+            symbolSince = since;
+            return this;
+        }
 
         public Builder action(Action value) {
             if (value != null) {

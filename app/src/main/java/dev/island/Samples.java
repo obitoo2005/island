@@ -22,13 +22,15 @@ import dev.island.ui.IslandItem;
 final class Samples {
     enum Kind {
         COMPACT, EXPANDED, CALL, TIMER, MUSIC, NAVIGATION, DELIVERY, DOWNLOAD, CHARGING,
-        HEADPHONES, RINGER, CALENDAR, SCORE, FLIGHT, TRAIN, BATTERY, HOTSPOT, RECORDING, TWO, STACK
+        HEADPHONES, RINGER, CALENDAR, SCORE, FLIGHT, TRAIN, BATTERY, HOTSPOT, RECORDING, TWO, STACK,
+        DND, LOW_BATTERY, FLASHLIGHT, AIRPLANE, LOCKED, UNLOCK, FACE_UNLOCK, FINGERPRINT_UNLOCK
     }
 
     private static Kind kind;
     private static android.app.Application app;
     private static boolean answered, shuffle, repeat, favorite;
     private static long sampleStart;
+    private static long lockStart;
     private static final int[][] COLORS = {
             {0xffff7a59, 0xff7b2ff7, 0xffffb38a},
             {0xfff9d423, 0xffff4e50, 0xfffff0a0},
@@ -70,6 +72,7 @@ final class Samples {
         kind = selected;
         answered = shuffle = repeat = favorite = false;
         sampleStart = SystemClock.elapsedRealtime();
+        lockStart = SystemClock.uptimeMillis();
         openApp = PendingIntent.getActivity(app, 7, new Intent(app, MainActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -145,6 +148,21 @@ final class Samples {
             case BATTERY -> sample(type, "bluetooth").compactTitle("76%").build();
             case HOTSPOT -> sample(type, "hotspot").build();
             case RECORDING -> sample(type, "recording").clock(sampleStart, false).accent(0xffff5757).build();
+            case DND -> sample(type, IslandItem.SYSTEM).accent(0xff5e5ce6).symbol(IslandItem.SYMBOL_MOON).build();
+            case LOW_BATTERY -> sample(type, IslandItem.SYSTEM).level(20).accent(0xffff453a)
+                    .symbol(IslandItem.SYMBOL_BATTERY).build();
+            case FLASHLIGHT -> sample(type, IslandItem.SYSTEM).accent(0xffffd60a)
+                    .symbol(IslandItem.SYMBOL_FLASHLIGHT).build();
+            case AIRPLANE -> sample(type, IslandItem.SYSTEM).accent(0xffff9f0a)
+                    .symbol(IslandItem.SYMBOL_AIRPLANE).build();
+            case LOCKED, UNLOCK, FACE_UNLOCK, FINGERPRINT_UNLOCK -> {
+                // The padlock closes, or the unlock motif plays, each time the sample starts.
+                int symbol = type == Kind.FACE_UNLOCK ? IslandItem.SYMBOL_FACE
+                        : type == Kind.FINGERPRINT_UNLOCK ? IslandItem.SYMBOL_FINGERPRINT : IslandItem.SYMBOL_LOCK;
+                yield sample(type, IslandItem.LOCK).compactTitle("")
+                        .level(type == Kind.LOCKED ? IslandItem.LOCK_CLOSING : IslandItem.LOCK_OPENING)
+                        .symbol(symbol, lockStart).build();
+            }
             default -> throw new IllegalArgumentException(type.name());
         };
     }
