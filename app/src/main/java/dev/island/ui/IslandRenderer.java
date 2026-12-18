@@ -503,8 +503,14 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         sensors.setWatching(visible && preferences.getBoolean("privacy_dots", true));
         int dot = sensors.current();
         boolean square = preferences.getBoolean("mic_square", false);
-        canvas.setIndicator(dot, square);
         IslandItem primary = primary();
+        // Only a timed call has room for both dots. Keep camera priority elsewhere,
+        // including in the spoken description of the visible indicator.
+        if ((dot & PrivacyDot.CAMERA) != 0 && (primary == null
+                || !IslandItem.CALL.equals(primary.kind) || !primary.hasClock())) {
+            dot = PrivacyDot.CAMERA;
+        }
+        canvas.setIndicator(dot, square);
         if (welcome != null && (!visible || primary != null)) {
             welcome.cancel();
             return;
