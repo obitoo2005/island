@@ -26,6 +26,7 @@ public final class Advanced {
 
     public static void watch(boolean on, Runnable changed) {}
 
+    public static java.util.List<String> accessoryLevels() { return java.util.Collections.emptyList(); }
     public static IslandItem current() {
         return null;
     }

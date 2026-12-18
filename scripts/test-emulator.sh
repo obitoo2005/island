@@ -423,3 +423,23 @@ if [[ "$api" == 34 ]]; then
     wait_for_screen "Browse simulated activities"
   done
 fi
+
+# Unlocked, local-only panels. Exercise entry and return without granting more permissions.
+adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
+wait_for_screen "Customize Andronymic"
+tap customize
+wait_for_screen "Activity panels"
+tap "Activity panels"
+wait_for_screen "Notification center"
+tap "Notification center"
+wait_for_screen "Search active notifications"
+adb shell input keyevent KEYCODE_BACK
+wait_for_screen "Quick controls"
+tap "Quick controls"
+wait_for_screen "Edit controls"
+adb shell input keyevent KEYCODE_BACK
+wait_for_screen "Media sessions"
+tap "Media sessions"
+wait_for_screen "Refresh sessions"
+if adb logcat -d -b crash | grep -q 'dev.island.astra'; then exit 1; fi
+echo "Private panels passed on API $api"

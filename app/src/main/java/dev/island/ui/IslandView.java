@@ -2,6 +2,7 @@ package dev.island.ui;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import dev.island.events.LiveLook;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -82,6 +83,9 @@ final class IslandView extends View {
         int speed, bounce, rounding;
         /** Expanded card material, one of the Material constants. */
         int material;
+        int lyricOffset;
+        boolean artFade;
+        java.util.Map<String,LiveLook> looks=java.util.Collections.emptyMap();
         /** Reduce motion: cross-fades only, no overshoot, blur, scale, slide or stretch. */
         boolean reduced;
         boolean glow, shadow, tint, economy;
@@ -157,6 +161,7 @@ final class IslandView extends View {
         PillBounds.Banner banner;
         StaticLayout headline;
         StaticLayout message;
+        long artStart;
         Bitmap shaderSource;
         BitmapShader shader;
         long clockSecond = Long.MIN_VALUE;
@@ -502,6 +507,9 @@ final class IslandView extends View {
         if (top != null && showsContent && top.mode == nextMode
                 && (IslandItem.same(top.item, nextPrimary)
                     || lockScene && IslandItem.LOCK.equals(top.item.kind))) {
+            if (m.artFade && IslandItem.MEDIA.equals(nextPrimary.kind) && nextPrimary.artwork != null
+                    && top.item.artwork != nextPrimary.artwork && !m.reduced && !m.economy && durationScale > 0)
+                top.artStart = now;
             top.item = nextPrimary;
             top.frame.set(targetIsland);
             top.frame.top += header;
@@ -897,6 +905,8 @@ final class IslandView extends View {
                 busy = true;
             }
             busy |= smoothWave(layer, dt);
+            if (layer.artStart > 0 && now - layer.artStart < FADE_IN) busy = true;
+            if (pulse(layer, now)) busy = true;
             if (layer.item != null && IslandItem.RINGER.equals(layer.item.kind)
                     && now - layer.born < 1100) {
                 busy = true;
@@ -986,7 +996,10 @@ final class IslandView extends View {
             canvas.scale(scale, scale, shape.centerX(), shape.centerY());
         }
         int hue = primary == null ? 0xffc1ed9d : accent(primary);
-        if (m.shadow || m.glow) {
+        LiveLook style = primary == null ? null : m.looks.get(primary.kind);
+        int material = style != null && style.material >= 0 ? style.material : m.material;
+        boolean glow = m.glow || style != null && style.glow;
+        if (m.shadow || glow) {
             // A few translucent contours avoid a full-width software blur layer.
             for (int i = 5; i > 0; i--) {
                 float outset = i * 1.4f * m.s;
@@ -998,7 +1011,7 @@ final class IslandView extends View {
                     canvas.drawRoundRect(box, radius + outset, radius + outset, fill);
                     box.offset(0, -3f * m.s);
                 }
-                if (m.glow) {
+                if (glow) {
                     paint(fill, hue, .055f * alpha);
                     canvas.drawRoundRect(box, radius + outset, radius + outset, fill);
                 }
@@ -1006,11 +1019,11 @@ final class IslandView extends View {
         }
         boolean tinted = m.tint && mode == EXPANDED && primary != null
                 && IslandItem.MEDIA.equals(primary.kind) && primary.artwork != null;
-        int surface = Material.surface(m.material, hue, mode == EXPANDED && primary != null, tinted);
+        int surface = Material.surface(material, hue, mode == EXPANDED && primary != null, tinted);
         fill.setColor(surface);
         fill.setAlpha(Math.round(Color.alpha(surface) * alpha));
         canvas.drawRoundRect(shape, radius, radius, fill);
-        if (mode == EXPANDED && Material.frosted(m.material)) {
+        if (mode == EXPANDED && Material.frosted(material)) {
             // Simulated frost: a soft top highlight and a hairline edge. Nothing behind the
             // island is sampled or blurred.
             frostMatrix.setScale(1f, Math.max(1f, shape.height()));
@@ -1062,12 +1075,56 @@ final class IslandView extends View {
             box.inset(m.s, m.s);
             canvas.drawRoundRect(box, radius, radius, line);
         }
+        if (style != null && mode != HIDDEN) drawTrim(canvas,style,hue,radius,alpha,now);
         if (mode != HIDDEN && indicator != PrivacyDot.NONE) drawIndicator(canvas, alpha);
         canvas.restoreToCount(save);
     }
 
     private static boolean timedCall(IslandItem item) {
         return item != null && IslandItem.CALL.equals(item.kind) && item.hasClock();
+    }
+
+    private final Path contour = new Path(), segment = new Path();
+    private final android.graphics.PathMeasure measure = new android.graphics.PathMeasure();
+
+    private boolean pulse(Layer layer, long now) {
+        if (layer == null || layer.item == null || m.reduced || m.economy || durationScale <= 0
+                || now - layer.born >= 650 || layer.dying >= 0) return false;
+        LiveLook look = m.looks.get(layer.item.kind);
+        return look != null && look.pulse;
+    }
+
+    private void drawTrim(Canvas canvas, LiveLook style, int hue, float radius, float alpha, long now) {
+        Layer live = liveLayer();
+        boolean pulse = pulse(live,now);
+        float fraction = -1;
+        if (style.ring && primary.progress >= 0) fraction = primary.progress / 100f;
+        else if (style.ring && primary.duration > 0 && IslandItem.MEDIA.equals(primary.kind))
+            fraction = clamp(position(primary) / (float) primary.duration);
+        if (!pulse && style.outline == 0 && style.gradient == null && fraction < 0) return;
+        float stroke = (style.outline == 2 ? 2 : 1) * m.s;
+        line.setStrokeWidth(stroke);
+        box.set(shape);
+        box.inset(stroke / 2f, stroke / 2f);
+        float r = Math.max(0,radius - stroke / 2f);
+        if (style.gradient != null) {
+            matrix.setScale(Math.max(1,box.width()),1);
+            matrix.postTranslate(box.left,0);
+            style.gradient.setLocalMatrix(matrix);
+            line.setShader(style.gradient);
+        }
+        float opacity = pulse ? (float) (1 - (now-live.born)/650f) : 0;
+        if (style.outline != 0 || style.gradient != null) opacity = Math.max(opacity,fraction < 0 ? .82f : .25f);
+        paint(line,hue,alpha * opacity);
+        canvas.drawRoundRect(box,r,r,line);
+        if (fraction > 0) {
+            contour.rewind();segment.rewind();
+            contour.addRoundRect(box,r,r,Path.Direction.CW);
+            measure.setPath(contour,true);
+            measure.getSegment(0,measure.getLength()*fraction,segment,true);
+            paint(line,hue,alpha);canvas.drawPath(segment,line);
+        }
+        line.setShader(null);
     }
 
     private void drawIndicator(Canvas canvas, float alpha) {
@@ -1623,7 +1680,7 @@ final class IslandView extends View {
             layer.lyricIndex = -2;
             if (layer.lyrics == null) return "";
         }
-        int index = layer.lyrics.lineAt(position);
+        int index = layer.lyrics.lineAt(Math.max(0,position + m.lyricOffset));
         if (index != layer.lyricIndex) {
             layer.lyricIndex = index;
             // Plain lyrics are only spread across the song, so they carry a mark that says so.
@@ -2243,6 +2300,8 @@ final class IslandView extends View {
                 default -> radius;
             };
         }
+        if (layer.artStart > 0 && m.artFade && !m.reduced && !m.economy && durationScale > 0)
+            a *= .25f + .75f * clamp((SystemClock.uptimeMillis() - layer.artStart) / (float) FADE_IN);
         Bitmap bitmap = item.artwork;
         if ((m.vinyl || item.id.equals("sample:VINYL")) && IslandItem.MEDIA.equals(item.kind) && bitmap != null && !bitmap.isRecycled()) {
             vinyl(canvas, layer, bitmap, x, y, size, a);
@@ -2309,6 +2368,11 @@ final class IslandView extends View {
     }
 
     private void symbol(Canvas canvas, IslandItem item, float x, float y, float size, int color, float a) {
+        LiveLook look=m.looks.get(item.kind);
+        if(look!=null && look.symbol!=0){
+            glyphs.draw(canvas,look.symbol,x,y,size,color,a);
+            return;
+        }
         // A motif that the island chose itself, such as a file transfer, wins over the app's icon.
         if ("recording".equals(item.kind)) {
             paint(fill, RED, a);
@@ -2357,6 +2421,8 @@ final class IslandView extends View {
         paint(line, color, a);
         for (int i = 0; i < bars; i++) {
             double motion = 0.55 + 0.27 * Math.sin(t * 5.3 + i * 1.9) + 0.18 * Math.sin(t * 8.9 + i * 2.7 + 1.1);
+            if (m.waveStyle == 3) motion = .25 + .75 * Math.abs(Math.sin(t * 3 + i * .6)) * Math.sin(Math.PI * (i+1)/(bars+1));
+            if (m.waveStyle == 4) motion = .5 + .4 * Math.cos(t*4 + Math.abs(i-bars/2)*1.8);
             float level = (float) Math.max(0.12, Math.min(1.0, motion)) * layer.wave;
             float half = Math.max(0f, (maxH - barWidth) * level / 2f);
             float x = start + i * step;
@@ -2459,8 +2525,9 @@ final class IslandView extends View {
 
     /** The item's colour, lifted where needed so it reads on every card material. */
     private int accent(IslandItem item) {
-        int base = baseAccent(item);
-        int material = m == null ? Material.OLED : m.material;
+        LiveLook look = m == null ? null : m.looks.get(item.kind);
+        int base = look != null && look.accent != 0 ? look.accent : baseAccent(item);
+        int material = look != null && look.material >= 0 ? look.material : m == null ? Material.OLED : m.material;
         boolean call = IslandItem.CALL.equals(item.kind);
         if (base != accentIn || material != accentMaterial || call != accentCall) {
             accentIn = base;

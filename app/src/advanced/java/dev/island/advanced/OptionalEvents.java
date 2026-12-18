@@ -136,6 +136,7 @@ public final class OptionalEvents {
             if (ready(app, BLUETOOTH)) registerBluetooth();
         } else if (!on && watching) {
             watching = false;
+            levels.clear();
             if (wifiRegistered) {
                 ConnectivityManager connectivity = app.getSystemService(ConnectivityManager.class);
                 try {
@@ -260,6 +261,12 @@ public final class OptionalEvents {
     }
 
     // Bluetooth: only audio devices, such as headphones, speakers and cars, get a banner.
+    private static final java.util.Map<BluetoothDevice,String> levels = new java.util.LinkedHashMap<>();
+    public static java.util.List<String> accessoryLevels() {
+        if (app == null || !watching || !ready(app, BLUETOOTH)) return java.util.Collections.emptyList();
+        return new java.util.ArrayList<>(levels.values());
+    }
+
     private static final BroadcastReceiver bluetooth = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (!watching || !ready(app, BLUETOOTH)) return;
@@ -270,6 +277,8 @@ public final class OptionalEvents {
             boolean connected = !BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action);
             if (BATTERY_CHANGED.equals(action) && (battery < 0 || battery > 100)) return;
             String name = name(device);
+            if (!connected) levels.remove(device);
+            else if (battery >= 0) levels.put(device, (name.isEmpty() ? app.getString(R.string.event_bluetooth_device) : name) + " · " + battery + "%");
             String state = app.getString(connected ? R.string.event_bluetooth_connected
                     : R.string.event_bluetooth_disconnected);
             IslandItem.Builder b = new IslandItem.Builder("system:bluetooth", IslandItem.SYSTEM)

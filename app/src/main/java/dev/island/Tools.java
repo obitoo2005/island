@@ -400,6 +400,12 @@ public final class Tools {
                     card = null;
                     toggleStopwatch(context);
                 }, CARD_ID + ":stopwatch"));
+        if (IslandConfig.prefs(context).getBoolean("live_tools",false))
+            b.action(new IslandItem.Action("Controls",IslandItem.Action.DEFAULT,null,
+                    () -> dev.island.events.LivePanel.open(context,dev.island.events.LivePanel.TOOLS),CARD_ID+":panel"));
+        if (IslandConfig.prefs(context).getBoolean("live_battery",false))
+            b.action(new IslandItem.Action("Battery",IslandItem.Action.DEFAULT,null,
+                    () -> dev.island.events.LivePanel.open(context,dev.island.events.LivePanel.BATTERY),CARD_ID+":battery"));
         PendingIntent timers = clockApp(context, AlarmClock.ACTION_SHOW_TIMERS, 12);
         if (timers != null) b.action(new IslandItem.Action(context.getString(R.string.tools_timers),
                 IslandItem.Action.DEFAULT, timers, null));

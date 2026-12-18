@@ -166,7 +166,7 @@ final class ProfileManager {
         return output.toString();
     }
 
-    private static Map<String,Object> decode(String text) throws IOException {
+    static Map<String,Object> decode(String text) throws IOException {
         Map<String,Object> values = new TreeMap<>();
         boolean format = false, settings = false;
         try (JsonReader json = new JsonReader(new StringReader(text))) {
@@ -217,6 +217,7 @@ final class ProfileManager {
         new AlertDialog.Builder(activity).setTitle(R.string.profile_apply).setMessage(R.string.profile_confirm)
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.profile_apply_action, (d, i) -> {
                     Samples.stop();
+                    prefs.edit().putBoolean("auto_enabled",false).apply();
                     SharedPreferences.Editor edit = prefs.edit();
                     prefs.getAll().forEach((k, v) -> {
                         if (ProfileSchema.allowed(k, v)) edit.remove(k);

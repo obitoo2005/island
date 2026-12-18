@@ -63,12 +63,47 @@ import dev.island.ui.IslandItem;
 public final class IslandListener extends NotificationListenerService {
     private static final long TRANSIENT = 3_000L;
     private static IslandListener connected;
+    static IslandListener available() {
+        IslandListener l=connected;
+        if(l==null||!l.active||!l.canPresent())return null;
+        return l.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(
+                new android.content.ComponentName(l,IslandListener.class))?l:null;
+    }
+    boolean allowed(StatusBarNotification s){
+        String pkg=s.getPackageName();
+        Notification n=s.getNotification();
+        int rank=rankOf(s.getKey(),getCurrentRanking());
+        return n!=null && rank>=0 && (rank&1)==0 && (rank>>4)>0
+                && n.visibility!=Notification.VISIBILITY_SECRET && (n.flags&Notification.FLAG_GROUP_SUMMARY)==0
+                && !pkg.equals(getPackageName()) && !IslandConfig.blocked(preferences,pkg)
+                && IslandConfig.style(preferences,pkg)!=AlertStyle.OFF && IslandConfig.mode(preferences)!=0;
+    }
+    boolean isMessage(StatusBarNotification s){return message(s.getNotification(),rankOf(s.getKey(),getCurrentRanking()));}
+    boolean visibleText(String pkg){
+        return !Redaction.paymentApp(pkg)&&IslandConfig.style(preferences,pkg).previews(preferences.getBoolean("previews",true));
+    }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArtworkLoader images = new ArtworkLoader(main);
     private final Map<String, IslandItem> notifications = new LinkedHashMap<>();
     private final Map<MediaSession.Token, Session> players = new LinkedHashMap<>();
     private long sessionNumber;
+    public static boolean mediaPlaying(String pkg) {
+        IslandListener l=connected;
+        if(l==null || !l.active || pkg==null || IslandConfig.blocked(l.preferences,pkg))return false;
+        for(Session s:l.players.values())
+            if(pkg.equals(s.controller.getPackageName()) && playing(s.state))return true;
+        return false;
+    }
+    private MediaSession.Token preferredPlayer;
+    List<MediaController> controllers(){
+        List<MediaController> result=new ArrayList<>();
+        for(Session session:players.values())if(IslandConfig.activityEnabled(preferences,session.controller.getPackageName(),IslandItem.MEDIA))result.add(session.controller);
+        return result;
+    }
+    void choosePlayer(MediaController controller){
+        preferredPlayer=controller==null?null:controller.getSessionToken();scheduleRender();
+    }
     private final LruCache<String, Drawable> appIcons = new LruCache<>(16);
     private final LruCache<String, Drawable> smallIcons = new LruCache<>(24);
     private final Runnable render = this::renderNow;
@@ -323,6 +358,8 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     private void stopSources() {
+        LivePanel.invalidatePosts(true);
+        dev.island.IslandService.playbackChanged();
         main.removeCallbacks(render);
         main.removeCallbacks(expire);
         main.removeCallbacks(alertExpiry);
@@ -346,6 +383,7 @@ public final class IslandListener extends NotificationListenerService {
         mediaWatch.stop();
         for (Session player : players.values()) player.detach();
         players.clear();
+        preferredPlayer=null;
         notifications.clear();
         IslandHub.publish(Collections.emptyList(), false);
     }
@@ -425,6 +463,7 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     @Override public void onNotificationRankingUpdate(RankingMap map) {
+        LivePanel.invalidatePosts(false);
         if (!active) return;
         if (alerts.retain(key -> ranked(key, map, false))) scheduleRender();
         for (Map.Entry<String, Integer> entry : lastRanks.entrySet()) {
@@ -443,6 +482,7 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     @Override public void onNotificationPosted(StatusBarNotification sbn, RankingMap rankings) {
+        LivePanel.invalidatePosts(false);
         if (sbn == null) return;
         if (!active) {
             // Posts are ignored while paused. Note it, so a pause that outlives the lock shows up.
@@ -548,6 +588,7 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     @Override public void onNotificationRemoved(StatusBarNotification sbn) {
+        LivePanel.invalidatePosts(false);
         if (sbn == null) return;
         // An unlock snapshot can overtake the removal of an earlier notification
         // with the same key. Keep the replacement only if Android still lists it.
@@ -623,7 +664,7 @@ public final class IslandListener extends NotificationListenerService {
         return messages;
     }
 
-    private String[] words(Notification n) {
+    String[] words(Notification n) {
         Bundle e = n.extras;
         String title = text(e.getCharSequence(Notification.EXTRA_TITLE), "");
         String body = text(e.getCharSequence(Notification.EXTRA_TEXT), "");
@@ -638,7 +679,7 @@ public final class IslandListener extends NotificationListenerService {
         return new String[]{title, body};
     }
 
-    private String signature(Notification n) {
+    String signature(Notification n) {
         String[] words = words(n);
         return signature(words[0], words[1]);
     }
@@ -816,7 +857,7 @@ public final class IslandListener extends NotificationListenerService {
         });
     }
 
-    private IslandItem.Reply replyFor(StatusBarNotification post, String signature) {
+    IslandItem.Reply replyFor(StatusBarNotification post, String signature) {
         DirectReply target;
         try {
             target = DirectReply.find(post);
@@ -971,7 +1012,28 @@ public final class IslandListener extends NotificationListenerService {
         boolean structuredProgress = e.getInt(Notification.EXTRA_PROGRESS_MAX) > 0
                 || e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)
                 || "android.app.Notification$ProgressStyle".equals(e.getString(Notification.EXTRA_TEMPLATE));
-        boolean candidate = !structuredProgress && !call && !Redaction.paymentApp(pkg)
+        boolean eligible = !call && preview && !Redaction.paymentApp(pkg)
+                && IslandConfig.mode(preferences) != 0 && style != AlertStyle.OFF
+                && !e.containsKey(Notification.EXTRA_MEDIA_SESSION)
+                && !Notification.CATEGORY_TRANSPORT.equals(n.category)
+                && !Notification.CATEGORY_PROMO.equals(n.category)
+                && !Notification.CATEGORY_RECOMMENDATION.equals(n.category)
+                && (sbn.isOngoing() || ranked(key,map,false));
+        boolean interpret = eligible && IslandConfig.activityEnabled(preferences,pkg,ActivityRules.TEXT);
+        String combined = title + " " + detail;
+        LiveRules rule = eligible ? LiveRules.match(preferences,pkg,n.category,n.getChannelId(),combined,
+                sbn.isOngoing(),structuredProgress) : null;
+        boolean promoted = eligible && Build.VERSION.SDK_INT >= 36
+                && preferences.getBoolean("live_promoted",false)
+                && (n.flags & Notification.FLAG_PROMOTED_ONGOING) != 0;
+        boolean progressOn = eligible && preferences.getBoolean("live_progress",false);
+        boolean travelOn = interpret && preferences.getBoolean("live_travel",false);
+        boolean route = travelOn && ProgressSignal.travel(combined);
+        String phase = progressOn && interpret ? ProgressSignal.state(combined) : "";
+        boolean work = progressOn && (structuredProgress || Notification.CATEGORY_PROGRESS.equals(n.category)
+                || interpret && ProgressSignal.work(combined) && (sbn.isOngoing() || !phase.isEmpty()
+                || previous != null && IslandItem.PROGRESS.equals(previous.kind)));
+        boolean candidate = rule == null && !structuredProgress && !call && !Redaction.paymentApp(pkg)
                 && !e.containsKey(Notification.EXTRA_MESSAGES) && !Notification.CATEGORY_MESSAGE.equals(n.category) && !e.containsKey(Notification.EXTRA_MEDIA_SESSION)
                 && !Notification.CATEGORY_TRANSPORT.equals(n.category) && !Notification.CATEGORY_ALARM.equals(n.category)
                 && !Notification.CATEGORY_STOPWATCH.equals(n.category) && !Notification.CATEGORY_NAVIGATION.equals(n.category)
@@ -985,19 +1047,21 @@ public final class IslandListener extends NotificationListenerService {
                 || n.getGroup() != null && n.getGroupAlertBehavior() == Notification.GROUP_ALERT_SUMMARY))) {
             return notifications.remove(key) != null;
         }
-        Journey trip = call || status != null || Redaction.paymentApp(pkg) ? null : journey(sbn, n, map);
+        Journey trip = rule != null || call || status != null || Redaction.paymentApp(pkg) ? null : journey(sbn, n, map);
         if (trip != null && (!IslandConfig.activityEnabled(preferences, pkg, IslandItem.TRIP)
                 || !preview || !sbn.isOngoing() && style != AlertStyle.DEFAULT)) {
             // Classify first, so a hidden trip never reappears as an unredacted progress card.
             return notifications.remove(key) != null;
         }
         if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0
-                || (!sbn.isOngoing() && !call && trip == null && status == null)) {
+                || (!sbn.isOngoing() && !call && trip == null && status == null
+                && rule == null && !work && !route && !promoted)) {
             return notifications.remove(key) != null;
         }
         boolean chronometer = e.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER);
         String kind;
         if (call) kind = IslandItem.CALL;
+        else if (rule != null) kind = structuredProgress ? IslandItem.PROGRESS : IslandItem.ACTIVITY;
         else if (status != null) kind = status.kind;
         else if (trip != null) kind = IslandItem.TRIP;
         else if (Notification.CATEGORY_ALARM.equals(n.category)
@@ -1007,6 +1071,9 @@ public final class IslandListener extends NotificationListenerService {
                 e.getString(Notification.EXTRA_TEMPLATE))) || e.getInt(Notification.EXTRA_PROGRESS_MAX) > 0
                 || e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)) kind = IslandItem.PROGRESS;
         else if (chronometer && !Notification.CATEGORY_TRANSPORT.equals(n.category)) kind = IslandItem.TIMER;
+        else if (route) kind = "travel";
+        else if (work) kind = IslandItem.PROGRESS;
+        else if (promoted) kind = IslandItem.ACTIVITY;
         else if (live(sbn, n)) kind = Notification.CATEGORY_PROGRESS.equals(n.category)
                 ? IslandItem.PROGRESS : IslandItem.ACTIVITY;
         else return notifications.remove(key) != null;
@@ -1023,6 +1090,14 @@ public final class IslandListener extends NotificationListenerService {
         } else {
             title = hideSensitive(pkg, title);
             detail = hideSensitive(pkg, detail);
+        }
+        boolean travel = travelOn && (route || trip != null || IslandItem.NAVIGATION.equals(kind) || "travel".equals(kind));
+        if (travel && !redact) {
+            for (String field : new String[]{Notification.EXTRA_SUB_TEXT, Notification.EXTRA_INFO_TEXT, Notification.EXTRA_BIG_TEXT}) {
+                String part = hideSensitive(pkg,text(e.getCharSequence(field),""));
+                if (!part.isEmpty() && !title.contains(part) && !detail.contains(part) && detail.length() < 250)
+                    detail = detail.isEmpty() ? part : detail + " · " + part;
+            }
         }
         IslandItem.Builder item = new IslandItem.Builder(key, kind)
                 .title(title.isEmpty() ? appLabel(pkg) : title)
@@ -1085,8 +1160,7 @@ public final class IslandListener extends NotificationListenerService {
         int max = e.getInt(Notification.EXTRA_PROGRESS_MAX);
         boolean indeterminate = e.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE);
         if (max > 0 || indeterminate) {
-            int percent = !indeterminate && max > 0 ? (int) Math.max(0L, Math.min(100L,
-                    100L * e.getInt(Notification.EXTRA_PROGRESS) / max)) : -1;
+            int percent = ProgressSignal.percent(e.getInt(Notification.EXTRA_PROGRESS,-1),max,indeterminate);
             item.progress(percent, indeterminate);
         }
         if (Build.VERSION.SDK_INT >= 36
@@ -1105,16 +1179,31 @@ public final class IslandListener extends NotificationListenerService {
                 }
             } catch (RuntimeException ignored) { /* standard progress extras remain usable */ }
         }
+        boolean terminal = phase.equals("Failed") || phase.equals("Complete") || phase.equals("Cancelled");
+        if (work && IslandItem.PROGRESS.equals(kind) && !redact) {
+            if (!phase.isEmpty()) {
+                item.compactTitle(phase);
+                if (terminal || indeterminate) item.progress(-1,false);
+            } else if (!structuredProgress && !chronometer && sbn.isOngoing()) item.progress(-1,true);
+        }
+        if (rule != null) rule.apply(item,sbn.getPostTime());
+        else if (promoted || (work || route) && trip == null && status == null && (!sbn.isOngoing() || terminal)) {
+            long expiry = terminal ? sbn.getPostTime()+8000L : sbn.isOngoing()?0:sbn.getPostTime()+(route?Journey.MAX_AGE:300000L);
+            item.presentation(false,promoted?2:-1,expiry);
+            if (promoted && !critical.isEmpty()) item.compactTitle(critical);
+        }
         if (!redact && !Redaction.paymentApp(pkg) && n.actions != null && (sbn.isOngoing() || call)) {
             int added = 0;
             for (Notification.Action action : n.actions) {
                 if (added == 3) break;
                 if (action == null || action.actionIntent == null || !pkg.equals(action.actionIntent.getCreatorPackage())
-                        || action.getRemoteInputs() != null
+                        || !sbn.getUser().equals(action.actionIntent.getCreatorUserHandle()) || action.getRemoteInputs() != null
                         || Compat.INTENT_DETAILS && action.isAuthenticationRequired()) continue;
                 String label = text(action.title, "");
                 if (label.isEmpty()) continue;
-                item.action(new IslandItem.Action(label, role(label), action.actionIntent, null));
+                PendingIntent target=action.actionIntent;
+                item.action(new IslandItem.Action(label, role(label), target,null,null,
+                        () -> stillOffered(key,pkg,label,target)));
                 added++;
             }
         }
@@ -1129,7 +1218,22 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     /** Hides amounts in payment apps unless the person chose to see them, and codes everywhere. */
-    private String hideSensitive(String pkg, String text) {
+    private boolean stillOffered(String key,String pkg,String label,PendingIntent target) {
+        try {
+            if(available()!=this || !notifications.containsKey(key) || IslandConfig.blocked(preferences,pkg))return false;
+            var current=getActiveNotifications(new String[]{key});
+            if(current==null||current.length!=1||current[0]==null||!pkg.equals(current[0].getPackageName())
+                    || !current[0].getUser().equals(target.getCreatorUserHandle()))return false;
+            Notification n=current[0].getNotification();
+            int rank=rankOf(key,getCurrentRanking());
+            if(n.actions==null||rank<0||(rank&1)!=0||n.visibility==Notification.VISIBILITY_SECRET||message(n,rank))return false;
+            for(var a:n.actions)if(a!=null&&target.equals(a.actionIntent)&&a.getRemoteInputs()==null
+                    &&label.equals(text(a.title,""))&&(!Compat.INTENT_DETAILS||!a.isAuthenticationRequired()))return true;
+        }catch(RuntimeException stale){return false;}
+        return false;
+    }
+
+    String hideSensitive(String pkg, String text) {
         if (Redaction.paymentApp(pkg) && !preferences.getBoolean(Redaction.AMOUNTS, false)) {
             text = Redaction.amounts(text);
         }
@@ -1166,7 +1270,7 @@ public final class IslandListener extends NotificationListenerService {
         return trimmed.isEmpty() ? fallback : trimmed;
     }
 
-    private String appLabel(String pkg) {
+    String appLabel(String pkg) {
         try {
             PackageManager pm = getPackageManager();
             return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
@@ -1175,7 +1279,7 @@ public final class IslandListener extends NotificationListenerService {
         }
     }
 
-    private Drawable appIcon(String pkg) {
+    Drawable appIcon(String pkg) {
         if (pkg == null) return null;
         Drawable icon = appIcons.get(pkg);
         if (icon == null) {
@@ -1186,7 +1290,7 @@ public final class IslandListener extends NotificationListenerService {
                 ResolveInfo activity = pm.resolveActivity(launcher, 0);
                 icon = activity != null && activity.activityInfo != null && pkg.equals(activity.activityInfo.packageName)
                         ? activity.loadIcon(pm) : pm.getApplicationIcon(pkg);
-                appIcons.put(pkg, icon);
+                if (icon != null) appIcons.put(pkg, icon);
             } catch (PackageManager.NameNotFoundException missing) {
                 return null;
             }
@@ -1239,6 +1343,7 @@ public final class IslandListener extends NotificationListenerService {
         if (!active || !canPresent()) return;
         Map<MediaSession.Token, Session> stale = new HashMap<>(players);
         players.clear();
+        preferredPlayer=null;
         if (controllers != null) {
             for (MediaController controller : controllers) {
                 if (players.size() >= 6) break;
@@ -1392,7 +1497,7 @@ public final class IslandListener extends NotificationListenerService {
                 return null;
             }
             boolean isPlaying = playing(state);
-            if (!isPlaying && lingers() <= 0) return null;
+            if (!isPlaying && lingers() <= 0 && !controller.getSessionToken().equals(preferredPlayer)) return null;
             if (cached != null) return cached;
             loadArt();
             String title = metadata == null ? "" : text(metadata.getText(MediaMetadata.METADATA_KEY_TITLE), "");
@@ -1554,6 +1659,7 @@ public final class IslandListener extends NotificationListenerService {
             refresh();
             return;
         }
+        if (preferences.contains("trigger_8")) dev.island.IslandService.playbackChanged();
         List<IslandItem> items = new ArrayList<>(notifications.values());
         main.removeCallbacks(alertExpiry);
         long now = SystemClock.elapsedRealtime();
@@ -1574,8 +1680,14 @@ public final class IslandListener extends NotificationListenerService {
                 && (!"recording".equals(optional.kind)
                 || items.stream().noneMatch(i -> "recording".equals(i.kind)))) items.add(optional);
         long expiry = Long.MAX_VALUE;
+        if(preferredPlayer!=null){
+            Session selected=players.get(preferredPlayer);
+            if(selected==null||selected.state==null||!IslandConfig.activityEnabled(preferences,
+                    selected.controller.getPackageName(),IslandItem.MEDIA))preferredPlayer=null;
+        }
         for (Session session : players.values()) {
             IslandItem item;
+            if(preferredPlayer!=null&&!preferredPlayer.equals(session.controller.getSessionToken()))continue;
             try { item = session.item(); }
             catch (RuntimeException unavailable) { continue; }
             if (item == null) continue;
@@ -1590,7 +1702,8 @@ public final class IslandListener extends NotificationListenerService {
         items.removeIf(item -> item.expiresAt > 0 && item.expiresAt <= wall
                 || !IslandConfig.activityEnabled(preferences, item.packageName, item.kind));
         items.sort((a, b) -> {
-            int order = Integer.compare(priority(a.kind), priority(b.kind));
+            int order = Integer.compare(a.customRank < 0 ? priority(a.kind) : a.customRank,
+                    b.customRank < 0 ? priority(b.kind) : b.customRank);
             return order != 0 ? order : Boolean.compare(b.playing, a.playing);
         });
         IslandHub.publish(items, true, alerts.waiting());

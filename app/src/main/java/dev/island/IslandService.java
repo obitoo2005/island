@@ -17,6 +17,15 @@ import dev.island.ui.IslandRenderer;
  */
 public final class IslandService extends AccessibilityService {
     private IslandRenderer renderer;
+    private AutoProfiles automatic;
+    private static IslandService bound;
+    public static void playbackChanged() {
+        if (bound != null && bound.automatic != null && IslandConfig.prefs(bound).contains("trigger_8"))
+            bound.automatic.check();
+    }
+    public static boolean quickSettings() {
+        return bound != null && IslandConfig.unlocked(bound) && bound.performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS);
+    }
     /** Notices the other build's island being turned on or off, so only one draws. */
     private final android.database.ContentObserver services =
             new android.database.ContentObserver(new android.os.Handler(android.os.Looper.getMainLooper())) {
@@ -28,6 +37,7 @@ public final class IslandService extends AccessibilityService {
     };
     private final android.content.BroadcastReceiver screen = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent intent) {
+            if (automatic != null && !Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) automatic.check();
             if (android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(intent.getAction())) {
                 if (renderer != null) renderer.refreshConfiguration();
                 return;
@@ -98,8 +108,10 @@ public final class IslandService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        bound = this;
         if (renderer == null) {
             renderer = new IslandRenderer(this);
+            automatic = new AutoProfiles(this);
             android.content.IntentFilter filter = new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF);
             filter.addAction(Intent.ACTION_SCREEN_ON);
             filter.addAction(Intent.ACTION_USER_PRESENT);
@@ -109,6 +121,9 @@ public final class IslandService extends AccessibilityService {
             if (Advanced.BUILD && android.os.Build.VERSION.SDK_INT >= 31)
                 filter.addAction(android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED);
             filter.addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+            filter.addAction(android.os.BatteryManager.ACTION_CHARGING);
+            filter.addAction(android.os.BatteryManager.ACTION_DISCHARGING);
+            filter.addAction(android.app.NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED);
             if (android.os.Build.VERSION.SDK_INT >= 33) {
                 registerReceiver(screen, filter, Context.RECEIVER_NOT_EXPORTED);
             } else registerReceiver(screen, filter);
@@ -138,6 +153,7 @@ public final class IslandService extends AccessibilityService {
     @Override
     public void onConfigurationChanged(Configuration configuration) {
         super.onConfigurationChanged(configuration);
+        if (automatic != null) automatic.check();
         if (renderer != null) {
             renderer.refreshConfiguration();
         }
@@ -162,6 +178,8 @@ public final class IslandService extends AccessibilityService {
     }
 
     private void shutdown() {
+        if (automatic != null) { automatic.close(); automatic = null; }
+        if (bound == this) bound = null;
         if (renderer != null) {
             Advanced.detach();
             if (!Advanced.BUILD) getContentResolver().unregisterContentObserver(services);

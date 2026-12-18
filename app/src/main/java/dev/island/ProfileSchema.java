@@ -49,10 +49,10 @@ final class ProfileSchema {
         if (PERCENT.matcher(key).matches()) return n >= 1 && n <= 100;
         return switch (key) {
             case "mode", "look_corners", "look_speed", "look_bounce" -> n >= 0 && n <= 3;
-            case "tap", "hold_action" -> n >= 0 && n <= 4;
-            case "double_tap" -> n >= 0 && n <= 5;
+            case "tap", "hold_action" -> n >= 0 && n <= 9;
+            case "double_tap" -> n >= 0 && n <= 9;
             case "linger" -> n >= 0 && n <= 6;
-            case "look_player", "look_wave" -> n >= 0 && n <= (key.equals("look_player") ? 4 : 2);
+            case "look_player", "look_wave" -> n >= 0 && n <= 4;
             case "fullscreen", "unlock_length" -> n >= 0 && n <= 2;
             case "auto_close" -> n >= 0 && n <= 20;
             case "hold" -> n >= 2 && n <= 10;

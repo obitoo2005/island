@@ -27,6 +27,6 @@ public final class ActivityRules {
     public static boolean affectsCards(String key) {
         return "excluded".equals(key) || "mode".equals(key) || "previews".equals(key)
                 || "quick_replies".equals(key) || key != null && (key.startsWith(AlertStyle.PREFIX)
-                || key.startsWith(PREFIX) || key.startsWith("show_"));
+                || key.startsWith("live_match:") || key.equals("live_progress") || key.equals("live_promoted") || key.equals("live_rules") || key.equals("live_travel") || key.startsWith(PREFIX) || key.startsWith("show_"));
     }
 }

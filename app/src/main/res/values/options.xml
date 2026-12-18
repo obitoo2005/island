@@ -102,6 +102,11 @@
         <item>Next activity</item>
         <item>Pin or unpin</item>
         <item>Play or pause</item>
+        <item>Activity panels</item>
+        <item>Notification center</item>
+        <item>Quick controls</item>
+        <item>Media sessions</item>
+        <item>Battery and accessories</item>
     </string-array>
     <string-array name="double_options">
         <item>Off</item>
@@ -110,6 +115,10 @@
         <item>Pin or unpin</item>
         <item>Play or pause</item>
         <item>Open app</item>
+        <item>Notification center</item>
+        <item>Quick controls</item>
+        <item>Media sessions</item>
+        <item>Battery and accessories</item>
     </string-array>
     <string name="gesture_tap">Tap</string>
     <string name="gesture_hold">Touch and hold</string>

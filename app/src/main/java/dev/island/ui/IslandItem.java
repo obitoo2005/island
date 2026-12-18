@@ -95,6 +95,8 @@ public final class IslandItem {
     final int[] milestones;
     public final long expiresAt;
     public final boolean compactAlert;
+    public final boolean startExpanded;
+    public final int customRank;
     public interface Reply {
         boolean send(String text);
     }
@@ -142,6 +144,8 @@ public final class IslandItem {
         milestones = b.milestones;
         expiresAt = b.expiresAt;
         compactAlert = b.compactAlert;
+        startExpanded = b.startExpanded;
+        customRank = b.customRank;
         reply = b.reply;
         seek = b.seek;
         playing = b.playing;
@@ -236,6 +240,7 @@ public final class IslandItem {
                 || !Objects.equals(openIntent, previous.openIntent)
                 || clockBase != previous.clockBase || countDown != previous.countDown || span != previous.span
                 || !compactTitle.equals(previous.compactTitle) || expiresAt != previous.expiresAt
+                || startExpanded != previous.startExpanded || customRank != previous.customRank
                 || !java.util.Arrays.equals(milestones, previous.milestones)
                 || progress != previous.progress || indeterminate != previous.indeterminate
                 || actions.size() != previous.actions.size()) {
@@ -264,12 +269,19 @@ public final class IslandItem {
         public final PendingIntent intent;
         public final Runnable run;
         final String command;
+        final java.util.function.BooleanSupplier guard;
 
         public Action(String label, int role, PendingIntent intent, Runnable run) {
             this(label, role, intent, run, null);
         }
 
         public Action(String label, int role, PendingIntent intent, Runnable run, String command) {
+            this(label,role,intent,run,command,null);
+        }
+
+        public Action(String label,int role,PendingIntent intent,Runnable run,String command,
+                      java.util.function.BooleanSupplier guard) {
+            this.guard=guard;
             this.label = label == null ? "" : label;
             this.role = role;
             this.intent = intent;
@@ -310,6 +322,11 @@ public final class IslandItem {
         private int[] milestones;
         private long expiresAt;
         private boolean compactAlert;
+        private boolean startExpanded;
+        private int customRank = -1;
+        public Builder presentation(boolean expanded, int rank, long expiry) {
+            startExpanded = expanded; customRank = rank; expiresAt = expiry; return this;
+        }
         private Reply reply;
         private java.util.function.LongConsumer seek;
         private boolean playing;

@@ -146,7 +146,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         else if ("auto_close".equals(key)) scheduleClose();
         else if ("privacy_dots".equals(key) || "mic_square".equals(key) || "stack".equals(key) || "activity_switcher".equals(key)
                 || "lockscreen".equals(key) || "enabled".equals(key) || "idle".equals(key)) IslandHub.refresh();
-        else if (dev.island.Tools.IDLE.equals(key)) syncTouch();
+        else if (dev.island.Tools.IDLE.equals(key) || "tap".equals(key)) syncTouch();
     }
     private boolean swiping;
     private boolean longFired;
@@ -350,6 +350,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 focus.clear();
             }
         }
+        if (primary() != null && primary().startExpanded && (old == null || !old.id.equals(primary().id))) expanded = true;
         if (pendingTap != null && !pendingTap.sameOpen(primary())) cancelPendingTap();
         if (!expanded) main.removeCallbacks(closePanel);
         if (tracking && !sameTouchTarget()) {
@@ -935,6 +936,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.rounding = preferences.getInt("look_corners", 2);
         next.playerStyle = preferences.getInt("look_player", 0);
         next.waveStyle = preferences.getInt("look_wave", 0);
+        next.lyricOffset = preferences.getInt("look_lyric_offset", 0);
+        next.artFade = preferences.getBoolean("look_art_fade", false);
+        next.looks = dev.island.events.LiveLook.load(preferences);
         next.vinyl = preferences.getBoolean("look_vinyl", false);
         next.lyricsFolder = dev.island.events.LyricsStore.folder(preferences);
         next.economy = preferences.getBoolean("look_economy", false)
@@ -1127,13 +1131,14 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     /** The idle pill takes touches only when the user turned on its tools card. */
     private boolean idleTools() {
-        return preferences.getBoolean(dev.island.Tools.IDLE, false) && present && !privateMode
+        return (preferences.getBoolean(dev.island.Tools.IDLE, false) || preferences.getInt("tap",0)>=5) && present && !privateMode
                 && IslandConfig.unlocked(context) && !IslandConfig.privateSharing(context);
     }
 
     private void tap(float x, float y) {
         if (mode == IslandView.IDLE) {
             if (!idleTools() || !items.isEmpty()) return;
+            if (panel(preferences.getInt("tap",0))) return;
             dev.island.Tools.showCard(context);
             int at = indexOf(dev.island.Tools.CARD_ID);
             if (at >= 0) expand(items.get(at));
@@ -1170,7 +1175,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             } else if (pendingTap != null && pendingTap.sameOpen(item)
                     && Math.hypot(x - lastTapX, y - lastTapY) < 36f * density) {
                 cancelPendingTap();
-                gesture(item, twice);
+                gesture(item, twice == 5 ? 0 : twice);
             } else {
                 cancelPendingTap();
                 pendingTap = item;
@@ -1188,8 +1193,23 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         main.removeCallbacks(singleTap);
     }
 
+    private boolean panel(int action) {
+        String screen = switch (action) {
+            case 5 -> dev.island.events.LivePanel.HOME;
+            case 6 -> dev.island.events.LivePanel.CENTER;
+            case 7 -> dev.island.events.LivePanel.TOOLS;
+            case 8 -> dev.island.events.LivePanel.MEDIA;
+            case 9 -> dev.island.events.LivePanel.BATTERY;
+            default -> null;
+        };
+        if (screen == null) return false;
+        if (expanded) collapse();
+        dev.island.events.LivePanel.open(context,screen);
+        return true;
+    }
+
     private void gesture(IslandItem item, int action) {
-        if (item == null || !interactive()) return;
+        if (item == null || !interactive() || panel(action)) return;
         switch (action) {
             case 1 -> expand(item);
             case 2 -> {
@@ -1374,6 +1394,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             return;
         }
         if (action.intent != null) {
+            if (action.guard != null && !action.guard.getAsBoolean()) return;
             if (send(action.intent, null)) haptics.tick(canvas);
         } else if (action.run != null) {
             try {

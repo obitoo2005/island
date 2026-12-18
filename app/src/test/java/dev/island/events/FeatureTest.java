@@ -6,6 +6,23 @@ import dev.island.PrivacySchedule;
 
 public final class FeatureTest {
     public static void main(String[] args) {
+        for(String sample:new String[]{"Downloading","Uploading","File transfer","Installation","Updating",
+                "Syncing","Exporting","Rendering","Splitting","Extracting","Compressing","Backup","Restoring",
+                "Workout","Countdown"}) assert ProgressSignal.work(sample):sample;
+        assert ProgressSignal.travel("Bus 12 arrives in 6 min");
+        assert ProgressSignal.travel("Flight boarding at gate 3");
+        assert ProgressSignal.travel("Order out for delivery");
+        assert !ProgressSignal.travel("Order number");
+        assert ProgressSignal.percent(-1,100,false)==-1;
+        assert ProgressSignal.percent(3,0,false)==-1;
+        assert ProgressSignal.percent(100,100,true)==-1;
+        assert ProgressSignal.percent(Integer.MAX_VALUE,Integer.MAX_VALUE,false)==100;
+        assert ProgressSignal.percent(65,200,false)==32;
+        for(String state:new String[]{"Paused","Waiting","Cancelled","Failed","Complete"})
+            assert ProgressSignal.state("Transfer "+state).equals(state);
+        assert ProgressSignal.test("progress","a","export, clip",1,2,"progress","a","Export Clip",true,false);
+        assert !ProgressSignal.test("progress","a","export",1,2,"progress","a","Export Clip",true,true);
+        assert !ProgressSignal.test("","a","",0,0,null,"b","",true,true);
         for (AlertStyle style : AlertStyle.values()) {
             assert !style.previews(false);
             assert AlertStyle.from(style.name()) == style;

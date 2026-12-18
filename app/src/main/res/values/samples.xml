@@ -216,7 +216,7 @@
         <item>Podcast</item><item>Audiobook</item>
     </string-array>
     <string name="wave_design">Decorative waveform</string>
-    <string-array name="wave_designs"><item>Bars</item><item>Dots</item><item>Dense</item></string-array>
+    <string-array name="wave_designs"><item>Bars</item><item>Dots</item><item>Dense</item><item>Ripple</item><item>Mirror</item></string-array>
     <string name="demo_line">Lights along the shore</string>
     <string name="catalogue">Browse simulated activities</string>
     <string-array name="studio_groups">

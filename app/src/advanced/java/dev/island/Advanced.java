@@ -49,6 +49,7 @@ public final class Advanced {
         OptionalEvents.watch(on, changed);
     }
 
+    public static java.util.List<String> accessoryLevels() { return OptionalEvents.accessoryLevels(); }
     public static IslandItem current() {
         return OptionalEvents.current();
     }

@@ -78,6 +78,7 @@ public final class SettingsActivity extends Activity {
                 link(Screen.NOTIFICATIONS, R.drawable.ic_messages);
                 link(Screen.REPLIES, R.drawable.ic_reply);
                 link(Screen.SIZING, R.drawable.ic_size);
+                card.addView(action(dev.island.events.LivePanel.HOME, () -> dev.island.events.LivePanel.open(this, dev.island.events.LivePanel.HOME)));
                 link(Screen.ACTIVITIES, R.drawable.ic_activity);
                 link(Screen.PRIVACY, R.drawable.ic_privacy);
                 link(Screen.CONTROLS, R.drawable.ic_controls);

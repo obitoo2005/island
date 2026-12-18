@@ -6,7 +6,7 @@ trap 'rm -rf "$out"' EXIT
 src=app/src/main/java/dev/island
 tests=app/src/test/java/dev/island
 javac -encoding UTF-8 -d "$out" "$src/AlertStyle.java" "$src/events/Journey.java" "$src/events/ReplyGuard.java" \
-  "$tests/events/FeatureTest.java" "$src/events/LiveStatus.java" "$src/PrivacySchedule.java" "$src/ActivityRules.java" "$src/ProfileSchema.java" "$tests/ProfileTest.java" \
+  "$tests/events/FeatureTest.java" "$src/events/LiveStatus.java" "$src/events/ProgressSignal.java" "$src/PrivacySchedule.java" "$src/ActivityRules.java" "$src/ProfileSchema.java" "$tests/ProfileTest.java" \
   "$src/events/Durations.java" "$tests/events/DurationsTest.java" "$src/events/MediaOptions.java" "$src/events/MediaWatch.java" "$src/events/AlertQueue.java" "$src/IslandFit.java" "$src/IslandWidths.java" "$src/ui/PillBounds.java" \
   "$src/ui/PlayerLayout.java" "$src/ui/PlaybackTimeline.java" "$src/ui/Spring.java" "$src/ui/FocusHistory.java" "$src/ui/PrivacyDot.java" "$src/ui/OverlayOrigin.java" "$src/MotionStyle.java" "$src/ui/Material.java" "$tests/ui/MaterialTest.java" "$tests/ui/MotionTest.java" "$tests/PositionTest.java" "$tests/ui/OriginTest.java" "$src/Stopwatch.java" "$tests/StopwatchTest.java" "$src/Countdown.java" "$tests/CountdownTest.java" "$src/Countdowns.java" "$tests/CountdownsTest.java" "$src/events/Redaction.java" "$tests/events/RedactionTest.java" "$src/events/Lyrics.java" "$tests/events/LyricsTest.java" "$tests/events/AlertQueueTest.java" "$tests/events/StressTest.java" "$tests/ui/LayoutTest.java" \
   "$src/ui/LockMotif.java" "$tests/ui/LockMotifTest.java" "$src/EditionNames.java" "$tests/EditionsTest.java" "$src/events/WalletState.java" "$tests/events/WalletStateTest.java" "$src/events/BatteryWatch.java" "$tests/events/BatteryWatchTest.java" \
