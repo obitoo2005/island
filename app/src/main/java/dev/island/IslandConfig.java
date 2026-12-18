@@ -20,6 +20,10 @@ public final class IslandConfig {
     public static final String PLAYER_SIZE = "shape_player_size";
     public static final String PRIVACY = "privacy_mode";
     public static final String PRESET = "shape_preset";
+    /** Camera alignment override, one of the IslandFit.CAMERA_ values. Absent means Auto. */
+    public static final String CAMERA = "shape_camera";
+    /** Suffix of fine position offsets, stored in tenths of a dp relative to Auto. */
+    public static final String FINE = "_tenths";
     private IslandConfig() {}
 
     public static int mode(SharedPreferences prefs) {
@@ -94,9 +98,13 @@ public final class IslandConfig {
         float density = context.getResources().getDisplayMetrics().density;
         Rect bounds = Compat.maximumBounds(context.getSystemService(WindowManager.class));
         int portrait = (int) Math.floor(Math.min(bounds.width(), bounds.height()) / density);
-        int width = hole == null || IslandFit.needsClearance(portrait, hole.width() / density,
-                hole.height() / density, hole.exactCenterX() / bounds.width())
-                ? 0 : (int) Math.ceil(hole.width() / density);
+        int camera = prefs(context).getInt(CAMERA, IslandFit.CAMERA_AUTO);
+        boolean clear = camera == IslandFit.CAMERA_BELOW || camera != IslandFit.CAMERA_BESIDE
+                && hole != null && IslandFit.needsClearance(portrait, hole.width() / density,
+                hole.height() / density, hole.exactCenterX() / bounds.width());
+        // Beside a reported cutout wider than a lens, wrap at most a third of the short side.
+        int width = hole == null || clear ? 0
+                : (int) Math.ceil(Math.min(hole.width() / density, portrait / 3f));
         return new IslandWidths(portrait, width, prefs(context).getInt(PRESET, 0));
     }
 
@@ -112,6 +120,49 @@ public final class IslandConfig {
             return IslandFit.offset(prefs.getInt(key + "_percent", 50), min, max);
         }
         return Math.max(min, Math.min(max, prefs.getInt(key, 0)));
+    }
+
+    /**
+     * A manual position offset in dp. Fine offsets saved since 7.1 win. Older sliders stored a
+     * percentage or a whole dp inside a fixed range, and keep their exact meaning.
+     */
+    public static float position(SharedPreferences prefs, String key, int legacyMin, int legacyMax) {
+        if (prefs.contains(key + FINE)) return prefs.getInt(key + FINE, 0) / 10f;
+        return offset(prefs, key, legacyMin, legacyMax);
+    }
+
+    /**
+     * The status bar height in pixels whether or not it is showing, for Auto placement. It is
+     * never shorter than the camera cutout it surrounds.
+     */
+    public static int statusBar(Context context, WindowManager windows) {
+        int status = 0;
+        try {
+            if (Compat.WINDOW_METRICS) {
+                status = windows.getMaximumWindowMetrics().getWindowInsets()
+                        .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars()).top;
+            } else {
+                status = Compat.legacyStatusBar(context, windows);
+            }
+        } catch (RuntimeException ignored) {
+            // Some builds do not report insets for maximum metrics.
+        }
+        return status > 0 ? status : Math.round(24f * context.getResources().getDisplayMetrics().density);
+    }
+
+    /** The Auto fit for the current display and saved shape, without any manual vertical shift. */
+    public static IslandFit fit(Context context) {
+        WindowManager windows = context.getSystemService(WindowManager.class);
+        float density = context.getResources().getDisplayMetrics().density;
+        Rect bounds = Compat.maximumBounds(windows);
+        Rect hole = cameraCutout(context);
+        SharedPreferences p = prefs(context);
+        return new IslandFit((float) Math.floor(Math.min(bounds.width(), bounds.height()) / density),
+                statusBar(context, windows) / density,
+                hole == null ? 0 : hole.width() / density, hole == null ? 0 : hole.top / density,
+                hole == null ? 0 : hole.height() / density, offset(p, "shape_h", -8, 14), 0,
+                p.getInt(PRESET, 0), hole == null ? .5f : hole.exactCenterX() / bounds.width(),
+                p.getInt(CAMERA, IslandFit.CAMERA_AUTO));
     }
 
     public static boolean geometry(String key) {

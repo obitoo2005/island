@@ -22,7 +22,31 @@
     <string name="horizontal">Left / right</string>
     <string name="vertical">Up / down</string>
     <string name="card_corners">Expanded corners</string>
-    <string name="pill_hint">Position applies everywhere. 50% restores Auto for height, position and corners. Tap the width value to reset it.</string>
+    <string name="pill_hint">50% restores Auto for height and corners. Tap the width value to reset it.</string>
+    <string name="position">Position</string>
+    <string name="camera_alignment">Camera alignment</string>
+    <string name="camera_alignment_help">Auto sits beside a centred lens and moves below the status bar for notches and corner cameras. If the pill appears below your camera, choose Beside the camera.</string>
+    <string name="position_hint">Position applies to every state. Move in steps of 1 or 0.1 dp, or tap the value to type one or restore Auto. Up reaches the top edge of the screen.</string>
+    <string name="reset_position">Reset position</string>
+    <string name="position_reset">Position reset to Auto</string>
+    <string name="offset_dp">%1$s dp</string>
+    <string name="offset_edit">%1$s, %2$s. Tap to type a value or restore Auto</string>
+    <string name="offset_range">From %1$s to %2$s dp. Negative values move up or left.</string>
+    <string name="offset_invalid">Enter a number such as -4.5</string>
+    <string name="width_auto_action">Auto</string>
+    <string name="nudge_up_more">▲ 1</string>
+    <string name="nudge_up">▲ 0.1</string>
+    <string name="nudge_down">▼ 0.1</string>
+    <string name="nudge_down_more">▼ 1</string>
+    <string name="nudge_left_more">◀ 1</string>
+    <string name="nudge_left">◀ 0.1</string>
+    <string name="nudge_right">▶ 0.1</string>
+    <string name="nudge_right_more">▶ 1</string>
+    <string-array name="camera_modes">
+        <item>Auto</item>
+        <item>Beside the camera</item>
+        <item>Below the status bar</item>
+    </string-array>
     <string name="media_width">Music and video</string>
     <string name="expanded_player">Expanded player</string>
     <string name="player_size">Player content size</string>

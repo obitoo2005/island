@@ -8,11 +8,13 @@ tests=app/src/test/java/dev/island
 javac -encoding UTF-8 -d "$out" "$src/AlertStyle.java" "$src/events/Journey.java" "$src/events/ReplyGuard.java" \
   "$tests/events/FeatureTest.java" "$src/events/LiveStatus.java" "$src/PrivacySchedule.java" "$src/ActivityRules.java" "$src/ProfileSchema.java" "$tests/ProfileTest.java" \
   "$src/events/Durations.java" "$tests/events/DurationsTest.java" "$src/events/MediaOptions.java" "$src/events/MediaWatch.java" "$src/events/AlertQueue.java" "$src/IslandFit.java" "$src/IslandWidths.java" "$src/ui/PillBounds.java" \
-  "$src/ui/PlayerLayout.java" "$src/ui/PlaybackTimeline.java" "$src/ui/Spring.java" "$src/ui/FocusHistory.java" "$src/ui/PrivacyDot.java" "$tests/events/AlertQueueTest.java" "$tests/events/StressTest.java" "$tests/ui/LayoutTest.java"
+  "$src/ui/PlayerLayout.java" "$src/ui/PlaybackTimeline.java" "$src/ui/Spring.java" "$src/ui/FocusHistory.java" "$src/ui/PrivacyDot.java" "$src/ui/OverlayOrigin.java" "$tests/PositionTest.java" "$tests/ui/OriginTest.java" "$tests/events/AlertQueueTest.java" "$tests/events/StressTest.java" "$tests/ui/LayoutTest.java"
 java -ea -cp "$out" dev.island.events.DurationsTest
 java -ea -cp "$out" dev.island.events.AlertQueueTest
 java -ea -cp "$out" dev.island.events.StressTest
 java -ea -cp "$out" dev.island.events.FeatureTest
 java -ea -cp "$out" dev.island.ProfileTest
 java -ea -cp "$out" dev.island.ui.LayoutTest
+java -ea -cp "$out" dev.island.PositionTest
+java -ea -cp "$out" dev.island.ui.OriginTest
 java scripts/CheckPrivacy.java .

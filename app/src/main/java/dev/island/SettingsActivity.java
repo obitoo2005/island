@@ -236,10 +236,112 @@ public final class SettingsActivity extends Activity {
         IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
         widthSlider(card, getString(R.string.idle_width), widths.idle);
         slider(getString(R.string.height), "shape_h", -8, 14, 0, true);
-        slider(getString(R.string.horizontal), "shape_x", -48, 48, 0, true);
-        slider(getString(R.string.vertical), "shape_y", -16, 32, 0, true);
         slider(getString(R.string.card_corners), "shape_r", -18, 12, 0, true);
         note(getString(R.string.pill_hint));
+        section(getString(R.string.position));
+        choice(R.string.camera_alignment, IslandConfig.CAMERA, R.array.camera_modes, IslandFit.CAMERA_AUTO, 0);
+        note(getString(R.string.camera_alignment_help));
+        IslandFit fit = IslandConfig.fit(this);
+        float side = IslandFit.horizontalLimit((float) Math.floor(Math.min(Compat.maximumBounds(
+                getSystemService(android.view.WindowManager.class)).width(), Compat.maximumBounds(
+                getSystemService(android.view.WindowManager.class)).height()) / getResources().getDisplayMetrics().density));
+        positionControl(getString(R.string.vertical), "shape_y", -16, 32,
+                (float) Math.floor(fit.minimumShift() * 10f) / 10f, IslandFit.MAX_DOWN, true);
+        positionControl(getString(R.string.horizontal), "shape_x", -48, 48, -side, side, false);
+        note(getString(R.string.position_hint));
+        card.addView(action(getString(R.string.reset_position), () -> {
+            prefs.edit().remove("shape_x").remove("shape_x_percent").remove("shape_x" + IslandConfig.FINE)
+                    .remove("shape_y").remove("shape_y_percent").remove("shape_y" + IslandConfig.FINE)
+                    .remove(IslandConfig.CAMERA).apply();
+            Toast.makeText(this, R.string.position_reset, Toast.LENGTH_SHORT).show();
+            recreate();
+        }));
+    }
+
+    /**
+     * A position offset from Auto with 0.1 dp steps, buttons and typed input. The range comes
+     * from this display, so the pill can reach the top edge whatever Auto picked. Offsets saved
+     * by the earlier percentage slider are shown unchanged until the user moves them.
+     */
+    private void positionControl(String name, String key, int legacyMin, int legacyMax,
+                                 float min, float max, boolean vertical) {
+        String fine = key + IslandConfig.FINE;
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(12), 0, 0);
+        row.addView(text(name, 16, WHITE, false), new LinearLayout.LayoutParams(0, -2, 1));
+        Button value = new Button(this, null, 0, R.style.AccessButton);
+        value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        value.setTextSize(14);
+        value.setTextColor(MINT);
+        row.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        card.addView(row);
+        SeekBar seek = new SeekBar(this);
+        seek.setContentDescription(name);
+        int steps = Math.round((max - min) * 2f);
+        seek.setMax(steps);
+        seek.setKeyProgressIncrement(1);
+        float[] current = new float[1];
+        Runnable refresh = () -> {
+            boolean automatic = !prefs.contains(fine) && !prefs.contains(key) && !prefs.contains(key + "_percent");
+            current[0] = Math.max(min, Math.min(max, IslandConfig.position(prefs, key, legacyMin, legacyMax)));
+            seek.setProgress(Math.round((current[0] - min) * 2f));
+            String shown = automatic ? getString(R.string.width_auto_action)
+                    : getString(R.string.offset_dp, String.format(java.util.Locale.getDefault(), "%+.1f", current[0]));
+            value.setText(shown);
+            value.setContentDescription(getString(R.string.offset_edit, name, shown));
+            Compat.stateDescription(seek, shown);
+        };
+        java.util.function.Consumer<Float> store = dp -> {
+            int tenths = Math.round(Math.max(min, Math.min(max, dp)) * 10f);
+            prefs.edit().remove(key).remove(key + "_percent").putInt(fine, tenths).apply();
+            refresh.run();
+        };
+        refresh.run();
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int p, boolean user) {
+                if (user) store.accept(min + p / 2f);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        card.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
+        LinearLayout nudges = new LinearLayout(this);
+        int[] labels = vertical
+                ? new int[] {R.string.nudge_up_more, R.string.nudge_up, R.string.nudge_down, R.string.nudge_down_more}
+                : new int[] {R.string.nudge_left_more, R.string.nudge_left, R.string.nudge_right, R.string.nudge_right_more};
+        float[] deltas = {-1f, -.1f, .1f, 1f};
+        for (int i = 0; i < 4; i++) {
+            float delta = deltas[i];
+            Button nudge = action(getString(labels[i]), () -> store.accept(current[0] + delta));
+            nudge.setGravity(Gravity.CENTER);
+            nudge.setContentDescription(getString(labels[i]) + ", " + name);
+            nudges.addView(nudge, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        card.addView(nudges);
+        value.setOnClickListener(v -> {
+            android.widget.EditText input = new android.widget.EditText(this);
+            input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                    | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+            input.setText(String.format(java.util.Locale.ROOT, "%.1f", current[0]));
+            input.setSelectAllOnFocus(true);
+            new AlertDialog.Builder(this).setTitle(name)
+                    .setMessage(getString(R.string.offset_range, String.format(java.util.Locale.getDefault(), "%.1f", min),
+                            String.format(java.util.Locale.getDefault(), "%.1f", max)))
+                    .setView(input)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> {
+                        try {
+                            store.accept(Float.parseFloat(input.getText().toString().trim().replace(',', '.')));
+                        } catch (NumberFormatException ignored) {
+                            Toast.makeText(this, R.string.offset_invalid, Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNeutralButton(R.string.width_auto_action, (d, w) -> {
+                        prefs.edit().remove(key).remove(key + "_percent").remove(fine).apply();
+                        refresh.run();
+                    })
+                    .setNegativeButton(android.R.string.cancel, null).show();
+        });
     }
 
     private void playerOptions() {

@@ -87,6 +87,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     /** Where the expanded island's touch window may reach, clear of system gesture edges. */
     private final Rect shield = new Rect();
     private boolean canvasAttached;
+    /** Where Android really put the overlay windows. Read on the touch thread too. */
+    private final OverlayOrigin origin = new OverlayOrigin();
     private boolean touchAttached;
     private boolean closed;
     private List<IslandItem> items = Collections.emptyList();
@@ -148,6 +150,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         haptics = new Haptics(service);
         sensors = new SensorIndicators(service, main, IslandHub::refresh);
         canvas = new IslandView(service, this);
+        canvas.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> main.post(this::checkOrigin));
         if (Compat.WINDOW_METRICS) {
             canvas.setOnApplyWindowInsetsListener((v, insets) -> {
                 boolean hiddenBars = !insets.isVisible(WindowInsets.Type.statusBars());
@@ -545,7 +548,35 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     public void onSettled() {
         if (canvas.mode() == IslandView.HIDDEN && !watchingInsets) {
             removeWindows();
+            return;
         }
+        checkOrigin();
+    }
+
+    /**
+     * Both windows ask for the top left corner of the display. A few vendor builds still move
+     * overlays below the status bar, which made the pill unreachable from the camera however far
+     * it was moved up. Measure where the canvas really is, ask once more with the difference
+     * undone, and draw around anything that remains, so the drawing and the touch target keep
+     * sharing screen coordinates.
+     */
+    private void checkOrigin() {
+        if (closed || !canvasAttached || !canvas.isAttachedToWindow()) return;
+        int[] at = new int[2];
+        canvas.getLocationOnScreen(at);
+        boolean again;
+        synchronized (origin) {
+            again = origin.observe(at[1], canvasParams.y);
+            if (again) canvasParams.y = origin.request(0);
+        }
+        if (again) {
+            relayout(canvas, canvasParams);
+            requestedTouch.setEmpty();
+            placedTouch.setEmpty();
+            syncTouch();
+            return;
+        }
+        canvas.setOrigin(origin.residual());
     }
 
     private void syncTouch() {
@@ -590,7 +621,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     /** Runs on the touch thread. */
     private void placeTouch(int request, Rect target) {
         touchParams.x = target.left;
-        touchParams.y = target.top;
+        synchronized (origin) {
+            touchParams.y = origin.request(target.top);
+        }
         touchParams.width = target.width();
         touchParams.height = target.height();
         try {
@@ -672,6 +705,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private void measure() {
         Resources resources = context.getResources();
         density = resources.getDisplayMetrics().density;
+        synchronized (origin) {
+            origin.remeasure();
+        }
         Rect bounds = Compat.maximumBounds(windows);
         int screenWidth = bounds.width();
         orientationAllowed = bounds.height() >= screenWidth || preferences.getBoolean("landscape", false);
@@ -730,13 +766,16 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 hole == null ? 0 : hole.width() / density, hole == null ? 0 : hole.top / density,
                 hole == null ? 0 : hole.height() / density,
                 classic ? 0 : IslandConfig.offset(preferences, "shape_h", -8, 14),
-                IslandConfig.offset(preferences, "shape_y", -16, 32), preferences.getInt(IslandConfig.PRESET, 0),
-                hole == null ? .5f : hole.exactCenterX() / screenWidth);
+                IslandConfig.position(preferences, "shape_y", -16, 32), preferences.getInt(IslandConfig.PRESET, 0),
+                hole == null ? .5f : hole.exactCenterX() / screenWidth,
+                preferences.getInt(IslandConfig.CAMERA, IslandFit.CAMERA_AUTO));
         if (fit.below) hole = null;
         float h = fit.height * density;
+        // Both windows share this top edge, so the touch target follows every manual offset.
         float top = fit.top * density;
+        float limit = IslandFit.horizontalLimit(shortSide);
         float cx = (hole == null ? screenWidth / 2f : hole.exactCenterX())
-                + IslandConfig.offset(preferences, "shape_x", -48, 48) * density;
+                + Math.max(-limit, Math.min(limit, IslandConfig.position(preferences, "shape_x", -48, 48))) * density;
         // A smaller idle pill must not shrink text and touch targets in the expanded player.
         float s = Math.min(density, Math.min(screenWidth, bounds.height()) / 320f);
         IslandView.Metrics next = new IslandView.Metrics();

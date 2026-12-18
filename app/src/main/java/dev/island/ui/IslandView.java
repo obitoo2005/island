@@ -248,6 +248,8 @@ final class IslandView extends View {
     }
     private long lastFrame;
     private boolean settled = true;
+    /** Screen offset of this window's top edge that Android would not let the renderer undo. */
+    private int originY;
     private float durationScale = 1f;
     private IslandItem.Action pressedAction;
     private boolean leftBubble;
@@ -687,7 +689,7 @@ final class IslandView extends View {
             return 1;
         }
         float h = Math.max(height.value + Math.max(0f, stretchY.value), height.target);
-        return (int) Math.ceil(m.top + h * 1.1f + 20f * m.s);
+        return (int) Math.ceil(m.top + h * 1.1f + 20f * m.s) - originY;
     }
 
     /**
@@ -699,7 +701,17 @@ final class IslandView extends View {
             return 1;
         }
         float max = Math.max(168f * m.s + m.headerInset, m.player.height + m.player.headerInset);
-        return (int) Math.ceil(m.top + max * 1.1f + 20f * m.s);
+        return (int) Math.ceil(m.top + max * 1.1f + 20f * m.s) - originY;
+    }
+
+    /**
+     * Draw in screen coordinates even if this window starts lower than requested. The touch
+     * window and the island rectangles stay in screen coordinates either way.
+     */
+    void setOrigin(int y) {
+        if (y == originY) return;
+        originY = y;
+        invalidate();
     }
 
     // ---------------------------------------------------------------- frame loop
@@ -750,7 +762,14 @@ final class IslandView extends View {
             bubbleLayer = null;
         }
 
-        drawScene(canvas, now);
+        if (originY != 0) {
+            int restore = canvas.save();
+            canvas.translate(0, -originY);
+            drawScene(canvas, now);
+            canvas.restoreToCount(restore);
+        } else {
+            drawScene(canvas, now);
+        }
 
         if (moving) {
             nextFrame();
