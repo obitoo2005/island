@@ -94,15 +94,20 @@ wait_for_screen() {
 tap() {
   read -r x y < <(python3 - "$1" "${2:-0.5}" <<'PY'
 import sys, re, xml.etree.ElementTree as xml
-for node in xml.parse("view.xml").iter("node"):
-    target = sys.argv[1]
-    if (node.get("resource-id", "").endswith("/" + target) or node.get("text") == target
-            or node.get("content-desc", "").startswith(target)):
-        a,b,c,d = map(int, re.findall(r"\d+",node.get("bounds")))
-        print(round(a+(c-a)*float(sys.argv[2])), (b+d)//2)
-        break
+target = sys.argv[1]
+nodes = list(xml.parse("view.xml").iter("node"))
+def exact(node):
+    return (node.get("resource-id", "").endswith("/" + target) or node.get("text") == target
+            or node.get("content-desc", "").startswith(target))
+def switch(node):
+    # Android 10 and earlier append ON or OFF to a switch's text.
+    return node.get("class") == "android.widget.Switch" and node.get("text", "").startswith(target + " ")
+for node in [n for n in nodes if exact(n)] + [n for n in nodes if switch(n)]:
+    a,b,c,d = map(int, re.findall(r"\d+",node.get("bounds")))
+    print(round(a+(c-a)*float(sys.argv[2])), (b+d)//2)
+    break
 else:
-    print("Missing " + sys.argv[1], file=sys.stderr)
+    print("Missing " + target, file=sys.stderr)
     sys.exit(1)
 PY
 )
