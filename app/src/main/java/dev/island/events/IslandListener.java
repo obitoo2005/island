@@ -381,6 +381,13 @@ public final class IslandListener extends NotificationListenerService {
             for (StatusBarNotification sbn : snapshot) {
                 if (sbn == null) continue;
                 keys.add(sbn.getKey());
+                if (initial && !postedWhileAway(sbn) && (map == null || !map.getRanking(sbn.getKey(), ranking))) {
+                    // Android lists a post before its ranking reaches this listener. Its own
+                    // delivery is still queued behind this resume and carries the ranking, so
+                    // leave it to that delivery, which treats it as new.
+                    LifecycleTrace.note(this, "listener: post awaiting delivery", true);
+                    continue;
+                }
                 if (initial && !postedWhileAway(sbn)) {
                     // Posted after the unlock but before the listener heard of it: new to the user.
                     LifecycleTrace.note(this, "listener: post since unlock", true);
@@ -496,7 +503,10 @@ public final class IslandListener extends NotificationListenerService {
             } else if (posted) {
                 if (!showAlert(sbn, map)) {
                     alerts.silence(key);
-                    Diagnostics.record(pkg, rejection(sbn, status));
+                    Reason why = rejection(sbn, status);
+                    Diagnostics.record(pkg, why);
+                    // Only the reason is traced, never the app or the content.
+                    LifecycleTrace.note(this, "listener: alert not shown, " + why.name().toLowerCase(java.util.Locale.ROOT), true);
                 }
                 changed = true;
             }
