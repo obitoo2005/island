@@ -1,15 +1,15 @@
-# Andronymic 7.2.0
+# Andronymic 7.3.0
 
 An Android 10+ notification and live activity overlay. This branch, `android10-support`,
 continues 7.0.3 and keeps its sizing exactly. The standard package is `dev.island.astra`
-(build 70200). The Advanced build, `dev.island.astra.advanced`, installs beside it.
+(build 70300). The Advanced build, `dev.island.astra.advanced`, installs beside it.
 
 ## Install
 
-1. Install **Andronymic-7.2.0.apk** (Standard) or **Andronymic-Advanced-7.2.0.apk** for testing. An update to an existing installation requires
+1. Install **Andronymic-7.3.0.apk** (Standard) or **Andronymic-Advanced-7.3.0.apk** for testing. An update to an existing installation requires
    the same signing key. To keep a differently signed installation, use the separate
-   **Andronymic-Preview-7.2.0.apk** build and grant access to **Andronymic Preview**.
-   Each installation has its own settings. Run only one overlay at a time.
+   **Andronymic-Preview-7.3.0.apk** build and grant access to **Andronymic Preview**.
+   Each installation has its own settings. If Standard and Advanced are both turned on, only Advanced draws.
 2. Enable the app. Follow the highlighted **Enable Accessibility** button, select the
    matching installation in Android settings and return.
    Repeat for **Allow notification access**. The guide collapses when complete.
