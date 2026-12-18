@@ -25,11 +25,14 @@ import dev.island.IslandHub;
 /**
  * Finds lyrics for the playing track in one folder that the user picked with Android's file
  * picker. Andronymic needs no storage permission for this: the picker grants read access to that
- * folder alone, and the user can revoke it by choosing "Stop using lyrics".
+ * folder alone, and the user can revoke it by choosing "Stop using lyrics". In the Advanced build
+ * the person may also turn on online lyrics, which are looked up only when no local file matches.
  */
 public final class LyricsStore {
     public static final String ENABLED = "lyrics";
     public static final String FOLDER = "lyrics_folder";
+    /** The source given when online lyrics are on and no folder was picked. */
+    public static final String ONLINE_ONLY = "";
     /** How long a folder listing, or a track without lyrics, is trusted before looking again. */
     private static final long STALE = 5 * 60_000L;
     private static final Object NONE = new Object();
@@ -50,20 +53,37 @@ public final class LyricsStore {
     private static String listedFolder;
     private static List<String[]> listing;
     private static long listedAt;
+    private static String lastTitle, lastArtist;
+    private static long lastDuration;
 
     private LyricsStore() {
     }
 
-    /** The folder to read, or null when lyrics are off or no folder was picked. */
+    /**
+     * The folder to read, {@link #ONLINE_ONLY} when only online lyrics are on, or null when no
+     * lyrics source is on.
+     */
     public static String folder(SharedPreferences prefs) {
-        return prefs.getBoolean(ENABLED, false) ? prefs.getString(FOLDER, null) : null;
+        String folder = prefs.getBoolean(ENABLED, false) ? prefs.getString(FOLDER, null) : null;
+        if (folder == null && dev.island.Advanced.onlineLyricsOn(prefs)) return ONLINE_ONLY;
+        return folder;
+    }
+
+    /** The track lyrics were last looked up for, as {title, artist, length in ms}, or null. */
+    public static String[] lastTrack() {
+        synchronized (found) {
+            return lastTitle == null ? null : new String[]{lastTitle, lastArtist, Long.toString(lastDuration)};
+        }
     }
 
     /** The lyrics for this track, or null while they are looked up or when there are none. Never blocks. */
-    public static Lyrics find(Context context, String folder, String title, String artist) {
+    public static Lyrics find(Context context, String folder, String title, String artist, long durationMs) {
         if (folder == null || title == null || title.isEmpty()) return null;
         String key = folder + '\n' + artist + '\n' + title;
         synchronized (found) {
+            lastTitle = title;
+            lastArtist = artist == null ? "" : artist;
+            lastDuration = durationMs;
             Object known = found.get(key);
             if (known instanceof Lyrics) return (Lyrics) known;
             Long when = checked.get(key);
@@ -71,9 +91,11 @@ public final class LyricsStore {
             if (pending.contains(key)) return null;
             pending.add(key);
         }
-        ContentResolver resolver = context.getApplicationContext().getContentResolver();
+        Context app = context.getApplicationContext();
+        ContentResolver resolver = app.getContentResolver();
         worker.execute(() -> {
-            Lyrics lyrics = load(resolver, Uri.parse(folder), title, artist);
+            Lyrics lyrics = folder.isEmpty() ? null : load(resolver, Uri.parse(folder), title, artist);
+            if (lyrics == null) lyrics = dev.island.Advanced.onlineLyrics(app, title, artist, durationMs);
             synchronized (found) {
                 pending.remove(key);
                 found.put(key, lyrics == null ? NONE : lyrics);

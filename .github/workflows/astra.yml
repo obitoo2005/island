@@ -164,7 +164,7 @@ jobs:
           check "$advanced" dev.island.astra.advanced android.permission.POST_NOTIFICATIONS android.permission.VIBRATE \
             android.permission.ACCESS_NETWORK_STATE android.permission.BLUETOOTH android.permission.BLUETOOTH_CONNECT \
             android.permission.READ_PHONE_STATE android.permission.READ_CONTACTS android.permission.READ_CALL_LOG \
-            android.permission.SCHEDULE_EXACT_ALARM moe.shizuku.manager.permission.API_V23
+            android.permission.SCHEDULE_EXACT_ALARM android.permission.INTERNET moe.shizuku.manager.permission.API_V23
           rm -f "$RUNNER_TEMP/andronymic.jks"
           "$tools/apksigner" verify --print-certs "$apk" | grep -m1 'SHA-256 digest' >> "$GITHUB_STEP_SUMMARY" || true
           sha256sum "$apk" "$advanced" > SHA256SUMS

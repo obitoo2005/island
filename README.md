@@ -54,7 +54,17 @@ how Andronymic uses permissions.
   seconds never showed. It now still clears private content at that moment, but resumes at
   once when the phone is in fact awake and unlocked, and shows what arrived since the unlock.
   If the lock screen still reports itself as locked for a moment after an unlock, the island
-  checks again a few times, for about six seconds at most, and then stops.
+  checks again a few times, for about six seconds at most, and then stops. A message that
+  reaches Android after the unlock but before Android tells the island about the unlock is
+  also shown now: the island remembers which posts arrived while the phone was really locked
+  and treats any other post since the lock as new.
+- **Timers.** Up to three timers at once, each with pause, resume, restart and cancel. They
+  survive the app being closed, a restart of the phone and clock changes, and finish with a
+  notification, vibration and an optional sound. In Advanced, exact alarms can be turned on;
+  Android 12 and later then ask you to allow "Alarms and reminders" for the app.
+- **Charging, installs and displays.** The charging banner says fast, wired, USB, wireless or
+  dock where Android reports it. App install progress and external displays each have their
+  own switch, off by default.
 - **Caller names, photos and call details (Advanced).** Two more optional features:
 
   | Advanced feature | Permission | Used for, and nothing else |
@@ -67,6 +77,20 @@ how Andronymic uses permissions.
   so those are shown only when the phone app's own notification says so. Andronymic does not
   ask to become the default phone app. VoIP calls (WhatsApp, Telegram, Meet and others) come
   from their own call notifications, with their own caller photos, and need no permission.
+- **Online synced lyrics (Advanced, off by default).** When no file in your lyrics folder
+  matches the song, Andronymic can look it up on [LRCLIB](https://lrclib.net), a free
+  community lyrics database. Turning it on shows exactly what is sent first.
+
+  | Sent to | When | What is sent | What is not |
+  | --- | --- | --- | --- |
+  | `https://lrclib.net/api/search` | The player is open, no local file matches, and the song has not been looked up in the last 30 minutes | The song title and artist, and the app name `Andronymic/7.3.0` | No account, location, device ID, contacts or history |
+
+  Timed lyrics are preferred; plain lyrics are spread evenly across the song and marked with
+  ≈, and that fallback can be turned off. Instrumental tracks show ♪ Instrumental. You can
+  search by hand and pick the right result, use an LRC file for one song, and keep or clear
+  the lyrics stored on the phone. The Advanced build reaches the network only through one
+  class, over HTTPS, to a fixed list of hosts, with plain http refused by its network security
+  config. The Standard build still has no network permission at all.
 
 ## New in 7.2
 

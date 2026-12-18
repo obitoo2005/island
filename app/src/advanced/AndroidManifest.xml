@@ -15,7 +15,9 @@
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <!-- Exact timer alarms: Android 12+ shows it as a special access the person allows in settings. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <application>
+    <!-- Online lyrics and weather, each off until the person turns it on. HTTPS to reviewed hosts only. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:networkSecurityConfig="@xml/network_security_config">
         <!-- Lets Shizuku hand its binder to the app. Only Shizuku, which holds this permission, can reach it. -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

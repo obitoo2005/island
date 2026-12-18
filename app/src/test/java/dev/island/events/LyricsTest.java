@@ -68,6 +68,32 @@ public final class LyricsTest {
         check(Lyrics.match("Missing", "Other", names) == -1, "no file");
         check(Lyrics.key("Café — Ünïcode 2") .equals("caféünïcode2"), "letters in any script");
 
+        // Plain lyrics are spread across the song, in order, from 5% to before 95%.
+        Lyrics plain = Lyrics.plain("First\n\n  Second  \r\nThird", 100_000);
+        check(plain != null && plain.size() == 3 && !plain.synced(), "plain lines kept, blanks dropped");
+        check(plain.time(0) == 5_000 && plain.time(1) == 35_000 && plain.time(2) == 65_000, "plain lines spread evenly");
+        check(plain.text(1).equals("Second"), "plain lines trimmed");
+        check(plain.lineAt(0) == -1 && plain.lineAt(99_000) == 2, "plain line lookup");
+        check(Lyrics.plain("Words", 0) == null && Lyrics.plain(" \n ", 60_000) == null && Lyrics.plain(null, 1) == null,
+                "plain lyrics need text and a length");
+        StringBuilder many = new StringBuilder();
+        for (int i = 0; i < 500; i++) many.append("line ").append(i).append('\n');
+        check(Lyrics.plain(many.toString(), 200_000).size() == Lyrics.MAX_PLAIN_LINES, "plain lines capped");
+        Lyrics instrumental = Lyrics.instrumental("Instrumental");
+        check(instrumental.size() == 1 && instrumental.synced() && instrumental.lineAt(0) == 0, "instrumental marker");
+        check(song.synced(), "LRC lyrics are synced");
+
+        // Online results must be the same song, artist and length before they are used.
+        check(Lyrics.fit("T.N.T.", "AC/DC", 214_000, "TNT", "AC-DC", 215.0, false, true, true) == 5, "same song fits");
+        check(Lyrics.fit("Song", "Artist", 214_000, "Song", "Artist", 220.0, false, true, true) == -1, "length too far");
+        check(Lyrics.fit("Song", "Artist", 0, "Song", "Artist", 220.0, false, true, false) == 4, "unknown length allowed");
+        check(Lyrics.fit("Song", "Artist", 200_000, "Song", "Other", 200.0, false, true, true) == -1, "other artist");
+        check(Lyrics.fit("Song", "", 200_000, "Song", "Anyone", 200.0, false, false, true) == 1, "no artist, plain text");
+        check(Lyrics.fit("Song", "Artist", 200_000, "Other", "Artist", 200.0, false, true, true) == -1, "other title");
+        check(Lyrics.fit("Song", "Artist", 200_000, "Song", "Artist", 200.0, false, false, false) == -1, "no lyrics");
+        check(Lyrics.fit("Song", "Artist", 200_000, "Song", "Artist", 200.0, true, false, false) == 2, "instrumental fits");
+        check(Lyrics.fit("", "Artist", 200_000, "", "Artist", 200.0, false, true, true) == -1, "no title");
+
         System.out.println(checks + " lyrics checks passed");
     }
 }

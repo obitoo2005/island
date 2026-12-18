@@ -35,7 +35,15 @@ final class CheckPrivacy {
             "android.permission.READ_PHONE_STATE",
             "android.permission.READ_CONTACTS",
             "android.permission.READ_CALL_LOG",
-            "android.permission.SCHEDULE_EXACT_ALARM");
+            "android.permission.SCHEDULE_EXACT_ALARM",
+            "android.permission.INTERNET");
+    /** The Advanced build's one network class, the hosts it may reach and the classes that may call it. */
+    private static final String HTTPS_FILE = "app/src/advanced/java/dev/island/advanced/Https.java";
+    private static final String HOSTS = "Set.of(\"lrclib.net\", \"api.open-meteo.com\", \"geocoding-api.open-meteo.com\")";
+    private static final Set<String> NETWORK_CALLERS = Set.of(
+            "app/src/advanced/java/dev/island/advanced/OnlineLyrics.java");
+    /** The only query parameters online lyrics may send: the song's title and artist, or the person's own search. */
+    private static final Set<String> LYRICS_PARAMS = Set.of("q", "track_name", "artist_name");
     /** Where Shizuku and the process API may appear in the Advanced build, and nowhere else. */
     private static final String SHIZUKU_FILE = "app/src/advanced/java/dev/island/advanced/ShizukuLink.java";
     private static final String CALLER_FILE = "app/src/advanced/java/dev/island/advanced/CallerDetails.java";
@@ -131,7 +139,7 @@ final class CheckPrivacy {
         System.out.println("Privacy checks passed: " + requested.size()
                 + " reviewed permissions, no window content access, network, capture or content logging.");
         System.out.println("Advanced build checks passed: " + optional
-                + " optional permissions, Shizuku confined to one class and two fixed reader commands.");
+                + " optional permissions, Shizuku confined to one class, two fixed reader commands, HTTPS to reviewed hosts through one class.");
     }
 
     /** Checks the Advanced build's own manifest and sources. Returns its optional permission count. */
@@ -146,7 +154,7 @@ final class CheckPrivacy {
         for (String permission : requested) {
             check(ADVANCED_ALLOWED.contains(permission), "Unreviewed Advanced permission " + permission);
         }
-        for (String forbidden : new String[] {"INTERNET", "USE_EXACT_ALARM", "WRITE_CALL_LOG", "WRITE_CONTACTS", "ACCESS_FINE_LOCATION",
+        for (String forbidden : new String[] {"USE_EXACT_ALARM", "WRITE_CALL_LOG", "WRITE_CONTACTS", "ACCESS_FINE_LOCATION",
                 "READ_LOGS", "RECORD_AUDIO", "CAMERA", "SYSTEM_ALERT_WINDOW", "QUERY_ALL_PACKAGES"}) {
             check(!manifest.contains("android.permission." + forbidden), "Advanced build must not request " + forbidden);
         }
@@ -175,7 +183,31 @@ final class CheckPrivacy {
                     boolean process = bad.equals("ProcessBuilder") && name.equals(READER_FILE);
                     boolean caller = (bad.equals("ContactsContract") || bad.equals("CallLog.Calls"))
                             && name.equals(CALLER_FILE);
-                    if (!shizuku && !process && !caller) check(!code.contains(bad), name + " uses " + bad);
+                    boolean network = (bad.equals("java.net.") || bad.equals("javax.net.")) && name.equals(HTTPS_FILE);
+                    if (!shizuku && !process && !caller && !network) check(!code.contains(bad), name + " uses " + bad);
+                }
+                // The network is reached through one reviewed class, over HTTPS, to reviewed hosts.
+                check(!code.contains("http://"), name + " names a plain http address");
+                if (name.equals(HTTPS_FILE)) {
+                    check(code.contains("static final Set<String> HOSTS = " + HOSTS + ";"),
+                            "The network class must list exactly its reviewed hosts");
+                    check(code.contains(".scheme(\"https\")") && !code.contains("HttpURLConnection")
+                                    && code.contains("setInstanceFollowRedirects(false)")
+                                    && code.contains("if (!HOSTS.contains(host)) throw"),
+                            "The network class must use HTTPS, refuse other hosts and not follow redirects");
+                    check(!code.contains("Cookie") && !code.contains("ANDROID_ID") && !code.contains("Settings.Secure"),
+                            "The network class must send no cookies or device identifiers");
+                } else if (code.contains("Https.")) {
+                    check(NETWORK_CALLERS.contains(name), name + " reaches the network outside the reviewed features");
+                }
+                if (name.endsWith("/OnlineLyrics.java")) {
+                    Matcher param = Pattern.compile("params\\.put\\(\"([^\"]+)\"").matcher(code);
+                    int params = 0;
+                    while (param.find()) {
+                        params++;
+                        check(LYRICS_PARAMS.contains(param.group(1)), "Online lyrics must not send " + param.group(1));
+                    }
+                    check(params > 0 && code.contains("if (!on(prefs)"), "Online lyrics must stay off until turned on");
                 }
                 if (name.equals(READER_FILE)) {
                     Matcher call = Pattern.compile("new ProcessBuilder\\([^;]*?\\)(?=\\s*\\.)").matcher(code);
@@ -210,6 +242,12 @@ final class CheckPrivacy {
                 while (log.find()) check(false, name + " must not write to the log");
             }
         }
+        check(manifest.contains("android:networkSecurityConfig=\"@xml/network_security_config\""),
+                "The Advanced build must name its network security config");
+        String network = read(flavor.resolve("res/xml/network_security_config.xml"));
+        check(network.contains("cleartextTrafficPermitted=\"false\"") && !network.contains("src=\"user\"")
+                        && !network.contains("<domain-config"),
+                "The Advanced build must refuse plain http and trust only system certificates");
         String signals = read(flavor.resolve("java/dev/island/advanced/UnlockSignals.java"));
         check(signals.contains("{\"/system/bin/logcat\", \"-v\", \"epoch\"") && !signals.contains("\"sh\"")
                 && !signals.contains("\"-c\""), "The log reader command must stay fixed and run no shell");

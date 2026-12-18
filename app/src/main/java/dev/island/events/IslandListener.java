@@ -140,19 +140,15 @@ public final class IslandListener extends NotificationListenerService {
                     active = false;
                     main.removeCallbacks(checkRenderer);
                     stopSources();
+                    pause();
                     if (canPresent()) {
                         // Android 12 can deliver SCREEN_OFF seconds late, after the device has
                         // already woken and been unlocked again. The content is still dropped
                         // above. Resume now and restore what was posted since that unlock,
-                        // because the user was present for it and would otherwise never see it.
+                        // at most ten seconds back, because the user was present for it.
                         LifecycleTrace.note(context, "listener: late screen off", false);
+                        pausedAt = Math.max(since, System.currentTimeMillis() - 10_000L);
                         refresh();
-                        if (active) {
-                            // The late broadcast does not start a new session: a post already on
-                            // its way when the listener resumed is new to the user, not in flight.
-                            alertStart = since;
-                            replaySince(since);
-                        }
                     }
                 }
             } else if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
@@ -179,6 +175,16 @@ public final class IslandListener extends NotificationListenerService {
     private long alertStart;
     /** A post that itself resumed a paused listener, so it is new rather than in flight. */
     private String freshKey;
+    /**
+     * When the listener last paused for the lock, or -1 after a fresh connection. Posts made
+     * since then that were not delivered while the phone was locked reached Android after the
+     * unlock, even when the unlock broadcast reaches the listener later, so they are new.
+     */
+    private long pausedAt = -1;
+    /** Posts delivered while paused and locked, by key, with their post times: the user was away. */
+    private final Map<String, Long> awayPosts = new java.util.HashMap<>();
+    /** Posts shown from the resume snapshot, so their own delivery does not show them twice. */
+    private final Map<String, Long> resumeShown = new java.util.HashMap<>();
     private ComponentName listenerName;
 
     public static void refreshIfConnected() {
@@ -271,9 +277,11 @@ public final class IslandListener extends NotificationListenerService {
         main.removeCallbacks(checkRenderer);
         if (!active) {
             stopSources();
+            pause();
             return;
         }
         alertStart = System.currentTimeMillis();
+        resumeShown.clear();
         // Give a restarting accessibility service a moment to reconnect before prompting.
         main.postDelayed(checkRenderer, 6_000L);
         try {
@@ -288,29 +296,19 @@ public final class IslandListener extends NotificationListenerService {
         scheduleRender();
     }
 
-    /** Re-runs posts made since {@code since}, at most ten seconds back, as new alerts. */
-    private void replaySince(long since) {
-        since = Math.max(since, System.currentTimeMillis() - 10_000L);
-        StatusBarNotification[] all;
-        RankingMap map;
-        try {
-            all = getActiveNotifications();
-            map = getCurrentRanking();
-        } catch (RuntimeException disconnected) {
-            return;
-        }
-        if (all == null) return;
-        for (StatusBarNotification sbn : all) {
-            if (sbn == null || sbn.getPostTime() < since) continue;
-            alerts.remove(sbn.getKey());
-            freshKey = sbn.getKey();
-            try {
-                updateSafely(sbn, map, false, true);
-            } finally {
-                freshKey = null;
-            }
-        }
-        scheduleRender();
+    /** Starts a pause for the lock: from now, posts delivered while locked are the user's to miss. */
+    private void pause() {
+        pausedAt = System.currentTimeMillis();
+        awayPosts.clear();
+        resumeShown.clear();
+    }
+
+    /** True for a post the user was not present for: delivered while locked, or made before the pause. */
+    private boolean postedWhileAway(StatusBarNotification sbn) {
+        long time = sbn.getPostTime();
+        if (pausedAt < 0) return time < alertStart;
+        Long away = awayPosts.get(sbn.getKey());
+        return time < pausedAt || away != null && away == time;
     }
 
     private void stopSources() {
@@ -382,7 +380,20 @@ public final class IslandListener extends NotificationListenerService {
             for (StatusBarNotification sbn : snapshot) {
                 if (sbn == null) continue;
                 keys.add(sbn.getKey());
-                updateSafely(sbn, map, initial, false);
+                if (initial && !postedWhileAway(sbn)) {
+                    // Posted after the unlock but before the listener heard of it: new to the user.
+                    LifecycleTrace.note(this, "listener: post since unlock", true);
+                    resumeShown.put(sbn.getKey(), sbn.getPostTime());
+                    alerts.remove(sbn.getKey());
+                    freshKey = sbn.getKey();
+                    try {
+                        updateSafely(sbn, map, false, true);
+                    } finally {
+                        freshKey = null;
+                    }
+                } else {
+                    updateSafely(sbn, map, initial, false);
+                }
             }
             notifications.keySet().retainAll(keys);
             lastRanks.keySet().retainAll(keys);
@@ -418,7 +429,9 @@ public final class IslandListener extends NotificationListenerService {
         if (!active) {
             // Posts are ignored while paused. Note it, so a pause that outlives the lock shows up.
             LifecycleTrace.note(this, "listener: post while paused", false);
-            if (canPresent()) {
+            if (!canPresent()) {
+                if (awayPosts.size() < 500) awayPosts.put(sbn.getKey(), sbn.getPostTime());
+            } else {
                 // The lock has already gone, so this post is new and should show. Resume, then
                 // treat it as fresh: the resume snapshot would otherwise file it as in flight.
                 refresh();
@@ -435,6 +448,8 @@ public final class IslandListener extends NotificationListenerService {
             return;
         }
         if (!canPresent()) { refresh(); return; }
+        Long shown = resumeShown.remove(sbn.getKey());
+        if (shown != null && shown == sbn.getPostTime()) return;
         updateSafely(sbn, rankings, false, true);
     }
 
@@ -470,10 +485,11 @@ public final class IslandListener extends NotificationListenerService {
                             !IslandConfig.activityEnabled(preferences, pkg, item.kind) ? Reason.DISABLED :
                             IslandHub.previewing() ? Reason.PREVIEW : Reason.SHOWN);
                 }
-            } else if (initial || posted && sbn.getPostTime() < alertStart && !key.equals(freshKey)) {
-                // A post can be in flight during unlock or a listener rebind. Android
-                // may deliver it after the initial snapshot even though it predates
-                // this session. Only persistent activities should be restored.
+            } else if (initial || posted && !key.equals(freshKey) && postedWhileAway(sbn)) {
+                // A post can be in flight during unlock or a listener rebind. Android may
+                // deliver it after the initial snapshot even though the user was away for it.
+                // Only persistent activities should be restored.
+                if (posted) LifecycleTrace.note(this, "listener: post filed as earlier", true);
                 alerts.remember(key, signature(n));
                 if (posted) Diagnostics.record(pkg, Reason.EXPIRED);
             } else if (posted) {
@@ -1454,6 +1470,9 @@ public final class IslandListener extends NotificationListenerService {
     @Override
     public void onListenerDisconnected() {
         LifecycleTrace.note(this, "listener: disconnected", active);
+        // Posts made while disconnected are never delivered, so a reconnect cannot tell which
+        // the user saw. Fall back to treating everything before the reconnect as earlier.
+        pausedAt = -1;
         detach();
         super.onListenerDisconnected();
         reconnect(this);

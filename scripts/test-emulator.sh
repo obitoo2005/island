@@ -89,6 +89,11 @@ wait_for_screen() {
       fi
       return 0
     fi
+    if [[ "$attempt" == 3 ]]; then
+      # Record which window accessibility treats as active, to explain a persistent null root.
+      adb shell dumpsys accessibility | grep -iE 'active|focus|Window\[' | head -20 || true
+      adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mTopFocusedDisplay' || true
+    fi
     sleep 1
   done
   adb shell dumpsys activity activities | grep -E 'ResumedActivity|topResumedActivity' || true

@@ -6,19 +6,54 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Time-synced lyrics read from a local LRC file the user chose. Nothing is fetched: a track
- * without a matching file simply shows its artist as before.
+ * Lyrics for one track: time-synced lines from an LRC file, plain lines spread across the song
+ * when only unsynced text exists, or a single instrumental marker. Local files never reach the
+ * network; the Advanced build may also find them online when the person turns that on.
  */
 public final class Lyrics {
     /** Larger files are not lyrics, so they are skipped rather than parsed. */
     public static final int MAX_BYTES = 256 * 1024;
 
+    /** The most plain lines spread across a song; longer texts are cut rather than crowded. */
+    static final int MAX_PLAIN_LINES = 200;
+
     private final long[] times;
     private final String[] lines;
+    private final boolean synced;
 
-    private Lyrics(long[] times, String[] lines) {
+    private Lyrics(long[] times, String[] lines, boolean synced) {
         this.times = times;
         this.lines = lines;
+        this.synced = synced;
+    }
+
+    /** False for plain lyrics spread evenly across the song, which may run ahead or behind. */
+    public boolean synced() {
+        return synced;
+    }
+
+    /** One line shown from the start for a track marked instrumental. */
+    public static Lyrics instrumental(String label) {
+        return new Lyrics(new long[]{0L}, new String[]{label}, true);
+    }
+
+    /**
+     * Plain, untimed lyrics spread evenly between 5% and 95% of the song. Returns null for empty
+     * text or an unknown length, since lines cannot be placed without one.
+     */
+    public static Lyrics plain(String text, long durationMs) {
+        if (text == null || durationMs <= 0) return null;
+        List<String> kept = new ArrayList<>();
+        for (String raw : text.split("\r\n|\r|\n")) {
+            String line = clean(raw);
+            if (!line.isEmpty()) kept.add(line);
+            if (kept.size() == MAX_PLAIN_LINES) break;
+        }
+        if (kept.isEmpty()) return null;
+        long start = durationMs / 20, span = durationMs * 9 / 10;
+        long[] times = new long[kept.size()];
+        for (int i = 0; i < times.length; i++) times[i] = start + span * i / times.length;
+        return new Lyrics(times, kept.toArray(new String[0]), false);
     }
 
     public int size() {
@@ -92,7 +127,7 @@ public final class Lyrics {
             times[i] = Math.max(0L, order.get(i)[0] - offset);
             lines[i] = words.get((int) order.get(i)[1]);
         }
-        return new Lyrics(times, lines);
+        return new Lyrics(times, lines, true);
     }
 
     /** Reads [mm:ss], [mm:ss.x], [mm:ss.xx], [mm:ss.xxx] or [mm:ss:xx]; returns -1 for any other tag. */
@@ -172,6 +207,21 @@ public final class Lyrics {
             }
         }
         return -1;
+    }
+
+    /**
+     * How well an online result fits the playing track: -1 when it does not (another title or
+     * artist, a length more than three seconds away, or no lyrics at all), otherwise higher for
+     * timed lyrics, then instrumental tracks, then plain text.
+     */
+    public static int fit(String title, String artist, long durationMs, String resultTrack, String resultArtist,
+                          double resultSeconds, boolean instrumental, boolean timed, boolean plain) {
+        if (key(title).isEmpty() || !key(resultTrack).equals(key(title))) return -1;
+        String a = key(artist);
+        if (!a.isEmpty() && !key(resultArtist).equals(a)) return -1;
+        if (durationMs > 0 && resultSeconds > 0 && Math.abs(resultSeconds * 1000 - durationMs) > 3000) return -1;
+        if (!instrumental && !timed && !plain) return -1;
+        return (timed ? 4 : 0) + (instrumental ? 2 : 0) + (plain ? 1 : 0);
     }
 
     @Override public String toString() {

@@ -476,6 +476,7 @@ public final class SettingsActivity extends Activity {
                 : getString(R.string.lyrics_folder_now, android.net.Uri.decode(android.net.Uri.parse(folder).getLastPathSegment())));
         card.addView(action(getString(R.string.lyrics_choose), this::chooseLyricsFolder));
         if (folder != null) card.addView(action(getString(R.string.lyrics_stop), this::stopLyrics));
+        Advanced.lyricsSettings(this);
     }
 
     private void chooseLyricsFolder() {
@@ -880,6 +881,7 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (Advanced.activityResult(this, request, result, data)) return;
         if (request == LYRICS_FOLDER) {
             if (result == RESULT_OK && data != null && data.getData() != null) {
                 try {

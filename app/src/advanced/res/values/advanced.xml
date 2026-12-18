@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="optional_advanced">This is the Advanced build. Each feature below is off until you turn it on, and its permission is asked for only then. Turning a feature off stops it at once, and Android\'s app settings can take any permission back. Nothing is saved or sent anywhere.</string>
+    <string name="optional_advanced">This is the Advanced build. Each feature below is off until you turn it on, and its permission is asked for only then. Turning a feature off stops it at once, and Android\'s app settings can take any permission back. Nothing is sent anywhere unless a feature says it goes online, and those are off until you turn them on.</string>
     <string name="optional_wifi">Wi-Fi banners</string>
     <string name="optional_wifi_help">Shows when Wi-Fi joins or leaves. It does not show the network\'s name, which would need location access.</string>
     <string name="optional_bluetooth">Bluetooth audio banners</string>
@@ -41,4 +41,29 @@
     <string name="optional_exact_not_allowed">Access: not allowed yet. Turning this on opens Android\'s page for it.</string>
     <string name="optional_exact_open">Open alarm access</string>
     <string name="optional_exact_unavailable">This phone has no page for alarm access.</string>
+    <string name="lyrics_online">Find lyrics online</string>
+    <string name="lyrics_online_help">Looks up lyrics on LRCLIB (lrclib.net), a free community lyrics database, when no file in your lyrics folder matches the song. Off until you turn it on. Lyrics courtesy of LRCLIB and its contributors.</string>
+    <string name="lyrics_online_consent">When the music player is open and no lyrics file on this phone matches, Andronymic sends the song\'s title and artist to lrclib.net over HTTPS, with the app\'s name. It sends nothing else: no account, location, device ID, contacts or listening history. Like any website, LRCLIB can see this phone\'s internet address.\n\nA song with no lyrics online is asked about again after 30 minutes at most. You can keep found lyrics on this phone and clear them here at any time.</string>
+    <string name="lyrics_online_plain">Use plain lyrics when timed ones aren\'t available</string>
+    <string name="lyrics_online_plain_help">Plain lyrics have no timing, so their lines are spread evenly across the song and marked with ≈. They may run ahead or behind the singing.</string>
+    <string name="lyrics_online_keep">Keep found lyrics on this phone</string>
+    <string name="lyrics_online_search">Search for a song\'s lyrics</string>
+    <string name="lyrics_online_import">Use an LRC file for a song</string>
+    <string name="lyrics_online_song">Song title</string>
+    <string name="lyrics_online_artist">Artist</string>
+    <string name="lyrics_online_pick">Choose the lyrics to use</string>
+    <string name="lyrics_online_row">%1$s · %2$s · %3$d:%4$02d · %5$s</string>
+    <string name="lyrics_online_kind_timed">timed</string>
+    <string name="lyrics_online_kind_plain">plain</string>
+    <string name="lyrics_online_kind_instrumental">instrumental</string>
+    <string name="lyrics_online_none">LRCLIB has no lyrics for that search.</string>
+    <string name="lyrics_online_offline">LRCLIB couldn\'t be reached. Check the connection and try again.</string>
+    <string name="lyrics_online_chosen">Those lyrics will show for this song.</string>
+    <string name="lyrics_online_imported">That file\'s lyrics will show for this song.</string>
+    <string name="lyrics_online_import_failed">That file has no timed lyrics, so it wasn\'t used.</string>
+    <string name="lyrics_online_instrumental">♪ Instrumental</string>
+    <plurals name="lyrics_online_clear">
+        <item quantity="one">Clear the lyrics kept on this phone (%d song)</item>
+        <item quantity="other">Clear the lyrics kept on this phone (%d songs)</item>
+    </plurals>
 </resources>

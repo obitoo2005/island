@@ -52,4 +52,19 @@ public final class Advanced {
     }
 
     static void timerSettings(SettingsActivity screen) {}
+
+    /** The Standard build never goes online, so lyrics come from the local folder only. */
+    public static boolean onlineLyricsOn(android.content.SharedPreferences prefs) {
+        return false;
+    }
+
+    public static dev.island.events.Lyrics onlineLyrics(Context context, String title, String artist, long durationMs) {
+        return null;
+    }
+
+    static void lyricsSettings(SettingsActivity screen) {}
+
+    static boolean activityResult(SettingsActivity screen, int request, int result, android.content.Intent data) {
+        return false;
+    }
 }

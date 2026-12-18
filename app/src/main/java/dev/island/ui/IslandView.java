@@ -1462,14 +1462,17 @@ final class IslandView extends View {
             layer.lyrics = null;
         }
         if (layer.lyrics == null) {
-            layer.lyrics = dev.island.events.LyricsStore.find(getContext(), m.lyricsFolder, item.title, item.subtitle);
+            layer.lyrics = dev.island.events.LyricsStore.find(getContext(), m.lyricsFolder, item.title, item.subtitle,
+                    item.duration);
             layer.lyricIndex = -2;
             if (layer.lyrics == null) return "";
         }
         int index = layer.lyrics.lineAt(position);
         if (index != layer.lyricIndex) {
             layer.lyricIndex = index;
-            layer.lyric = index < 0 ? "" : fit(layer.lyrics.text(index), body, width);
+            // Plain lyrics are only spread across the song, so they carry a mark that says so.
+            layer.lyric = index < 0 ? "" : fit((layer.lyrics.synced() ? "" : "\u2248 ")
+                    + layer.lyrics.text(index), body, width);
         }
         return layer.lyric;
     }

@@ -190,4 +190,168 @@ public final class Advanced {
         dev.island.advanced.CallerDetails.forget();
         OptionalEvents.refresh(screen);
     }
+
+    // Online lyrics (LRCLIB). Off by default; sends only a song's title and artist.
+
+    private static final int IMPORT_LYRICS = 4207;
+    private static String[] importFor;
+
+    public static boolean onlineLyricsOn(android.content.SharedPreferences prefs) {
+        return dev.island.advanced.OnlineLyrics.on(prefs);
+    }
+
+    /** Lyrics found online for this track, or null. Called on the lyrics worker thread. */
+    public static dev.island.events.Lyrics onlineLyrics(Context context, String title, String artist, long durationMs) {
+        return dev.island.advanced.OnlineLyrics.find(context, title, artist, durationMs);
+    }
+
+    static void lyricsSettings(SettingsActivity screen) {
+        android.content.SharedPreferences prefs = IslandConfig.prefs(screen);
+        Switch online = screen.toggle(screen.getString(R.string.lyrics_online), dev.island.advanced.OnlineLyrics.ENABLED, false);
+        online.setOnCheckedChangeListener((button, on) -> {
+            if (!on) {
+                prefs.edit().putBoolean(dev.island.advanced.OnlineLyrics.ENABLED, false).apply();
+                dev.island.events.LyricsStore.forget();
+                return;
+            }
+            // Say exactly what is sent, and to whom, before anything is.
+            new AlertDialog.Builder(screen)
+                    .setTitle(R.string.lyrics_online)
+                    .setMessage(R.string.lyrics_online_consent)
+                    .setPositiveButton(R.string.optional_unlock_allow, (dialog, which) -> {
+                        prefs.edit().putBoolean(dev.island.advanced.OnlineLyrics.ENABLED, true).apply();
+                        dev.island.events.LyricsStore.forget();
+                        screen.recreate();
+                    })
+                    .setNegativeButton(android.R.string.cancel, (dialog, which) -> button.setChecked(false))
+                    .setOnCancelListener(dialog -> button.setChecked(false))
+                    .show();
+        });
+        screen.note(screen.getString(R.string.lyrics_online_help));
+        if (!onlineLyricsOn(prefs)) return;
+        screen.toggle(screen.getString(R.string.lyrics_online_plain), dev.island.advanced.OnlineLyrics.PLAIN, true);
+        screen.note(screen.getString(R.string.lyrics_online_plain_help));
+        screen.toggle(screen.getString(R.string.lyrics_online_keep), dev.island.advanced.OnlineLyrics.KEEP, true);
+        screen.card.addView(screen.action(screen.getString(R.string.lyrics_online_search), () -> searchLyrics(screen)));
+        screen.card.addView(screen.action(screen.getString(R.string.lyrics_online_import), () -> importLyrics(screen)));
+        int saved = dev.island.advanced.OnlineLyrics.saved(screen);
+        screen.card.addView(screen.action(screen.getResources().getQuantityString(R.plurals.lyrics_online_clear, saved, saved), () -> {
+            dev.island.advanced.OnlineLyrics.clear(screen);
+            dev.island.events.LyricsStore.forget();
+            screen.recreate();
+        }));
+    }
+
+    /** Two fields for the song, filled in with the one that played last. */
+    private static void songFields(SettingsActivity screen, String okLabel, java.util.function.BiConsumer<String, String> done) {
+        String[] last = dev.island.events.LyricsStore.lastTrack();
+        android.widget.LinearLayout fields = new android.widget.LinearLayout(screen);
+        fields.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = Math.round(20 * screen.getResources().getDisplayMetrics().density);
+        fields.setPadding(pad, pad / 2, pad, 0);
+        android.widget.EditText title = new android.widget.EditText(screen);
+        title.setHint(R.string.lyrics_online_song);
+        title.setSingleLine(true);
+        android.widget.EditText artist = new android.widget.EditText(screen);
+        artist.setHint(R.string.lyrics_online_artist);
+        artist.setSingleLine(true);
+        if (last != null) {
+            title.setText(last[0]);
+            artist.setText(last[1]);
+        }
+        fields.addView(title);
+        fields.addView(artist);
+        new AlertDialog.Builder(screen)
+                .setTitle(okLabel)
+                .setView(fields)
+                .setPositiveButton(okLabel, (dialog, which) -> {
+                    String t = title.getText().toString().trim();
+                    if (!t.isEmpty()) done.accept(t, artist.getText().toString().trim());
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private static void searchLyrics(SettingsActivity screen) {
+        songFields(screen, screen.getString(R.string.lyrics_online_search), (title, artist) -> new Thread(() -> {
+            java.util.List<dev.island.advanced.OnlineLyrics.Result> results;
+            try {
+                results = dev.island.advanced.OnlineLyrics.search(null, null, (title + " " + artist).trim());
+            } catch (Exception offline) {
+                results = null;
+            }
+            java.util.List<dev.island.advanced.OnlineLyrics.Result> found = results;
+            screen.runOnUiThread(() -> showResults(screen, title, artist, found));
+        }, "andronymic-lyrics-search").start());
+    }
+
+    private static void showResults(SettingsActivity screen, String title, String artist,
+                                    java.util.List<dev.island.advanced.OnlineLyrics.Result> results) {
+        if (screen.isFinishing() || screen.isDestroyed()) return;
+        if (results == null || results.isEmpty()) {
+            android.widget.Toast.makeText(screen, results == null ? R.string.lyrics_online_offline
+                    : R.string.lyrics_online_none, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] rows = new String[results.size()];
+        for (int i = 0; i < rows.length; i++) {
+            dev.island.advanced.OnlineLyrics.Result r = results.get(i);
+            long seconds = Math.round(r.seconds);
+            rows[i] = screen.getString(R.string.lyrics_online_row, r.artist, r.track, seconds / 60, seconds % 60,
+                    screen.getString(r.instrumental ? R.string.lyrics_online_kind_instrumental
+                            : r.timed() ? R.string.lyrics_online_kind_timed : R.string.lyrics_online_kind_plain));
+        }
+        new AlertDialog.Builder(screen)
+                .setTitle(R.string.lyrics_online_pick)
+                .setItems(rows, (dialog, which) -> {
+                    dev.island.advanced.OnlineLyrics.choose(screen, title, artist, results.get(which));
+                    dev.island.events.LyricsStore.forget();
+                    android.widget.Toast.makeText(screen, R.string.lyrics_online_chosen, android.widget.Toast.LENGTH_SHORT).show();
+                    screen.recreate();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private static void importLyrics(SettingsActivity screen) {
+        songFields(screen, screen.getString(R.string.lyrics_online_import), (title, artist) -> {
+            importFor = new String[] {title, artist};
+            android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                    .setType("*/*");
+            try {
+                screen.startActivityForResult(pick, IMPORT_LYRICS);
+            } catch (RuntimeException unavailable) {
+                android.widget.Toast.makeText(screen, R.string.lyrics_unavailable, android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    /** Handles a picked LRC file. Returns false for any other request. */
+    static boolean activityResult(SettingsActivity screen, int request, int result, android.content.Intent data) {
+        if (request != IMPORT_LYRICS) return false;
+        String[] song = importFor;
+        importFor = null;
+        if (result != android.app.Activity.RESULT_OK || data == null || data.getData() == null || song == null) return true;
+        boolean ok = false;
+        try (java.io.InputStream in = screen.getContentResolver().openInputStream(data.getData())) {
+            if (in != null) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) > 0 && out.size() <= dev.island.events.Lyrics.MAX_BYTES) out.write(buffer, 0, read);
+                if (out.size() <= dev.island.events.Lyrics.MAX_BYTES) {
+                    ok = dev.island.advanced.OnlineLyrics.importFile(screen, song[0], song[1],
+                            out.toString(java.nio.charset.StandardCharsets.UTF_8.name()));
+                }
+            }
+        } catch (java.io.IOException | RuntimeException unreadable) {
+            ok = false;
+        }
+        dev.island.events.LyricsStore.forget();
+        android.widget.Toast.makeText(screen, ok ? R.string.lyrics_online_imported : R.string.lyrics_online_import_failed,
+                android.widget.Toast.LENGTH_LONG).show();
+        screen.recreate();
+        return true;
+    }
 }
