@@ -2,10 +2,15 @@ name: Andronymic APK
 
 on:
   push:
-    branches: [astra-6.3, gpt-persistent]
+    branches: [android10-support, astra-6.3, gpt-persistent]
   pull_request:
-    branches: [astra-6.3, gpt-persistent]
+    branches: [android10-support, astra-6.3, gpt-persistent]
   workflow_dispatch:
+    inputs:
+      devices:
+        description: Emulator API levels to exercise, as a JSON list
+        required: false
+        default: '[29,30,34]'
 
 permissions:
   contents: read
@@ -16,7 +21,7 @@ concurrency:
 
 jobs:
   core:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/android10-support'
     name: Core regression tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -31,7 +36,7 @@ jobs:
       - run: bash scripts/test-core.sh
 
   lint:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apk]') || contains(github.event.head_commit.message, '[device-test]')
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/android10-support' || contains(github.event.head_commit.message, '[build-apk]') || contains(github.event.head_commit.message, '[device-test]')
     name: Android Lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -57,10 +62,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   android:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-apk]') || contains(github.event.head_commit.message, '[device-test]')
-    name: Build and verify Andronymic 7.0.3
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/android10-support' || contains(github.event.head_commit.message, '[build-apk]') || contains(github.event.head_commit.message, '[device-test]')
+    name: Build and verify the release APK
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,6 +77,12 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: gradle
+      - name: Read the version
+        id: version
+        run: |
+          name=$(sed -n "s/^ *versionName '\\(.*\\)'/\\1/p" app/build.gradle)
+          test -n "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
       - name: Install Android 37
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;37.0.0'
@@ -77,26 +90,40 @@ jobs:
         run: bash scripts/test-core.sh
       - name: Build phone and smoke-test apps
         run: bash gradlew --no-daemon --stacktrace :app:assemblePhoneTest :smoke:assembleDebug
-      - name: Check signature and package
+      - name: Check signature, package and permissions
+        env:
+          VERSION: ${{ steps.version.outputs.name }}
         run: |
           set -euo pipefail
+          test -n "$VERSION"
           tools="$ANDROID_HOME/build-tools/37.0.0"
-          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk Andronymic-7.0.3.apk
-          "$tools/apksigner" verify --verbose Andronymic-7.0.3.apk
-          "$tools/aapt" dump badging Andronymic-7.0.3.apk > badging.txt
-          grep "^package: name='dev.island.astra'.*versionName='7.0.3'" badging.txt
-          if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|INTERNET)' badging.txt; then
-            echo 'Unexpected sensor permission in Andronymic'
+          apk="Andronymic-$VERSION.apk"
+          cp app/build/outputs/apk/phoneTest/app-phoneTest.apk "$apk"
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          grep "^package: name='dev.island.astra'.*versionName='$VERSION'" badging.txt
+          grep "^sdkVersion:'29'" badging.txt
+          # The installed APK may request exactly these permissions and nothing else.
+          sed -n "s/^uses-permission: name='\([^']*\)'.*/\1/p" badging.txt | sort -u > permissions.txt
+          cat permissions.txt
+          printf '%s\n' android.permission.POST_NOTIFICATIONS android.permission.VIBRATE \
+            dev.island.astra.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION | sort -u > allowed.txt
+          if comm -23 permissions.txt allowed.txt | grep .; then
+            echo 'Unexpected permission in Andronymic'
             exit 1
           fi
-          sha256sum Andronymic-7.0.3.apk > SHA256SUMS
+          if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|INTERNET)' badging.txt; then
+            echo 'Unexpected sensor or network permission in Andronymic'
+            exit 1
+          fi
+          sha256sum "$apk" > SHA256SUMS
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: Andronymic-7.0.3
+          name: Andronymic-${{ steps.version.outputs.name }}
           if-no-files-found: error
           path: |
-            Andronymic-7.0.3.apk
+            Andronymic-${{ steps.version.outputs.name }}.apk
             SHA256SUMS
       - name: Save emulator fixture
         if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]')
@@ -114,9 +141,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: ${{ fromJSON(contains(github.event.head_commit.message, '[full-audit]') && '[31,34,36]' || '[34]') }}
+        # Android 10 and 11 always run, beside the Android 14 onboarding check.
+        api: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.devices || contains(github.event.head_commit.message, '[full-audit]') && '[29,30,31,34,36]' || '[29,30,34]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -127,7 +155,7 @@ jobs:
           java-version: '21'
       - uses: actions/download-artifact@v4
         with:
-          name: Andronymic-7.0.3
+          name: Andronymic-${{ needs.android.outputs.version }}
       - uses: actions/download-artifact@v4
         with:
           name: Andronymic-test-fixture
@@ -135,6 +163,7 @@ jobs:
       - name: Verify the published APK and exercise it
         env:
           DEVICE_API: ${{ matrix.api }}
+          VERSION: ${{ needs.android.outputs.version }}
         run: |
           sha256sum -c SHA256SUMS
           bash scripts/test-emulator.sh

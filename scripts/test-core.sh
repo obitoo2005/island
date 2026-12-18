@@ -15,3 +15,4 @@ java -ea -cp "$out" dev.island.events.StressTest
 java -ea -cp "$out" dev.island.events.FeatureTest
 java -ea -cp "$out" dev.island.ProfileTest
 java -ea -cp "$out" dev.island.ui.LayoutTest
+java scripts/CheckPrivacy.java .

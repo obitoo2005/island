@@ -8,8 +8,11 @@ export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 api="${DEVICE_API:-34}"
+version="${VERSION:-$(sed -n "s/^ *versionName '\(.*\)'/\1/p" app/build.gradle)}"
+code="$(sed -n 's/^ *versionCode \([0-9]*\).*/\1/p' app/build.gradle)"
+test -n "$version" && test -n "$code"
 case "$api" in
-  31|34) variants=(default google_apis) ;;
+  29|30|31|34) variants=(default google_apis) ;;
   36) variants=(google_apis default) ;;
   *) echo "Unsupported emulator API $api"; exit 1 ;;
 esac
@@ -49,13 +52,13 @@ test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "$api"
 echo "Booted Android API $api"
 # Allow System UI to settle before driving Settings on a fresh image.
-adb shell am wait-for-broadcast-idle >/dev/null
+adb shell am wait-for-broadcast-idle >/dev/null 2>&1 || sleep 10
 adb shell input keyevent 82
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell wm dismiss-keyguard
 adb shell svc power stayon true
-adb install Andronymic-7.0.3.apk
+adb install "Andronymic-$version.apk"
 fixture=$(find smoke/build/outputs/apk -name '*.apk' -print -quit)
 adb install -g "$fixture"
 # Android 14 exercises the full onboarding flow. Other images run the same signed APK
@@ -106,11 +109,11 @@ PY
   adb shell input tap "$x" "$y"
 }
 wait_for_screen "Customize Andronymic" setup
-if grep -Fq 'text="7.0.3"' view.xml; then echo "Unexpected version on home screen"; exit 1; fi
+if grep -Fq "text=\"$version\"" view.xml; then echo "Unexpected version on home screen"; exit 1; fi
 tap about
 wait_for_screen "About Andronymic" about
-grep -Fq 'text="7.0.3"' view.xml
-grep -Fq 'text="70003"' view.xml
+grep -Fq "text=\"$version\"" view.xml
+grep -Fq "text=\"$code\"" view.xml
 tap about_back
 wait_for_screen "Customize Andronymic"
 tap customize
