@@ -733,15 +733,33 @@ public final class IslandSmoke extends Instrumentation {
         return null;
     }
 
-    private static void await(String step, BooleanSupplier complete) {
+    private void await(String step, BooleanSupplier complete) {
         await(step, TimeUnit.SECONDS.toMillis(10), complete);
     }
 
-    private static void await(String step, long timeoutMs, BooleanSupplier complete) {
+    private void await(String step, long timeoutMs, BooleanSupplier complete) {
         long end = SystemClock.elapsedRealtime() + timeoutMs;
         while (!complete.getAsBoolean()) {
-            if (SystemClock.elapsedRealtime() >= end) throw new AssertionError("Timed out waiting for " + step);
+            if (SystemClock.elapsedRealtime() >= end) {
+                throw new AssertionError("Timed out waiting for " + step + "; island showed " + overlays());
+            }
             SystemClock.sleep(100);
         }
+    }
+
+    // What the island's overlay windows said at the moment a wait ran out.
+    private String overlays() {
+        StringBuilder shown = new StringBuilder("[");
+        try {
+            for (AccessibilityWindowInfo window : ui.getWindows()) {
+                if (window.getType() != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+                AccessibilityNodeInfo root = window.getRoot();
+                if (shown.length() > 1) shown.append(" | ");
+                shown.append(root == null ? "(no root)" : String.valueOf(root.getContentDescription()));
+            }
+        } catch (RuntimeException e) {
+            shown.append("unavailable: ").append(e);
+        }
+        return shown.append(']').toString();
     }
 }

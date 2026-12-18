@@ -377,8 +377,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                     .build());
         }
         if (state != LockMotif.UNLOCKING) return live;
-        if (!live.isEmpty() && IslandItem.CALL.equals(live.get(0).kind)) {
-            // A call needs the island at once.
+        if (!live.isEmpty() && IslandItem.CALL.equals(live.get(0).kind) || hasAlert(live)) {
+            // A call needs the island at once. Alerts are never replayed on unlock, so any
+            // alert here arrived during the motif and should not wait behind it.
             lock.cancelUnlock();
             main.removeCallbacks(endUnlock);
             return live;
@@ -393,6 +394,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 .build());
         shown.addAll(live);
         return shown;
+    }
+
+    private static boolean hasAlert(List<IslandItem> live) {
+        for (IslandItem item : live) if (IslandItem.ALERT.equals(item.kind)) return true;
+        return false;
     }
 
     private boolean sameTouchTarget() {

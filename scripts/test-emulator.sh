@@ -12,8 +12,8 @@ version="${VERSION:-$(sed -n "s/^ *versionName '\(.*\)'/\1/p" app/build.gradle)}
 code="$(sed -n 's/^ *versionCode \([0-9]*\).*/\1/p' app/build.gradle)"
 test -n "$version" && test -n "$code"
 case "$api" in
-  29|30|31|34) variants=(default google_apis) ;;
-  36) variants=(google_apis default) ;;
+  29|30|31|33|34) variants=(default google_apis) ;;
+  35|36) variants=(google_apis default) ;;
   *) echo "Unsupported emulator API $api"; exit 1 ;;
 esac
 image=""

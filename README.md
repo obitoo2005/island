@@ -66,7 +66,8 @@ how Andronymic uses permissions.
   shows an unlock before Android confirms one.
 - **Lock and unlock.** A closed padlock shows while the phone is locked and private content is
   hidden. On unlock the padlock opens, then the island returns to what it showed before. Earlier
-  notifications don't replay. Both have their own switches under **Privacy**.
+  notifications don't replay, and a call or a new message ends the motif at once. Both have
+  their own switches under **Privacy**.
 - **System events.** Do Not Disturb, battery low, critical and full, charger unplugged, battery
   saver, flashlight, airplane mode and NFC, each with its own motif and switch.
 - **Calls, recording and transfers.** Missed calls, call ended and recording stopped have their
