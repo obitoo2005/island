@@ -89,11 +89,11 @@ wait_for_screen() {
       fi
       return 0
     fi
-    if [[ "$attempt" == 4 && "$api" == 32 ]] && grep -q "null root" <(adb shell uiautomator dump /sdcard/probe.xml 2>&1); then
-      # Experiment for Android 12L: a key event goes to the focused app window, which makes it
-      # the active accessibility window again. Report it, so a pass after this is never silent.
-      echo "Null root persists; sending one focus key to the focused window"
-      adb shell input keyevent KEYCODE_DPAD_DOWN
+    if [[ "$attempt" == 4 ]] && grep -q "null root" <(adb shell uiautomator dump /sdcard/probe.xml 2>&1); then
+      # Show which accessibility window uiautomator is stuck on. (On API 32 one focus key was
+      # tried here before; it did not bring the root back, so it is no longer sent.)
+      echo "Null root persists; accessibility windows:"
+      adb shell am instrument -w -e find "$1" dev.island.fixture/.WindowText || true
     fi
     if [[ "$attempt" == 3 ]]; then
       # Record which window accessibility treats as active, to explain a persistent null root.
