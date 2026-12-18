@@ -147,7 +147,12 @@ public final class IslandListener extends NotificationListenerService {
                         // because the user was present for it and would otherwise never see it.
                         LifecycleTrace.note(context, "listener: late screen off", false);
                         refresh();
-                        if (active) replaySince(since);
+                        if (active) {
+                            // The late broadcast does not start a new session: a post already on
+                            // its way when the listener resumed is new to the user, not in flight.
+                            alertStart = since;
+                            replaySince(since);
+                        }
                     }
                 }
             } else if (Intent.ACTION_POWER_CONNECTED.equals(action)) {
@@ -716,6 +721,31 @@ public final class IslandListener extends NotificationListenerService {
         return avatar(notification.getLargeIcon());
     }
 
+    /**
+     * The caller's own photo from the call's notification, and in the Advanced build, when the
+     * person turned it on, the saved contact name and photo for the number the call names.
+     */
+    @SuppressWarnings("deprecation")
+    private void callerDetails(IslandItem.Builder item, Bundle e, String title) {
+        Person person = null;
+        try {
+            person = e.getParcelable("android.callPerson");
+            if (person == null) {
+                java.util.ArrayList<Person> people = e.getParcelableArrayList(Notification.EXTRA_PEOPLE_LIST);
+                if (people != null && !people.isEmpty()) person = people.get(0);
+            }
+        } catch (RuntimeException malformed) {
+            person = null;
+        }
+        Bitmap photo = person == null ? null : avatar(person.getIcon());
+        CallerInfo who = dev.island.Advanced.caller(this, person == null ? null : person.getUri(), title);
+        if (who != null) {
+            if (who.name != null && (title.isEmpty() || CallerInfo.looksLikeNumber(title))) item.title(who.name);
+            if (photo == null) photo = who.photo;
+        }
+        if (photo != null) item.artwork(photo);
+    }
+
     /** A sender's picture or other large icon, scaled down once. */
     private Bitmap avatar(Icon icon) {
         if (icon == null) return null;
@@ -860,6 +890,7 @@ public final class IslandListener extends NotificationListenerService {
         if (IslandItem.PROGRESS.equals(kind) && Redaction.transfer(pkg, n.getChannelId())) {
             item.symbol(IslandItem.SYMBOL_TRANSFER);
         }
+        if (call && !redact) callerDetails(item, e, title);
 
         String critical = !redact && Build.VERSION.SDK_INT >= 36 ? text(n.getShortCriticalText(), "") : "";
         if (status != null) {

@@ -72,9 +72,13 @@ fi
 adb shell am start -W -n dev.island.astra/dev.island.MainActivity
 mkdir -p previews
 wait_for_screen() {
-  for attempt in {1..5}; do
+  for attempt in {1..10}; do
     adb shell rm -f /sdcard/window.xml
-    if adb shell uiautomator dump /sdcard/window.xml >/dev/null &&
+    # Android 12L can return a null root while a window is still settling; try the compressed
+    # hierarchy too before counting the attempt as a miss.
+    if { adb shell uiautomator dump /sdcard/window.xml 2>&1 | grep -q "null root" &&
+          adb shell uiautomator dump --compressed /sdcard/window.xml >/dev/null; } || true &&
+        adb shell test -s /sdcard/window.xml &&
         adb exec-out cat /sdcard/window.xml > view.xml &&
         grep -Fq "$1" view.xml; then
       # Wait for the compositor to present the newly verified view.
@@ -253,7 +257,7 @@ if [[ -f "$advanced" ]]; then
     echo "The Advanced build crashed on launch"
     exit 1
   fi
-  if adb shell dumpsys package dev.island.astra.advanced | grep -E 'READ_PHONE_STATE: granted=true|BLUETOOTH_CONNECT: granted=true'; then
+  if adb shell dumpsys package dev.island.astra.advanced | grep -E '(READ_PHONE_STATE|BLUETOOTH_CONNECT|READ_CONTACTS|READ_CALL_LOG): granted=true'; then
     echo "The Advanced build holds an optional permission nobody granted"
     exit 1
   fi
