@@ -233,11 +233,21 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         // With both builds on, only the Advanced build draws, so one island shows.
         boolean enabled = preferences.getBoolean("enabled", false) && !dev.island.Editions.yielding(context);
         boolean awake = context.getSystemService(android.os.PowerManager.class).isInteractive();
-        boolean locked = !IslandConfig.unlocked(context);
+        android.app.KeyguardManager guard = context.getSystemService(android.app.KeyguardManager.class);
+        boolean keyguard = guard != null && guard.isKeyguardLocked();
+        boolean locked = guard == null || keyguard || guard.isDeviceLocked();
         lastNext = next == null ? Collections.emptyList() : next;
         lastPresent = isPresent;
         lastWaiting = waiting;
-        lock.observe(awake, keyguardLocked());
+        // Listener updates and the screen receiver run in either order. Sample power
+        // once per render so a delayed OFF cannot cancel a newer wake or unlock.
+        if (!awake) {
+            lock.screenOff(keyguard);
+            main.removeCallbacks(endUnlock);
+        } else {
+            lock.observe(true, keyguard);
+            if (lock.readyToUnlock(true, locked)) beginUnlock();
+        }
         boolean showedUnlocked = present && !privateMode && mode != IslandView.HIDDEN;
         boolean wasPrivate = privateMode;
         boolean anonymous = enabled && awake && locked && preferences.getBoolean("lockscreen", false);
@@ -256,17 +266,25 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             pinnedId = null;
             cancelPendingTap();
             expanded = false;
-            // Only an anonymous surface may survive the transition out of keyguard.
-            if (!present || anonymous || !leavingLock) {
-                canvas.blank();
+            if (!present) {
+                // A real screen-off, opt-out or privacy pause still clears immediately.
+                if (canvasAttached || wasPresent) canvas.blank();
                 removeWindows();
+            } else if (anonymous || !leavingLock) {
+                // Drop private layers synchronously, without detaching the safe background
+                // or taking the opacity spring through HIDDEN on the way to the padlock.
+                removeTouch();
+                canvas.clearContent();
             }
         }
         privateMode = anonymous;
         if ((!present || privateMode || !isPresent) && composer != null) composer.close();
         IslandItem old = primary();
         items = next == null || privateMode || !present || !isPresent ? Collections.emptyList() : next;
-        if (privateMode && !wasPrivate) lock.enterLocked(showedUnlocked, android.os.SystemClock.uptimeMillis());
+        if (privateMode && !wasPrivate) {
+            main.removeCallbacks(endUnlock);
+            lock.enterLocked(showedUnlocked, android.os.SystemClock.uptimeMillis());
+        }
         items = withLockMotif(items);
         waitingAlerts = items.isEmpty() ? 0 : waiting;
         String arrived = null;
@@ -358,8 +376,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
      * Android reported that the user is present, which it sends once the keyguard has gone. Only
      * then may the island show that the device unlocked.
      */
-    public void userPresent() {
-        if (closed) return;
+    public boolean userPresent() {
+        if (closed) return false;
+        lock.observe(context.getSystemService(android.os.PowerManager.class).isInteractive(), keyguardLocked());
+        return lock.requestUnlock();
+    }
+
+    private void beginUnlock() {
         long now = android.os.SystemClock.uptimeMillis();
         boolean enabled = preferences.getBoolean("enabled", false) && !dev.island.Editions.yielding(context)
                 && preferences.getBoolean(UNLOCK_MOTIF, true) && !IslandConfig.privateSharing(context);
@@ -368,7 +391,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         int method = enabled ? UnlockMethod.take(context, now) : 0;
         if (lock.userPresent(now, duration, enabled, method)) {
             main.removeCallbacks(endUnlock);
-            main.postAtTime(endUnlock, lock.unlockUntil() + 16L);
+            main.postAtTime(endUnlock, lock.unlockUntil());
         }
     }
 
@@ -457,8 +480,6 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     /** Clear the editor even if the phone woke before the off event was dispatched. */
     public void screenOff() {
-        lock.screenOff(keyguardLocked());
-        main.removeCallbacks(endUnlock);
         if (composer != null) composer.close();
         render(Collections.emptyList(), false, 0);
     }
@@ -495,7 +516,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private void update() {
         if (closed) return;
-        int behavior = fullscreen ? preferences.getInt("fullscreen", 0) : 0;
+        // Keyguard hides the status bar transiently as notifications change.
+        // Fullscreen app policy must not detach an opted-in anonymous lock surface.
+        IslandItem primary = primary();
+        boolean lockSurface = privateMode || primary != null && IslandItem.LOCK.equals(primary.kind);
+        int behavior = fullscreen && !lockSurface ? preferences.getInt("fullscreen", 0) : 0;
         watchingInsets = present && orientationAllowed && !privateMode && behavior != 0;
         if (composer != null && (behavior == 2 || !orientationAllowed)) composer.close();
         if (composer != null) return;
@@ -503,7 +528,6 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         sensors.setWatching(visible && preferences.getBoolean("privacy_dots", true));
         int dot = sensors.current();
         boolean square = preferences.getBoolean("mic_square", false);
-        IslandItem primary = primary();
         // Only a timed call has room for both dots. Keep camera priority elsewhere,
         // including in the spoken description of the visible indicator.
         if ((dot & PrivacyDot.CAMERA) != 0 && (primary == null
@@ -548,8 +572,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             removeTouch();
             return;
         }
-        if (next == IslandView.HIDDEN && (!present || !canvasAttached)) {
-            // Screen off or locked: no one is watching, so drop the windows immediately.
+        if (next == IslandView.HIDDEN && !present) {
+            // render() already scrubbed the scene and removed both windows.
+            return;
+        }
+        if (next == IslandView.HIDDEN && !canvasAttached) {
             canvas.setScene(null, IslandView.HIDDEN, null);
             removeWindows();
             return;

@@ -19,10 +19,24 @@ final class LockMotif {
     static final long SETTLED = 10_000L;
 
     private boolean keyguardSeen;
+    private boolean pendingPresent;
+
     private long lockedSince = Long.MIN_VALUE;
     private long unlockSince = Long.MIN_VALUE;
     private long unlockUntil = Long.MIN_VALUE;
     private int method;
+
+    // USER_PRESENT and the keyguard flags can arrive in either order. Keep the event,
+    // not a running animation, while Android still considers the device locked.
+    boolean requestUnlock() {
+        if (!keyguardSeen || pendingPresent) return false;
+        pendingPresent = true;
+        return true;
+    }
+
+    boolean readyToUnlock(boolean awake, boolean locked) {
+        return pendingPresent && awake && !locked;
+    }
 
     /** Records what the renderer saw on each render. */
     void observe(boolean awake, boolean keyguardLocked) {
@@ -31,6 +45,7 @@ final class LockMotif {
 
     /** The screen went off. Any motif in flight ends, and the keyguard may already be up. */
     void screenOff(boolean keyguardLocked) {
+        pendingPresent = false;
         if (keyguardLocked) keyguardSeen = true;
         unlockUntil = Long.MIN_VALUE;
         lockedSince = Long.MIN_VALUE;
@@ -51,7 +66,10 @@ final class LockMotif {
      * @param symbol the method symbol to show, or 0 for the generic padlock
      */
     boolean userPresent(long now, long duration, boolean enabled, int symbol) {
-        boolean show = enabled && keyguardSeen && duration > 0;
+        // A duplicate broadcast must neither restart nor cancel the current motif.
+        if (!keyguardSeen) return false;
+        pendingPresent = false;
+        boolean show = enabled && duration > 0;
         keyguardSeen = false;
         lockedSince = Long.MIN_VALUE;
         if (show) {

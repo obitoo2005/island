@@ -68,6 +68,34 @@ public final class LockMotifTest {
         call.cancelUnlock();
         check(call.state(false, true, 1_001) == LockMotif.NONE, "a call takes the island at once");
 
+        // A slow keyguard may outlive even the longest motif. Start the clock only
+        // when the pending USER_PRESENT can be consumed, despite duplicate snapshots.
+        LockMotif cycles = new LockMotif();
+        for (int i = 0; i < 100; i++) {
+            long start = 10_000L * i;
+            cycles.screenOff(true);
+            cycles.observe(true, true);
+            cycles.enterLocked(false, start);
+            check(cycles.requestUnlock(), "one present event per wake");
+            check(!cycles.requestUnlock(), "duplicate present while settling");
+            for (int j = 0; j < 20; j++) {
+                cycles.observe(true, true);
+                check(!cycles.readyToUnlock(true, true), "never open under keyguard");
+                check(cycles.state(true, true, start + j * 100) == LockMotif.LOCKED, "stable during redraws");
+            }
+            check(!cycles.readyToUnlock(false, false), "no unlock while asleep");
+            check(cycles.readyToUnlock(true, false), "unlock on first safe render");
+            check(cycles.userPresent(start + 2000, 900, true, LockMotif.FACE), "consume once");
+            check(!cycles.readyToUnlock(true, false) && !cycles.requestUnlock(), "no re-arming");
+            check(!cycles.userPresent(start + 2100, 900, true, 0), "duplicate ignored");
+            check(cycles.unlockUntil() == start + 2900 && cycles.method() == LockMotif.FACE,
+                    "duplicate cannot cancel, extend or replace the active motif");
+        }
+        cycles.observe(true, true);
+        check(cycles.requestUnlock(), "next cycle arms");
+        cycles.screenOff(true);
+        check(!cycles.readyToUnlock(true, false), "sleep cancels pending unlock");
+
         // Method reports: only fresh, known and enabled ones count.
         check(LockMotif.pickMethod(LockMotif.FACE, 1_000, 1_500, true) == LockMotif.FACE, "fresh face");
         check(LockMotif.pickMethod(LockMotif.FINGERPRINT, 1_000, 1_000 + LockMotif.FRESH, true)

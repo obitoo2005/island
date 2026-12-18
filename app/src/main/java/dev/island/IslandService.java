@@ -62,14 +62,18 @@ public final class IslandService extends AccessibilityService {
                     || Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
                 dev.island.events.LifecycleTrace.note(c, Intent.ACTION_USER_PRESENT.equals(intent.getAction())
                         ? "service: user present" : "service: screen on", false);
-                // The keyguard can still report locked for a moment after either broadcast.
-                dev.island.events.KeyguardSettle.awaitUnlock(c);
+                boolean unlocking = Intent.ACTION_USER_PRESENT.equals(intent.getAction());
+                boolean fresh = unlocking && renderer != null && renderer.userPresent();
+                if (fresh) dev.island.events.KeyguardSettle.userPresent(c);
+                else dev.island.events.KeyguardSettle.awaitUnlock(c);
+                // Apply the current privacy state before reconciling notifications and media.
+                if ((!IslandConfig.unlocked(c) || IslandConfig.privateSharing(c)) && IslandHub.previewing()) Samples.stop();
+                IslandHub.refresh();
+                if (unlocking) Advanced.userPresent();
+                else Advanced.screenOn(c);
+                dev.island.events.IslandListener.refreshIfConnected();
+                return;
             }
-            if (Intent.ACTION_USER_PRESENT.equals(intent.getAction()) && renderer != null) {
-                renderer.userPresent();
-                Advanced.userPresent();
-            }
-            if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) Advanced.screenOn(c);
             if ((!IslandConfig.unlocked(c) || IslandConfig.privateSharing(c)) && IslandHub.previewing()) Samples.stop();
             dev.island.events.IslandListener.refreshIfConnected();
             IslandHub.refresh();

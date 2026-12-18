@@ -47,6 +47,12 @@ public final class KeyguardSettle {
         main.postDelayed(check, STEPS[0]);
     }
 
+    /** A real unlock supersedes any long backoff left over from SCREEN_ON. */
+    public static void userPresent(Context context) {
+        cancel();
+        awaitUnlock(context);
+    }
+
     private static void check() {
         Context context = app;
         if (context == null || step < 0) return;

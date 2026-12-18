@@ -301,7 +301,16 @@ final class IslandView extends View {
 
     void blank() {
         setScene(null, HIDDEN, null);
+        clearContent();
+        snapAll();
+    }
+
+    /** Remove old pixels, including fading layers, before presenting a privacy-safe scene. */
+    void clearContent() {
+        primary = secondary = null;
+        controlsChanged = true;
         layers.clear();
+        bubbleD.snap(0f);
         bubbleLayer = null;
         pressedAction = null;
         scrubPosition = -1;
@@ -309,7 +318,6 @@ final class IslandView extends View {
         bubblePress.snap(1f);
         stretchX.snap(0f);
         stretchY.snap(0f);
-        snapAll();
         contentNode.discardDisplayList();
     }
 
@@ -392,6 +400,15 @@ final class IslandView extends View {
         snapAll();
     }
 
+    // Notification and broadcast snapshots rebuild the same anonymous item. Only a
+    // genuine phase, method or timestamp change should retarget its springs.
+    private static boolean sameLockMotif(IslandItem current, IslandItem next) {
+        return current != null && next != null && IslandItem.LOCK.equals(current.kind)
+                && IslandItem.LOCK.equals(next.kind) && IslandItem.same(current, next)
+                && current.symbolSince == next.symbolSince && current.level == next.level
+                && current.symbol == next.symbol && current.title.equals(next.title);
+    }
+
     private boolean lockedIdle;
 
     void setLockedIdle(boolean locked) {
@@ -406,7 +423,8 @@ final class IslandView extends View {
             mode = nextMode;
             return;
         }
-        if (!controlsChanged && nextMode != HIDDEN && mode == nextMode && primary == nextPrimary && secondary == nextSecondary) {
+        if (!controlsChanged && nextMode != HIDDEN && mode == nextMode && secondary == nextSecondary
+                && (primary == nextPrimary || sameLockMotif(primary, nextPrimary))) {
             return;
         }
         controlsChanged = false;
@@ -459,8 +477,12 @@ final class IslandView extends View {
         targetIsland.set(cx - tw / 2f, m.top, cx + tw / 2f, m.top + height.target);
 
         boolean showsContent = nextPrimary != null && nextMode != HIDDEN && nextMode != IDLE;
+        boolean lockScene = showsContent && IslandItem.LOCK.equals(nextPrimary.kind);
+        // Reuse the closed padlock layer when the shackle starts opening. A notification
+        // refresh can rebuild the item but must not create another entrance animation.
         if (top != null && showsContent && top.mode == nextMode
-                && IslandItem.same(top.item, nextPrimary)) {
+                && (IslandItem.same(top.item, nextPrimary)
+                    || lockScene && IslandItem.LOCK.equals(top.item.kind))) {
             top.item = nextPrimary;
             top.frame.set(targetIsland);
             top.frame.top += header;
@@ -478,7 +500,9 @@ final class IslandView extends View {
             }
             if (showsContent) {
                 long delay;
-                if (appearing) {
+                if (lockScene) {
+                    delay = 0;
+                } else if (appearing) {
                     delay = 110;
                 } else if (nextMode == EXPANDED) {
                     delay = 55;
@@ -1390,8 +1414,7 @@ final class IslandView extends View {
     static float lockOpening(IslandItem item, long now, boolean instant) {
         boolean opening = item.level == LOCK_OPENING;
         if (instant) return opening ? 1f : 0f;
-        // A short pause first, so the closed padlock is seen before it opens.
-        float t = (now - item.symbolSince - (opening ? 90L : 0L)) / (float) LOCK_MOTION;
+        float t = (now - item.symbolSince) / (float) LOCK_MOTION;
         float eased = easeOut(Math.max(0f, Math.min(1f, t)));
         return opening ? eased : 1f - eased;
     }
