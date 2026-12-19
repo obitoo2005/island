@@ -12,12 +12,12 @@
             android:src="@mipmap/ic_launcher" android:importantForAccessibility="no"/>
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center" android:layout_marginTop="14dp" android:text="@string/about_title"
-            android:textSize="30sp" android:textColor="#F8F8F5" android:accessibilityHeading="true"
+            android:textSize="30sp" android:textColor="@color/ink" android:accessibilityHeading="true"
             android:fontFamily="sans-serif-medium" android:letterSpacing="-0.03"/>
         <LinearLayout style="@style/Card" android:layout_marginTop="24dp">
             <LinearLayout style="@style/InfoRow">
                 <TextView style="@style/InfoLabel" android:text="@string/version"/>
-                <TextView style="@style/InfoValue" android:id="@+id/version_value" android:textColor="#C1ED9D"/>
+                <TextView style="@style/InfoValue" android:id="@+id/version_value" android:textColor="@color/vermilion"/>
             </LinearLayout>
             <LinearLayout style="@style/InfoRow">
                 <TextView style="@style/InfoLabel" android:text="@string/build_number"/>

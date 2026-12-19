@@ -6,6 +6,12 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_TIMERS" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
+        </intent>
     </queries>
     <application
         android:allowBackup="false"
@@ -22,6 +28,7 @@
             </intent-filter>
         </activity>
         <activity android:name="dev.island.SettingsActivity" android:exported="false" />
+        <activity android:name="dev.island.events.LivePanel" android:exported="false" android:excludeFromRecents="true" />
         <activity android:name="dev.island.AboutActivity" android:exported="false" android:label="@string/about_title" />
         <service
             android:name="dev.island.events.IslandListener"
@@ -44,6 +51,8 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/island_service" />
         </service>
+        <!-- A timer's end. Not exported, so only Android's alarm service can deliver it to Andronymic. -->
+        <receiver android:name="dev.island.TimerAlarm$Fire" android:exported="false" />
         <service android:name="dev.island.PrivacyTile"
             android:exported="true" android:icon="@drawable/ic_privacy"
             android:label="@string/privacy_tile" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">

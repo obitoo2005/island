@@ -12,9 +12,32 @@ public final class ProfileTest {
             assert ProfileSchema.allowed("show_" + kind, true);
             assert ProfileSchema.allowed(ActivityRules.key("org.example", kind), false);
         }
+        for (String group : new String[]{"compact", "banner"}) {
+            assert ProfileSchema.allowed("shape_width_" + group + "_tenths", 0);
+            assert ProfileSchema.allowed("shape_width_" + group + "_tenths", 1125);
+            assert ProfileSchema.allowed("shape_height_" + group + "_tenths", 200);
+            assert ProfileSchema.allowed("shape_height_" + group + "_tenths", 520);
+            assert !ProfileSchema.allowed("shape_height_" + group + "_tenths", 521);
+        }
+        assert ProfileSchema.allowed("lock_width_tenths", 1965);
+        assert !ProfileSchema.allowed("lock_width_tenths", 639);
+        assert ProfileSchema.allowed("lock_height_tenths", 521);
+        assert !ProfileSchema.allowed("lock_height_tenths", 641);
         assert ProfileSchema.allowed("schedule_start", 1439);
         assert !ProfileSchema.allowed("schedule_start", 1440);
         assert !ProfileSchema.allowed("hold", 0);
+        for (String k : new String[]{"voice", "stream", "steps", "update", "usb"}) {
+            assert !ActivityRules.defaultOn(k);
+            assert ActivityRules.known(k);
+        }
+        assert ProfileSchema.allowed("look_player", 4);
+        for (int i = 0; i < 4; i++) assert ProfileSchema.allowed("silk_material", i);
+        assert !ProfileSchema.allowed("silk_material", -1);
+        assert !ProfileSchema.allowed("silk_material", 4);
+        assert !ProfileSchema.allowed("silk_material", "1");
+        assert !ProfileSchema.allowed("look_player", 5);
+        assert !ProfileSchema.allowed("look_wave", -1);
+        assert ProfileSchema.allowed("look_wave", 2);
         assert !ProfileSchema.allowed("look_corners", 4);
         assert !ProfileSchema.allowed("shape_x_percent", 0);
         assert ProfileSchema.allowed("shape_width_music_percent", 100);

@@ -21,6 +21,17 @@ final class LiveStatus {
             "\\b(bluetooth|earbuds?|headphones?|headset|earphones?|buds|airpods)\\b");
     private static final Pattern BATTERY = Pattern.compile("(?<![\\d.])(100|[1-9]?\\d)\\s*%");
     private static final Pattern STARTS = Pattern.compile("\\b(?:starts?|begins?|starting) in (\\d{1,3}) (min(?:ute)?s?|hours?|hrs?)\\b");
+    private static final Pattern STEPS = Pattern.compile("\\b([0-9]{1,3}(?:,[0-9]{3})?|[0-9]{4,6}) steps(?: today)?\\b");
+    private static final Pattern LEFT = Pattern.compile("\\bturn (?:slightly |sharp )?left\\b|بائیں مڑیں");
+    private static final Pattern RIGHT = Pattern.compile("\\bturn (?:slightly |sharp )?right\\b|دائیں مڑیں");
+
+    static int turn(String text) {
+        String instruction = text.toLowerCase(Locale.ROOT);
+        boolean left = LEFT.matcher(instruction).find();
+        boolean right = RIGHT.matcher(instruction).find();
+        return left == right ? 0 : left ? -1 : 1;
+    }
+
     private static final long HOUR = 3_600_000L;
 
     final String kind;
@@ -34,12 +45,33 @@ final class LiveStatus {
         this.expires = expires;
     }
 
+    /** Only ongoing notices from a supported source may enter these optional categories. */
+    static LiveStatus supported(String pkg, String title, String body, boolean ongoing) {
+        if (!ongoing || pkg == null) return null;
+        String text = (title + " " + body).toLowerCase(Locale.ROOT);
+        if (END.matcher(text).find()) return null;
+        if ("com.discord".equals(pkg) && (text.contains("voice connected") || text.contains("connected to voice")))
+            return new LiveStatus("voice", "", 0, 0);
+        if (("tv.twitch.android.app".equals(pkg) || "com.google.android.youtube".equals(pkg))
+                && (text.contains("you are live") || text.contains("live stream in progress")))
+            return new LiveStatus("stream", "", 0, 0);
+        if ("com.sec.android.app.shealth".equals(pkg) || "com.google.android.apps.fitness".equals(pkg)) {
+            Matcher steps = STEPS.matcher(text);
+            if (steps.find()) return new LiveStatus("steps", steps.group(1), 0, 0);
+        }
+        return null;
+    }
+
     static LiveStatus read(String title, String body, boolean ongoing, boolean trustedSystem, boolean calendar,
                            long when, long posted, long now) {
         String text = (title + " " + body).toLowerCase(Locale.ROOT);
         if (END.matcher(text).find()) return null;
         long since = posted > 0 && posted <= now ? posted : now;
         if (ongoing && trustedSystem) {
+            if (text.contains("system update") && (text.contains("installing") || text.contains("downloading")))
+                return new LiveStatus("update", "", 0, 0);
+            if (text.contains("usb file transfer") || text.contains("usb accessory connected"))
+                return new LiveStatus("usb", "", 0, 0);
             if (RECORD.matcher(text).find()) return new LiveStatus("recording", "", 0, 0);
             if (HOTSPOT.matcher(text).find()) return new LiveStatus("hotspot", "", 0, 0);
         }

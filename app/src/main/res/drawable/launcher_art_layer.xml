@@ -1,3 +1,3 @@
-<!-- 108 dp adaptive layer. The full-bleed artwork covers the 72 dp viewport plus overscan. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:inset="14%" android:drawable="@drawable/launcher_art"/>
+    android:insetLeft="24%" android:insetRight="20%" android:insetTop="33%" android:insetBottom="33%"
+    android:drawable="@drawable/silk_mark"/>

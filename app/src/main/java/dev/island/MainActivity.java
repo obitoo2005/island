@@ -37,7 +37,7 @@ public final class MainActivity extends Activity {
     private ScrollView page;
     private View guide;
     private Button nextAccess;
-    private Button customize;
+    private SilkPreview preview;
     private int lastStep = -1;
     private int retries;
     private ValueAnimator pulse;
@@ -48,10 +48,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setDecorFitsSystemWindows(false);
-        setContentView(R.layout.activity_main);
-        page = findViewById(R.id.page);
-        PageInsets.apply(page);
+        Compat.edgeToEdge(getWindow());
+        page = (ScrollView) getLayoutInflater().inflate(R.layout.activity_main, new android.widget.LinearLayout(this), false);
+        Silk.mount(this, page, 0);
+        preview = SilkPreview.home(this, findViewById(R.id.hero));
 
         listener = new ComponentName(this, IslandListener.class);
         preferences = getSharedPreferences("island", MODE_PRIVATE);
@@ -65,15 +65,38 @@ public final class MainActivity extends Activity {
         notificationAccess = findViewById(R.id.listener_access);
         state = findViewById(R.id.state);
 
+        // A wide camera cutout can put the approved idle pill below the status bar.
+        // Move only the app heading, borrowing space from the decorative artwork.
+        int artworkHeight = preview.getLayoutParams().height;
+        page.setOnApplyWindowInsetsListener((view, insets) -> {
+            int clearance = 0;
+            if (enabled.isChecked() && idle.isChecked() && IslandService.isEnabled(this)) {
+                IslandFit fit = IslandConfig.fit(this);
+                float shift = IslandConfig.position(preferences, "shape_y", -16, 32);
+                float density = getResources().getDisplayMetrics().density;
+                int bottom = Math.round((Math.max(0, fit.top + shift) + fit.height) * density);
+                clearance = Math.max(0, bottom - Compat.barsAndCutout(insets).top);
+            }
+            if (view.getPaddingTop() != clearance) {
+                view.setPadding(0, clearance, 0, 0);
+                android.view.ViewGroup.LayoutParams layout = preview.getLayoutParams();
+                layout.height = Math.max(Silk.dp(this, 235), artworkHeight - clearance);
+                preview.setLayoutParams(layout);
+            }
+            return insets;
+        });
+
         guide = findViewById(R.id.guide);
         nextAccess = findViewById(R.id.next_access);
-        customize = findViewById(R.id.customize);
+        Silk.toggle(enabled, true);
+        Silk.toggle(idle, false);
         Button manage = findViewById(R.id.manage);
+        findViewById(R.id.access_status).setOnClickListener(v -> manage.performClick());
         View permissions = findViewById(R.id.permissions);
         manage.setOnClickListener(v -> {
             boolean open = permissions.getVisibility() != View.VISIBLE;
             manage.setText(open ? R.string.hide_access : R.string.manage_access);
-            permissions.setVisibility(open ? View.VISIBLE : View.GONE);
+            Silk.disclose(permissions, open);
             if (open) reveal(permissions, notificationAccess);
         });
         findViewById(R.id.alert_access).setOnClickListener(v -> {
@@ -116,8 +139,8 @@ public final class MainActivity extends Activity {
         });
         findViewById(R.id.about).setOnClickListener(view ->
                 startActivity(new Intent(this, AboutActivity.class)));
-        customize.setOnClickListener(view ->
-                startActivity(new Intent(this, SettingsActivity.class)));
+        Silk.press(nextAccess);
+        Silk.press(findViewById(R.id.about));
         handle(getIntent());
     }
 
@@ -154,10 +177,16 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        preview.refresh();
         retries = 0;
         IslandHub.observePreview(previewState, true);
         previewState.run();
         preferences.registerOnSharedPreferenceChangeListener(privacyChange);
+        // A listener bound before Android grants media access can use up its retries, for
+        // example after a reinstall on Android 10. Coming back from Settings retries music.
+        if (IslandListener.connected() && !IslandListener.mediaConnected()) {
+            IslandListener.retryConnections(this);
+        }
         refresh();
     }
 
@@ -180,8 +209,10 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         state.removeCallbacks(refreshState);
+        Editions.invalidate();
         boolean on = enabled.isChecked();
         boolean canDraw = IslandService.isEnabled(this);
+        page.requestApplyInsets();
         boolean canRead = getSystemService(NotificationManager.class)
                 .isNotificationListenerAccessGranted(listener);
         islandAccess.setText(canDraw ? R.string.island_manage : R.string.island_grant);
@@ -198,6 +229,7 @@ public final class MainActivity extends Activity {
             if (canRead && !IslandListener.connected() && retries == 0) IslandListener.reconnect(this);
             if (step == 2) message = R.string.state_draw;
             else if (step == 3) message = R.string.state_listen;
+            else if (ready && Editions.yielding(this)) message = R.string.state_yielding;
             else if (ready && preferences.getBoolean("game_mode", false)) message = R.string.why_game;
             else if (ready && IslandConfig.scheduled(preferences)) message = R.string.active_schedule;
             else if (ready && IslandConfig.privateSharing(this)) message = R.string.sharing_private;
@@ -205,17 +237,20 @@ public final class MainActivity extends Activity {
             else message = retries < 12 ? R.string.state_connecting : R.string.state_paused;
         }
         if (!state.getText().toString().equals(getString(message))) state.setText(message);
-        state.setTextColor(ready ? 0xffc1ed9d : 0xffc0c5c5);
-        idle.setVisibility(ready ? View.VISIBLE : View.GONE);
+        enabled.setText(on ? "Island active" : "Enable island");
+        ((TextView) findViewById(R.id.access_status)).setText(canRead && canDraw ? "All set" :
+                canRead || canDraw ? "1 of 2" : "0 of 2");
+        ((Button) findViewById(R.id.manage)).setText(findViewById(R.id.permissions).isShown()
+                ? R.string.hide_access : R.string.manage_access);
+        state.setVisibility(message == R.string.state_ready || message == R.string.state_hidden
+                ? View.GONE : View.VISIBLE);
         findViewById(R.id.sample).setVisibility(ready ? View.VISIBLE : View.GONE);
         if (lastStep != step) {
             lastStep = step;
-            guide.setVisibility(guiding ? View.VISIBLE : View.GONE);
-            customize.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
-                    step == 0 ? 0xffc1ed9d : 0xff252a2c));
-            customize.setTextColor(step == 0 ? 0xff101a0e : 0xfff2f6f0);
+            Silk.disclose(guide, guiding);
             if (guiding) showStep(step == 2);
-            else if (on) page.smoothScrollTo(0, 0);
+            else if (on && Silk.motion(this)) page.smoothScrollTo(0, 0);
+            else if (on) page.scrollTo(0, 0);
         }
         if (ready && !preferences.getBoolean("welcomed", false)) {
             preferences.edit().putBoolean("welcomed", true).apply();
@@ -235,10 +270,10 @@ public final class MainActivity extends Activity {
         nextAccess.setText(draw ? R.string.island_grant : R.string.listener_grant);
         reveal(guide, nextAccess);
         if (pulse != null) pulse.cancel();
-        if (!ValueAnimator.areAnimatorsEnabled()) return;
+        if (!Silk.motion(this)) return;
         GradientDrawable background = (GradientDrawable) guide.getBackground().mutate();
         int stroke = Math.max(1, Math.round(getResources().getDisplayMetrics().density));
-        pulse = ValueAnimator.ofArgb(0xff87b877, 0xffd6ffae, 0xff87b877);
+        pulse = ValueAnimator.ofArgb(Silk.BLUSH, Silk.RED, Silk.BLUSH);
         pulse.setDuration(1100);
         pulse.setRepeatCount(1);
         pulse.addUpdateListener(v -> background.setStroke(stroke, (int) v.getAnimatedValue()));
@@ -262,7 +297,7 @@ public final class MainActivity extends Activity {
                 int top = page.getScrollY() + page.getPaddingTop();
                 int delta = area.top < top ? area.top - top : Math.max(0, area.bottom - top - height);
                 if (delta != 0) {
-                    if (ValueAnimator.areAnimatorsEnabled()) page.smoothScrollBy(0, delta);
+                    if (Silk.motion(MainActivity.this)) page.smoothScrollBy(0, delta);
                     else page.scrollBy(0, delta);
                 }
                 return true;

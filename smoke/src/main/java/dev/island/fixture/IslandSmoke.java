@@ -41,19 +41,37 @@ public final class IslandSmoke extends Instrumentation {
     private AudioManager audio;
     private int ringerMode = -1;
     private boolean virtualSensors;
+    private int recoveryCycles;
     private String islandPackage = "dev.island.astra";
+    /** When set, only list accessibility windows for this text, then finish. */
+    private String windowText;
+    private boolean recoveryOnly;
 
     @Override public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
         virtualSensors = arguments != null && "true".equals(arguments.getString("virtualSensors"))
                 && ("ranchu".equals(android.os.Build.HARDWARE) || "goldfish".equals(android.os.Build.HARDWARE));
+        try {
+            recoveryCycles = arguments == null ? 0 : Integer.parseInt(arguments.getString("recoveryCycles", "0"));
+        } catch (NumberFormatException ignored) {
+            recoveryCycles = 0;
+        }
         if (arguments != null && "true".equals(arguments.getString("preview"))) {
             islandPackage = "dev.island.andronymic.preview";
         }
+        if (arguments != null) windowText = arguments.getString("windowText");
+        recoveryOnly = virtualSensors && recoveryCycles == 10 && "true".equals(arguments.getString("recoveryOnly"));
         start();
     }
 
     @Override public void onStart() {
+        if (windowText != null) {
+            Bundle listing = new Bundle();
+            listing.putString(Instrumentation.REPORT_KEY_STREAMRESULT, WindowText.list(
+                    getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES), windowText));
+            finish(Activity.RESULT_OK, listing);
+            return;
+        }
         Bundle result = new Bundle();
         int code = Activity.RESULT_CANCELED;
         try {
@@ -64,17 +82,23 @@ public final class IslandSmoke extends Instrumentation {
             ui.setServiceInfo(info);
             shell("input keyevent KEYCODE_HOME");
 
+            if (recoveryOnly) {
+                verifyWakeRecovery(recoveryCycles);
+                result.putString("stream", "\nPASS · 10 wake cycles\n");
+                code = Activity.RESULT_OK;
+                return;
+            }
             TimerActivity.post(getContext());
             await("the timer to reach the island", () -> island(TimerActivity.TITLE) != null);
-            Rect bounds = new Rect();
-            island(TimerActivity.TITLE).getBoundsInScreen(bounds);
+            Rect bounds = settled(TimerActivity.TITLE);
             int x = bounds.centerX();
             int y = bounds.centerY();
             shell("input swipe " + x + " " + y + " " + x + " " + y + " 700");
             await("touch and hold to expand the timer", () -> island("expanded") != null);
             shell("input swipe " + x + " " + (y + 120) + " " + x + " " + (y - 60) + " 120");
             await("a swipe up to collapse the island", () -> island("expanded") == null);
-            shell("input tap " + x + " " + y);
+            Rect compact = settled(TimerActivity.TITLE);
+            shell("input tap " + compact.centerX() + " " + compact.centerY());
             await("the tap to open the posting app", () -> find("Opened from Island") != null);
             if (virtualSensors) checkIndicators();
             TimerActivity.clear(getContext());
@@ -93,6 +117,16 @@ public final class IslandSmoke extends Instrumentation {
                 verifyPlayer();
                 verifyPreviewAndPrivacy();
                 verifyQueue();
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    TimerActivity.ReplySink.action = null;
+                    TimerActivity.message(getContext(), "Read test", false);
+                    await("source read command", () -> action("Read test", "Mark as read", false));
+                    if (!action("Read test", "Mark as read", true)) throw new AssertionError("Read command unavailable");
+                    await("read command delivery", () -> "Read".equals(TimerActivity.ReplySink.action)
+                            && island("Read test") == null);
+                    TimerActivity.clearMessage(getContext());
+                    await("read notice removal", () -> !TimerActivity.hasMessage(getContext()));
+                }
             }
             shell("input keyevent KEYCODE_HOME");
             verifyMessage();
@@ -100,19 +134,26 @@ public final class IslandSmoke extends Instrumentation {
                 verifyReply();
                 verifyAccessibilityAndSleep();
                 verifyListenerRecovery();
+                verifyWakeRecovery(recoveryCycles);
             }
 
-            // Switch between ring and vibrate, then put the user's mode back.
-            audio = getContext().getSystemService(AudioManager.class);
-            ringerMode = audio.getRingerMode();
-            boolean ringing = ringerMode == AudioManager.RINGER_MODE_NORMAL;
-            audio.setRingerMode(ringing ? AudioManager.RINGER_MODE_VIBRATE : AudioManager.RINGER_MODE_NORMAL);
-            await("the ringer change to reach the island", () -> island(ringing ? "Vibrate" : "Ring") != null);
-            restoreRinger();
-            String restored = ringing ? "Ring"
-                    : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
-            await("the restored ringer mode to reach the island", () -> island(restored) != null);
-            result.putString("stream", "\nPASS · timer controls, message swipe and tap, and ringer changes."
+            // Switch between ring and vibrate, then put the user's mode back. Without a vibrator,
+            // Android turns Vibrate into Silent and Do Not Disturb, which a test app cannot undo.
+            android.os.Vibrator vibrator = getContext().getSystemService(android.os.Vibrator.class);
+            boolean ringerTest = vibrator != null && vibrator.hasVibrator();
+            if (ringerTest) {
+                audio = getContext().getSystemService(AudioManager.class);
+                ringerMode = audio.getRingerMode();
+                boolean ringing = ringerMode == AudioManager.RINGER_MODE_NORMAL;
+                audio.setRingerMode(ringing ? AudioManager.RINGER_MODE_VIBRATE : AudioManager.RINGER_MODE_NORMAL);
+                await("the ringer change to reach the island", () -> island(ringing ? "Vibrate" : "Ring") != null);
+                restoreRinger();
+                String restored = ringing ? "Ring"
+                        : ringerMode == AudioManager.RINGER_MODE_SILENT ? "Silent" : "Vibrate";
+                await("the restored ringer mode to reach the island", () -> island(restored) != null);
+            }
+            result.putString("stream", "\nPASS · timer controls, message swipe and tap"
+                    + (ringerTest ? ", and ringer changes." : ". Ringer check skipped: this device has no vibrator.")
                     + (virtualSensors ? " Virtual mic and camera passed. Changed taps, two-player switching, media recovery, preview interruption, privacy, replies, journeys, queue counts, accessibility, sleep/wake and listener recovery passed." : "") + "\n");
             code = Activity.RESULT_OK;
         } catch (Throwable failure) {
@@ -187,51 +228,34 @@ public final class IslandSmoke extends Instrumentation {
                 return !pill.isEmpty() && pill.height() < getContext().getResources()
                         .getDisplayMetrics().heightPixels / 4;
             });
-            int x = pill.centerX(), y = pill.centerY();
             // This player deliberately has no MediaSession activity, just like some music apps.
             shell("input keyevent KEYCODE_HOME");
             await("the launcher before tapping music", () -> find("Opened from Island") == null);
+            // The first bounds can be taken while the pill is still growing into place. Tap where
+            // it has settled, as a person would, instead of where it was first seen.
+            Rect steady = settled("Test song");
+            if (!steady.isEmpty()) pill.set(steady);
+            int x = pill.centerX(), y = pill.centerY();
             shell("input tap " + x + " " + y);
             await("the music app to open without a session activity", () -> find("Opened from Island") != null);
             shell("input swipe " + x + " " + y + " " + x + " " + y + " 650");
             await("the player to expand", () -> island("Test song, expanded") != null);
             SystemClock.sleep(900);
-
-            // Locate the panel on the fixture's light background, independent of camera position.
-            Bitmap screen = ui.takeScreenshot();
-            if (screen == null) throw new AssertionError("No player screenshot");
-            if (screen.getConfig() == Bitmap.Config.HARDWARE) {
-                Bitmap readable = screen.copy(Bitmap.Config.ARGB_8888, false);
-                screen.recycle();
-                screen = readable;
-            }
             float dp = getContext().getResources().getDisplayMetrics().density;
-            int bottom = -1, center = -1;
-            for (int line = screen.getHeight() / 2; line > 0; line--) {
-                int first = screen.getWidth(), last = -1, count = 0;
-                for (int col = 0; col < screen.getWidth(); col += 4) {
-                    if ((screen.getPixel(col, line) & 0xf8f8f8) == 0) {
-                        first = Math.min(first, col);
-                        last = col;
-                        count++;
-                    }
-                }
-                if (count * 4 >= screen.getWidth() * 0.35f) {
-                    bottom = line;
-                    center = (first + last) / 2;
-                    break;
-                }
-            }
-            screen.recycle();
-            if (bottom < 0) throw new AssertionError("Expanded panel unavailable");
-            // Pixel 5 at the automatic setting. Tap toward the outside edge of Previous.
+            // A new accessibility label can precede the expanded frame. Touch only after
+            // the actual white pause bars have been drawn inside a full-size black card.
+            Rect panel = new Rect();
+            await("the expanded player controls to be drawn", 3500, () -> playerFrame(panel, dp));
+            int bottom = panel.bottom, center = panel.centerX();
             int buttons = bottom - Math.round(27 * dp);
-            shell("input tap " + (center - Math.round(96 * dp)) + " " + buttons);
+            // Keep the original outside-edge Previous hit test and single taps.
+            fingerTap(center - Math.round(96 * dp), buttons);
             SystemClock.sleep(350);
-            if (island("Test song, expanded") == null) throw new AssertionError("Disabled previous closed the panel");
-            shell("input tap " + center + " " + buttons);
-            await("the pause callback", paused::get);
-            shell("input tap " + center + " " + (bottom - Math.round(69 * dp)));
+            await("expanded player to remain after disabled Previous", 700,
+                    () -> island("Test song, expanded") != null);
+            fingerTap(center, buttons);
+            await("the pause callback at " + center + "," + buttons, paused::get);
+            fingerTap(center, bottom - Math.round(69 * dp));
             await("seek to the middle", () -> Math.abs(seek.get() - 90000) < 6000);
             session.setRatingType(android.media.Rating.RATING_HEART);
             session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 90000, 1f)
@@ -355,11 +379,59 @@ public final class IslandSmoke extends Instrumentation {
         return false;
     }
 
+    private void fingerTap(int x, int y) {
+        long down = SystemClock.uptimeMillis();
+        touch(MotionEvent.ACTION_DOWN, down, x, y);
+        SystemClock.sleep(65);
+        touch(MotionEvent.ACTION_UP, down, x, y);
+    }
+
+    private boolean playerFrame(Rect panel, float dp) {
+        Bitmap screen = ui.takeScreenshot();
+        if (screen == null) return false;
+        if (screen.getConfig() == Bitmap.Config.HARDWARE) {
+            Bitmap readable = screen.copy(Bitmap.Config.ARGB_8888, false);
+            screen.recycle();
+            screen = readable;
+        }
+        try {
+            int w = screen.getWidth();
+            int[] pixels = new int[w];
+            for (int line = screen.getHeight() / 2; line > 130 * dp; line -= 2) {
+                screen.getPixels(pixels, 0, w, 0, line, w, 1);
+                int first = w, last = -1, count = 0;
+                for (int col = 0; col < w; col += 4) {
+                    if ((pixels[col] & 0xf8f8f8) == 0) {
+                        first = Math.min(first, col);
+                        last = col;
+                        count++;
+                    }
+                }
+                if (count * 4 < w * .35f) continue;
+                int cx = (first + last) / 2, y = line - Math.round(27 * dp);
+                screen.getPixels(pixels, 0, w, 0, y, w, 1);
+                int bars = 0;
+                boolean bright = false;
+                for (int col = cx - Math.round(16 * dp); col <= cx + Math.round(16 * dp); col++) {
+                    boolean white = (pixels[col] & 0xc0c0c0) == 0xc0c0c0;
+                    if (white && !bright) bars++;
+                    bright = white;
+                }
+                if (bars != 2) return false;
+                panel.set(first, 0, last, line);
+                return true;
+            }
+            return false;
+        } finally {
+            screen.recycle();
+        }
+    }
+
     private void touch(int action, long down, int x, int y) {
         MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0);
         event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         try {
-            if (!ui.injectInputEvent(event, true)) throw new AssertionError("Touch injection failed");
+            if (!ui.injectInputEvent(event, true)) throw new AssertionError("Touch injection failed at " + x + "," + y + " action " + action + overlays());
         } finally { event.recycle(); }
     }
 
@@ -370,26 +442,19 @@ public final class IslandSmoke extends Instrumentation {
         await("the pause command", () -> action(title, "Pause", false));
         island(title).performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK);
         await("the changing timer to expand", () -> island("expanded") != null);
-        SystemClock.sleep(800);
-        Bitmap raw = ui.takeScreenshot();
-        if (raw == null) throw new AssertionError("No timer screenshot");
-        Bitmap image = raw.copy(Bitmap.Config.ARGB_8888, false);
-        raw.recycle();
-        int bottom = -1;
-        for (int y = image.getHeight() / 3; y > 0; y--) {
-            int black = 0;
-            for (int x = 0; x < image.getWidth(); x += 4) {
-                if ((image.getPixel(x, y) & 0xf8f8f8) == 0) black++;
-            }
-            if (black * 4 > image.getWidth() * .36) { bottom = y; break; }
-        }
+        Rect panel = settled(title);
+        if (panel.isEmpty() || island("expanded") == null) throw new AssertionError("Timer lost before touch");
+        // Bounds are published before the compositor necessarily presents the glyphs.
+        // Wait for the original visual criterion before injecting a single DOWN / UP pair.
         float dp = getContext().getResources().getDisplayMetrics().density;
-        int y = bottom - Math.round(40 * dp);
-        if (y <= 0) throw new AssertionError("Timer panel unavailable");
-        int left = 0;
-        while (left < image.getWidth() && (image.getPixel(left, y) & 0xf8f8f8) != 0) left++;
-        image.recycle();
-        int x = left + Math.round(41 * dp);
+        Rect bars = new Rect();
+        await("distinct pause glyph in expanded timer", 1800, () -> {
+            bars.set(pauseGlyph(panel, dp));
+            return bars.width() >= 4 * dp && bars.width() <= 32 * dp
+                    && bars.height() >= 6 * dp && bars.height() <= 32 * dp;
+        });
+        int x = bars.centerX(), y = bars.centerY();
+        if (!panel.contains(x, y)) throw new AssertionError("Control outside touch window " + panel);
         TimerActivity.ReplySink.action = null;
         long down = SystemClock.uptimeMillis();
         touch(MotionEvent.ACTION_DOWN, down, x, y);
@@ -404,6 +469,29 @@ public final class IslandSmoke extends Instrumentation {
         await("a fresh tap on Cancel", () -> "Cancel".equals(TimerActivity.ReplySink.action));
         TimerActivity.clear(getContext());
         await("the changed timer to clear", () -> island(title) == null);
+    }
+
+    private Rect pauseGlyph(Rect panel, float dp) {
+        Bitmap raw = ui.takeScreenshot();
+        if (raw == null) throw new AssertionError("No timer screenshot");
+        Bitmap image = raw.copy(Bitmap.Config.ARGB_8888, false);
+        raw.recycle();
+        // Find the actual amber pause bars. A dark wallpaper can extend the
+        // apparent bottom edge of a black panel well past the touch target.
+        int side = Math.round(14 * dp);
+        Rect bars = new Rect();
+        for (int row = Math.max(0, panel.top); row < Math.min(panel.bottom, image.getHeight() / 3); row++) {
+            for (int col = Math.max(side, panel.left); col < image.getWidth() / 2; col++) {
+                int pixel = image.getPixel(col, row);
+                int r = (pixel >> 16) & 255, g = (pixel >> 8) & 255, b = pixel & 255;
+                if (r > 175 && g > 80 && g < r && b < 75
+                        && (image.getPixel(col - side, row) & 0x808080) == 0
+                        && (image.getPixel(col + side, row) & 0x808080) == 0)
+                    bars.union(col, row, col + 1, row + 1);
+            }
+        }
+        image.recycle();
+        return bars;
     }
 
     private void click(String label) {
@@ -634,8 +722,10 @@ public final class IslandSmoke extends Instrumentation {
 
     private void verifyAccessibilityAndSleep() throws Exception {
         TimerActivity.message(getContext(), "Accessible message", false);
-        await("an accessible message card", () -> island("Accessible message") != null);
-        if (!island("Accessible message").performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        // Use the observed node instead of racing a second window enumeration.
+        AccessibilityNodeInfo[] message = new AccessibilityNodeInfo[1];
+        await("an accessible message card", () -> (message[0] = island("Accessible message")) != null);
+        if (!message[0].performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
             throw new AssertionError("Accessibility click failed");
         }
         await("accessibility click to open the message", () -> find("Opened from Island") != null);
@@ -684,11 +774,35 @@ public final class IslandSmoke extends Instrumentation {
         shell("input keyevent KEYCODE_HOME");
     }
 
+    // Repeats the sleep, wake and unlock path that stalled on Android 12, and checks that a
+    // message posted right after each unlock reaches the island, then leaves it.
+    private void verifyWakeRecovery(int cycles) throws Exception {
+        for (int cycle = 1; cycle <= cycles; cycle++) {
+            String text = "Wake check " + cycle;
+            try {
+                shell("input keyevent KEYCODE_SLEEP");
+                await("the display to switch off (cycle " + cycle + ")", this::displayOff);
+            } finally {
+                shell("input keyevent KEYCODE_WAKEUP");
+                shell("wm dismiss-keyguard");
+            }
+            // wm dismiss-keyguard returns before the transition on some 12L images.
+            // Post on the first unlocked observation, without waiting for the broadcast or app.
+            android.app.KeyguardManager guard = getContext().getSystemService(android.app.KeyguardManager.class);
+            android.os.PowerManager power = getContext().getSystemService(android.os.PowerManager.class);
+            await("interactive unlock (cycle " + cycle + ")", () -> power.isInteractive()
+                    && !guard.isKeyguardLocked() && !guard.isDeviceLocked());
+            TimerActivity.message(getContext(), text, false);
+            await("a message after unlock (cycle " + cycle + ")", () -> island(text) != null);
+            TimerActivity.clearMessage(getContext());
+            await("the message to clear (cycle " + cycle + ")",
+                    () -> island(text) == null && !TimerActivity.hasMessage(getContext()));
+        }
+    }
+
     private Rect messageBounds() {
         await("the message to reach the island", () -> island(TimerActivity.MESSAGE) != null);
-        Rect bounds = new Rect();
-        island(TimerActivity.MESSAGE).getBoundsInScreen(bounds);
-        return bounds;
+        return settled(TimerActivity.MESSAGE);
     }
 
     private void restoreRinger() {
@@ -727,15 +841,58 @@ public final class IslandSmoke extends Instrumentation {
         return null;
     }
 
-    private static void await(String step, BooleanSupplier complete) {
+    private void await(String step, BooleanSupplier complete) {
         await(step, TimeUnit.SECONDS.toMillis(10), complete);
     }
 
-    private static void await(String step, long timeoutMs, BooleanSupplier complete) {
+    private void await(String step, long timeoutMs, BooleanSupplier complete) {
         long end = SystemClock.elapsedRealtime() + timeoutMs;
         while (!complete.getAsBoolean()) {
-            if (SystemClock.elapsedRealtime() >= end) throw new AssertionError("Timed out waiting for " + step);
+            if (SystemClock.elapsedRealtime() >= end) {
+                throw new AssertionError("Timed out waiting for " + step + "; island showed " + overlays());
+            }
             SystemClock.sleep(100);
         }
+    }
+
+    // The island grows into place when an activity arrives. On a slow device a press
+    // aimed at its first bounds can land where it no longer is, so wait for it to stop.
+    private Rect settled(String title) {
+        Rect last = new Rect();
+        Rect now = new Rect();
+        int steady = 0;
+        long end = SystemClock.elapsedRealtime() + 3_000L;
+        while (steady < 3 && SystemClock.elapsedRealtime() < end) {
+            AccessibilityNodeInfo node = island(title);
+            if (node != null) node.getBoundsInScreen(now);
+            steady = node != null && now.equals(last) && !now.isEmpty() ? steady + 1 : 0;
+            last.set(now);
+            SystemClock.sleep(100);
+        }
+        if (steady < 3) throw new AssertionError("Unstable bounds for " + title);
+        return last;
+    }
+
+    // What the island's overlay windows said at the moment a wait ran out.
+    private String overlays() {
+        StringBuilder shown = new StringBuilder("[");
+        try {
+            for (AccessibilityWindowInfo window : ui.getWindows()) {
+                if (window.getType() != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+                AccessibilityNodeInfo root = window.getRoot();
+                if (shown.length() > 1) shown.append(" | ");
+                shown.append(root == null ? "(no root)" : String.valueOf(root.getContentDescription()));
+            }
+        } catch (RuntimeException e) {
+            shown.append("unavailable: ").append(e);
+        }
+        shown.append(']');
+        android.app.KeyguardManager guard = getContext().getSystemService(android.app.KeyguardManager.class);
+        android.os.PowerManager power = getContext().getSystemService(android.os.PowerManager.class);
+        shown.append(" keyguardLocked=").append(guard != null && guard.isKeyguardLocked())
+                .append(" deviceLocked=").append(guard != null && guard.isDeviceLocked())
+                .append(" interactive=").append(power != null && power.isInteractive())
+                .append(" messagePosted=").append(TimerActivity.hasMessage(getContext()));
+        return shown.toString();
     }
 }

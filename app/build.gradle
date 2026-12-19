@@ -8,14 +8,42 @@ android {
 
     defaultConfig {
         applicationId 'dev.island.astra'
-        minSdk 31
+        minSdk 29
         targetSdk 37
-        versionCode 70002
-        versionName '7.0.2'
+        versionCode 70400
+        versionName '7.4.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+    // Standard keeps the two permissions granted at setup. Advanced adds optional features, each
+    // off until it is turned on; it installs beside Standard under its own package name.
+    flavorDimensions 'level'
+    productFlavors {
+        standard {
+            dimension 'level'
+        }
+        advanced {
+            dimension 'level'
+            applicationIdSuffix '.advanced'
+            proguardFile 'proguard-advanced.pro'
+        }
+    }
+    // A stable key keeps updates installable over earlier builds. It is read only from the
+    // environment (CI secrets or a local shell), never from the repository. Without it the
+    // test build falls back to this machine's debug key.
+    def keystore = System.getenv('ANDRONYMIC_KEYSTORE')
+    def stableKey = keystore && new File(keystore).isFile()
+    signingConfigs {
+        if (stableKey) {
+            stable {
+                storeFile file(keystore)
+                storePassword System.getenv('ANDRONYMIC_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDRONYMIC_KEY_ALIAS')
+                keyPassword System.getenv('ANDRONYMIC_KEY_PASSWORD') ?: System.getenv('ANDRONYMIC_KEYSTORE_PASSWORD')
+            }
+        }
     }
     buildTypes {
         release {
@@ -25,7 +53,14 @@ android {
         }
         phoneTest {
             initWith release
-            signingConfig signingConfigs.debug
+            signingConfig stableKey ? signingConfigs.stable : signingConfigs.debug
         }
     }
+}
+
+dependencies {
+    // Only the Advanced build has a dependency: Shizuku's client library, for the optional
+    // face and fingerprint unlock motifs.
+    advancedImplementation 'dev.rikka.shizuku:api:13.1.5'
+    advancedImplementation 'dev.rikka.shizuku:provider:13.1.5'
 }

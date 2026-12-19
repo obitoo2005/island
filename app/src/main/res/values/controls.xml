@@ -14,7 +14,7 @@
     <string name="mic_square">Use a square for the microphone</string>
     <string name="sensor_help">These indicators depend on your phone. Use Android’s own privacy indicators to confirm sensor use.</string>
     <string name="lockscreen">Show pill on lock screen</string>
-    <string name="lockscreen_help">Only the empty pill appears while locked. Messages, artwork and actions wait for unlock. The pill is hidden when the screen is off.</string>
+    <string name="lockscreen_help">Only the empty pill, or a closed padlock, appears while locked. Messages, artwork and actions wait for unlock. The pill is hidden when the screen is off.</string>
     <string name="reset_widths">Reset all widths</string>
     <string name="reset_geometry">Reset size and position</string>
     <string name="idle_width">Idle pill</string>
@@ -22,13 +22,66 @@
     <string name="horizontal">Left / right</string>
     <string name="vertical">Up / down</string>
     <string name="card_corners">Expanded corners</string>
-    <string name="pill_hint">Position applies everywhere. 50% restores Auto for height, position and corners. Tap the width value to reset it.</string>
+    <string name="pill_hint">50% restores Auto for height and corners. Tap the width value to reset it.</string>
+    <string name="position">Position</string>
+    <string name="camera_alignment">Camera alignment</string>
+    <string name="camera_alignment_help">Auto sits beside a centred lens and moves below the status bar for notches and corner cameras. If the pill appears below your camera, choose Beside the camera.</string>
+    <string name="position_hint">Position applies to every state. Move in steps of 1 or 0.1 dp, or tap the value to type one or restore Auto. Up reaches the top edge of the screen.</string>
+    <string name="reset_position">Reset position</string>
+    <string name="position_reset">Position reset to Auto</string>
+    <string name="offset_dp">%1$s dp</string>
+    <string name="offset_edit">%1$s, %2$s. Tap to type a value or restore Auto</string>
+    <string name="offset_range">From %1$s to %2$s dp. Negative values move up or left.</string>
+    <string name="offset_invalid">Enter a number such as -4.5</string>
+    <string name="width_auto_action">Auto</string>
+    <string name="nudge_up_more">▲ 1</string>
+    <string name="nudge_up">▲ 0.1</string>
+    <string name="nudge_down">▼ 0.1</string>
+    <string name="nudge_down_more">▼ 1</string>
+    <string name="nudge_left_more">◀ 1</string>
+    <string name="nudge_left">◀ 0.1</string>
+    <string name="nudge_right">▶ 0.1</string>
+    <string name="nudge_right_more">▶ 1</string>
+    <string name="motion_style">Motion style</string>
+    <string name="motion_style_help">Native matches earlier releases. Fluid is softer, Elastic bounces more and Minimal is quick and steady. Speed and bounce below fine-tune any style.</string>
+    <string name="reduce_motion">Reduce motion</string>
+    <string name="reduce_motion_help">Cross-fades only. Turns off bounce, blur, zoom, slide and stretch. Android’s Remove animations setting also stops all island motion.</string>
+    <string-array name="motion_styles">
+        <item>Native</item>
+        <item>Fluid</item>
+        <item>Elastic</item>
+        <item>Minimal</item>
+        <item>Reduced motion</item>
+        <item>Custom</item>
+    </string-array>
+    <string name="material">Card material</string>
+    <string name="material_help">The pill over the camera stays black. Frosted is a simulated look and does not blur the screen behind it. Colours are lifted where needed so text stays readable.</string>
+    <string-array name="materials">
+        <item>OLED black</item>
+        <item>Artwork and app colour</item>
+        <item>Translucent</item>
+        <item>Frosted look (simulated)</item>
+        <item>Monochrome</item>
+    </string-array>
+    <string-array name="camera_modes">
+        <item>Auto</item>
+        <item>Beside the camera</item>
+        <item>Below the status bar</item>
+    </string-array>
     <string name="media_width">Music and video</string>
     <string name="expanded_player">Expanded player</string>
     <string name="player_size">Player content size</string>
     <string name="player_hint">Hold the music pill to see the player. The size slider changes artwork, text and controls together. 50% is Auto.</string>
     <string name="custom_cards">Custom card sizes</string>
-    <string name="custom_hint">Leave off to fit cards to your phone. Turn on for manual widths and to use your pill height and corner settings.</string>
+    <string name="custom_hint">Start a preview and tap a value to enter dp. Music and video use the activity height and their own width under Music player.</string>
+    <string name="activity_axis_width">Width</string>
+    <string name="activity_height">Activity height</string>
+    <string name="charging_height">Charging and headphones height</string>
+    <string name="reset_activity_axis">Reset %1$s to Auto</string>
+    <string name="preview_messages">Preview message</string>
+    <string name="preview_call_size">Preview call</string>
+    <string name="preview_charging">Preview charging</string>
+    <string name="preview_headphones">Preview headphones</string>
     <string name="activity_width">Messages, calls and activities</string>
     <string name="charging_width">Charging and headphones</string>
     <string name="expanded_width">Expanded cards</string>
@@ -54,4 +107,19 @@
     <string name="build_code">%1$d</string>
     <string name="sample_reply_hint">Try typing here</string>
     <string name="player_unavailable">This player can’t be opened right now.</string>
+    <string name="built_in_tools">Built-in tools</string>
+    <string name="stopwatch">Stopwatch</string>
+    <string name="stopwatch_paused">Paused at %1$s</string>
+    <string name="start_stopwatch">Start stopwatch</string>
+    <string name="pause_stopwatch">Pause stopwatch</string>
+    <string name="resume_stopwatch">Resume stopwatch</string>
+    <string name="reset_stopwatch">Reset stopwatch</string>
+    <string name="stopwatch_help">The stopwatch shows in the island and keeps counting while the screen is off, after the app restarts and after a reboot. It uses no permission.</string>
+    <string name="idle_tools">Tap the empty island for tools</string>
+    <string name="idle_tools_help">Shows the time, date, battery, your next alarm and shortcuts to the stopwatch, timers and alarms. While this is on, the empty island takes taps, so the status bar under it does not.</string>
+    <string name="tools_battery">Battery %1$d%%</string>
+    <string name="tools_charging">Charging %1$d%%</string>
+    <string name="tools_alarm">Alarm %1$s</string>
+    <string name="tools_timers">Timers</string>
+    <string name="tools_alarms">Alarms</string>
 </resources>

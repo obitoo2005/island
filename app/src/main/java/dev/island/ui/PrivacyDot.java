@@ -1,12 +1,21 @@
 package dev.island.ui;
 
-/** The pill carries only one indicator. Camera takes priority while both sensors are busy. */
+/** Keep both sensor flags so calls can show them together. */
 final class PrivacyDot {
     static final int NONE = 0, MIC = 1, CAMERA = 2;
 
     static int choose(boolean recording, boolean cellularCall, boolean muted, boolean camera) {
-        if (camera) return CAMERA;
-        return (recording || cellularCall) && !muted ? MIC : NONE;
+        return (camera ? CAMERA : NONE) | ((recording || cellularCall) && !muted ? MIC : NONE);
+    }
+
+    static float timerAnchor(float timerLeft, float radius, float density) {
+        return timerLeft - 5f * density - radius;
+    }
+
+    // Move across the clear strip above the caller name. The spring can reverse at any point.
+    static float travelY(float compact, float expanded, float t, float clearance) {
+        float lift = 4f * t * (1f - t);
+        return (compact + (expanded - compact) * t) * (1f - lift) + clearance * lift;
     }
 
     /** Stay in the safe band, beside the physical hole even with a manually shifted pill. */

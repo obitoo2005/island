@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lock and unlock -->
+    <string name="lock_width">Lock-screen island width</string>
+    <string name="lock_height">Lock-screen island height</string>
+    <string name="lock_size_help">Start a preview, then adjust the whole capsule. Tap a value to enter a size in dp. Auto restores the original size.</string>
+    <string name="lock_range">Enter a size from %1$s to %2$s dp.</string>
+    <string name="preview_locked">Preview locked island</string>
+    <string name="preview_unlocked">Preview unlocked island</string>
+    <string name="reset_lock_size">Reset lock-screen dimensions</string>
+    <string name="lock_locked">Locked</string>
+    <string name="lock_unlocked">Unlocked</string>
+    <string name="lock_motifs">Lock and unlock</string>
+    <string name="lock_padlock">Padlock on the lock screen</string>
+    <string name="lock_padlock_help">With Show on lock screen turned on, the pill shows a closed padlock while the lock screen is up. It never shows notification content and takes no touches.</string>
+    <string name="unlock_motif">Unlock animation</string>
+    <string name="unlock_length">Unlock animation length</string>
+    <string-array name="unlock_lengths">
+        <item>Short</item>
+        <item>Standard</item>
+        <item>Long</item>
+    </string-array>
+    <string name="unlock_motif_help">After Android confirms the unlock, the padlock opens and the island returns to what it was showing. Notifications are not shown again.</string>
+
+    <!-- System events -->
+    <string name="event_on">On</string>
+    <string name="event_off">Off</string>
+    <string name="event_dnd">Do Not Disturb</string>
+    <string name="event_flashlight">Flashlight</string>
+    <string name="event_airplane">Airplane mode</string>
+    <string name="event_nfc">NFC</string>
+    <string name="event_battery_low">Low battery</string>
+    <string name="event_battery_critical">Battery critical</string>
+    <string name="event_battery_full">Fully charged</string>
+    <string name="event_unplugged">Unplugged</string>
+    <string name="event_saver_on">Battery Saver on</string>
+    <string name="event_saver_off">Battery Saver off</string>
+    <string name="event_setting_battery_low">Low and critical battery</string>
+    <string name="event_setting_saver">Battery Saver</string>
+    <string name="charging_wireless">Charging wirelessly</string>
+    <string name="charging_fast">Fast charging</string>
+    <string name="event_installs">App installs and updates</string>
+    <string name="event_installs_help">Shows an app\'s name and progress while it installs or updates, and when it finishes. Android shares only some install sessions with other apps, so some installs may not show.</string>
+    <string name="event_installing">Installing an app</string>
+    <string name="event_installing_app">Installing %1$s</string>
+    <string name="event_installed">App installed</string>
+    <string name="event_installed_app">%1$s installed</string>
+    <string name="event_install_failed">Install did not finish</string>
+    <string name="event_install_failed_app">%1$s did not install</string>
+    <string name="event_displays">Screen casting and external displays</string>
+    <string name="event_displays_help">Shows when the screen starts or stops showing on a wireless display, a cast receiver that Android lists as a display, or a wired monitor. Casting that an app handles on its own, such as Google Cast from a video app, shows through that app\'s own notification instead.</string>
+    <string name="event_display_on">Showing on another screen</string>
+    <string name="event_display_off">Stopped showing on another screen</string>
+    <string name="charging_usb">Charging over USB</string>
+    <string name="charging_dock">Charging on a dock</string>
+    <string name="system_events_help">These come from Android\'s own broadcasts and need no extra permissions. Each shows for three seconds.</string>
+    <string name="countdown">Timer</string>
+    <string name="start_countdown">Start a timer</string>
+    <string name="pause_countdown">Pause timer</string>
+    <string name="resume_countdown">Resume timer</string>
+    <string name="countdown_cancel">Cancel</string>
+    <string name="countdown_paused">Paused with %1$s left</string>
+    <string name="countdown_done">Timer done</string>
+    <string name="countdown_length">%1$s timer</string>
+    <string name="countdown_restart">Restart</string>
+    <string name="countdown_dismiss">Dismiss</string>
+    <string name="timer_channel">Finished timers</string>
+    <plurals name="countdowns_done">
+        <item quantity="one">%d timer finished</item>
+        <item quantity="other">%d timers finished</item>
+    </plurals>
+    <string name="timer_vibrate">Vibrate when a timer ends</string>
+    <string name="timer_sound">Play a sound when a timer ends</string>
+    <string name="timer_notify">Post a notification when a timer ends</string>
+    <string name="timer_exact_on">Timers ring on time, even in deep sleep.</string>
+    <string name="timer_exact_off">Best effort: in deep sleep Android may hold the end for a few minutes. The island shows it as done the moment it runs.</string>
+    <string name="countdown_count">%1$d of 3 timers set</string>
+    <string name="open_clock_timers">Open Clock timers</string>
+    <string name="open_clock_timers_failed">No clock app could open its timers.</string>
+    <string name="countdown_help">The timer counts down in the island with a ring that shows the time left, and it keeps its place after a restart or a reboot. Up to three can run at once, each with its own pause and cancel. When one ends, the island and a notification say so, with vibration and sound as you choose below. The end is set on a clock that a time change or a time zone change never moves, and a timer that ended while the phone was off shows as done after a restart.</string>
+    <plurals name="countdown_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+    <string name="event_call_ended">Call ended</string>
+    <string name="event_recording_stopped">Recording stopped</string>
+    <string name="event_setting_call_ended">Call ended, with its length</string>
+    <string name="event_setting_recording">Recording stopped</string>
+    <string name="payments_section">Payments and codes</string>
+    <string name="payments_motif">Show payments with a card</string>
+    <string name="payment_amounts">Show amounts in payments</string>
+    <string name="hide_codes">Hide one-time codes and card numbers</string>
+    <string name="payments_help">Payments come only from payment apps such as Google Wallet, PayPal, JazzCash and Easypaisa, and only when the app posts its own notification. Amounts are hidden unless you turn them on. Codes and long card numbers are always hidden in payment apps, and in every other app while the last switch is on. Nothing is saved or sent anywhere.</string>
+    <string name="optional_section">Optional permissions</string>
+    <string name="optional_standard">This is the Standard build. It uses only the notification access and the accessibility service you turned on at setup, and it never asks for anything else. The Advanced build adds optional Wi-Fi, Bluetooth and call banners and face or fingerprint unlock motifs through Shizuku, each off until you turn it on.</string>
+    <string name="event_wifi_on">Wi-Fi connected</string>
+    <string name="event_wifi_off">Wi-Fi disconnected</string>
+    <string name="event_bluetooth_connected">Connected</string>
+    <string name="event_bluetooth_disconnected">Disconnected</string>
+    <string name="event_bluetooth_device">Bluetooth audio</string>
+</resources>

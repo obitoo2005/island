@@ -56,6 +56,17 @@ final class AppPicker {
                 known.add(key.substring(key.lastIndexOf(':') + 1));
             }
         }
+        View root = activity.getWindow().getDecorView();
+        TextView status = Silk.label(activity, "Loading apps…", 16, Silk.INK, true);
+        status.setPadding(dp(22), dp(18), dp(22), dp(18));
+        AlertDialog loading = Silk.sheet(activity).setView(status).create();
+        Runnable indicate = () -> {
+            if (!activity.isFinishing() && !activity.isDestroyed()) {
+                loading.show();
+                Silk.enter(status);
+            }
+        };
+        root.postDelayed(indicate, 180);
         new Thread(() -> {
             PackageManager pm = activity.getPackageManager();
             Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -70,7 +81,11 @@ final class AppPicker {
             Collator order = Collator.getInstance();
             packages.sort((a, b) -> order.compare(labels.get(a), labels.get(b)));
             activity.runOnUiThread(() -> {
-                if (!activity.isFinishing() && !activity.isDestroyed()) show(packages, mode);
+                root.removeCallbacks(indicate);
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                if (status.isLaidOut() && !loading.isShowing()) return;
+                loading.dismiss();
+                show(packages, mode);
             });
         }, "app-list").start();
     }
@@ -90,6 +105,10 @@ final class AppPicker {
         holder.setPaddingRelative(dp(16), dp(8), dp(16), 0);
         EditText search = new EditText(activity);
         search.setSingleLine();
+        search.setBackground(Silk.shape(activity, 0xffefeeeb, 32));
+        search.setPadding(dp(14), dp(9), dp(14), dp(9));
+        search.setCompoundDrawablesRelative(Silk.icon(activity, R.drawable.silk_search, Silk.BODY, 21), null, null, null);
+        search.setCompoundDrawablePadding(dp(8));
         search.setHint(R.string.search);
         holder.addView(search);
         ListView list = new ListView(activity);
@@ -112,10 +131,10 @@ final class AppPicker {
                     TextView label = new TextView(activity);
                     label.setTypeface(Typeface.DEFAULT_BOLD);
                     label.setTextSize(16);
-                    label.setTextColor(0xfff6f7f4);
+                    label.setTextColor(Silk.INK);
                     row.addView(label);
                     TextView detail = new TextView(activity);
-                    detail.setTextColor(0xffc1ed9d);
+                    detail.setTextColor(Silk.LINK);
                     row.addView(detail);
                 }
                 ((TextView) row.getChildAt(0)).setText(labels.get(pkg));
@@ -135,7 +154,7 @@ final class AppPicker {
             } else if (mode == Mode.RULES) {
                 rules(pkg, adapter);
             } else {
-                new AlertDialog.Builder(activity).setTitle(labels.get(pkg))
+                Silk.sheet(activity).setTitle(labels.get(pkg))
                         .setSingleChoiceItems(styles, IslandConfig.style(prefs, pkg).ordinal(), (dialog, which) -> {
                             String key = AlertStyle.PREFIX + pkg;
                             AlertStyle style = AlertStyle.values()[which];
@@ -147,6 +166,11 @@ final class AppPicker {
             }
         });
         holder.addView(list, new LinearLayout.LayoutParams(-1, dp(320)));
+        TextView empty = Silk.label(activity, activity.getString(R.string.search_none), 15, Silk.BODY, false);
+        empty.setGravity(android.view.Gravity.CENTER);
+        empty.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        holder.addView(empty, new LinearLayout.LayoutParams(-1, dp(120)));
+        list.setEmptyView(empty);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
@@ -157,6 +181,7 @@ final class AppPicker {
                     if ((labels.get(pkg) + " " + pkg).toLowerCase(Locale.ROOT).contains(query)) visible.add(pkg);
                 }
                 adapter.notifyDataSetChanged();
+                if (visible.isEmpty()) Silk.enter(empty);
             }
         });
         int title = switch (mode) {
@@ -165,7 +190,7 @@ final class AppPicker {
             case DIAGNOSE -> R.string.why;
             case EXCLUDE -> R.string.exclude_title;
         };
-        AlertDialog.Builder dialog = new AlertDialog.Builder(activity).setTitle(title).setView(holder);
+        AlertDialog.Builder dialog = Silk.sheet(activity).setTitle(title).setView(holder);
         if (exclude) {
             dialog.setPositiveButton(R.string.save, (d, button) -> {
                 prefs.edit().putStringSet("excluded", new HashSet<>(selected)).apply();
@@ -181,9 +206,9 @@ final class AppPicker {
         boolean[] allowed = new boolean[kinds.length];
         for (int i = 0; i < kinds.length; i++) {
             allowed[i] = prefs.getBoolean(ActivityRules.key(pkg, kinds[i]), true);
-            if (!prefs.getBoolean("show_" + kinds[i], true)) names[i] = activity.getString(R.string.global_off, names[i]);
+            if (!prefs.getBoolean("show_" + kinds[i], ActivityRules.defaultOn(kinds[i]))) names[i] = activity.getString(R.string.global_off, names[i]);
         }
-        new AlertDialog.Builder(activity).setTitle(labels.get(pkg))
+        Silk.sheet(activity).setTitle(labels.get(pkg))
                 .setMultiChoiceItems(names, allowed, (d, which, value) -> allowed[which] = value)
                 .setPositiveButton(R.string.save, (d, which) -> {
                     SharedPreferences.Editor edit = prefs.edit();
@@ -227,7 +252,7 @@ final class AppPicker {
         String screen = IslandConfig.privateSharing(activity)
                 ? prefs.getBoolean("game_mode", false) ? "CONTROLS" : "PRIVACY"
                 : result != null && result.reason == Diagnostics.Reason.DISABLED ? "ACTIVITIES" : "NOTIFICATIONS";
-        AlertDialog.Builder dialog = new AlertDialog.Builder(activity).setTitle(labels.get(pkg)).setMessage(reason)
+        AlertDialog.Builder dialog = Silk.sheet(activity).setTitle(labels.get(pkg)).setMessage(reason)
                 .setPositiveButton(R.string.review_settings, (d, i) -> activity.startActivity(
                         new Intent(activity, SettingsActivity.class).putExtra("screen", screen)))
                 .setNegativeButton(R.string.done, null);

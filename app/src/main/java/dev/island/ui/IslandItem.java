@@ -23,6 +23,44 @@ public final class IslandItem {
     public static final String ACTIVITY = "activity";
     /** A new notification from any app, shown briefly as an expanded card. */
     public static final String ALERT = "alert";
+    /** A short system state change, such as Do Not Disturb or low battery, shown as a banner. */
+    public static final String SYSTEM = "system";
+    /** The lock-screen padlock and its unlock motif. Never carries private content. */
+    public static final String LOCK = "lock";
+
+    /** {@link #LOCK} levels: the padlock closing or shown closed, and the unlock motif. */
+    public static final int LOCK_CLOSING = 0;
+    public static final int LOCK_OPENING = 1;
+
+    /** Symbols that system items can ask for. They match the island's own drawn glyphs. */
+    public static final int SYMBOL_NONE = 0;
+    public static final int SYMBOL_MOON = 16;
+    public static final int SYMBOL_LOCK = 17;
+    public static final int SYMBOL_FLASHLIGHT = 18;
+    public static final int SYMBOL_AIRPLANE = 19;
+    public static final int SYMBOL_NFC = 20;
+    public static final int SYMBOL_WIFI = 21;
+    public static final int SYMBOL_BATTERY = 22;
+    public static final int SYMBOL_CHECK = 23;
+    public static final int SYMBOL_FACE = 24;
+    public static final int SYMBOL_FINGERPRINT = 25;
+    public static final int SYMBOL_PHONE_DOWN = 26;
+    public static final int SYMBOL_TRANSFER = 27;
+    public static final int SYMBOL_CARD = 28;
+    /** Payment cards with a state badge: done, failed, waiting and money in. */
+    public static final int SYMBOL_CARD_DONE = 29;
+    public static final int SYMBOL_CARD_FAILED = 30;
+    public static final int SYMBOL_CARD_PENDING = 31;
+    public static final int SYMBOL_LEFT = 36, SYMBOL_RIGHT = 37, SYMBOL_SUN = 38,
+            SYMBOL_CLOUD = 39, SYMBOL_RAIN = 40, SYMBOL_SNOW = 41, SYMBOL_STORM = 42;
+    public static final int SYMBOL_CARD_BUSY = 33;
+    public static final int SYMBOL_CARD_CANCEL = 34;
+    public static final int SYMBOL_CARD_ACTION = 35;
+    public static final int SYMBOL_CARD_IN = 32;
+    public static final int SYMBOL_BELL = 7;
+    public static final int SYMBOL_HEADPHONES = 9;
+    public static final int SYMBOL_BOLT = 10;
+    public static final int SYMBOL_PHONE = 11;
 
     /** Marks an item without a running clock. */
     public static final long NO_CLOCK = Long.MIN_VALUE;
@@ -57,6 +95,8 @@ public final class IslandItem {
     final int[] milestones;
     public final long expiresAt;
     public final boolean compactAlert;
+    public final boolean startExpanded;
+    public final int customRank;
     public interface Reply {
         boolean send(String text);
     }
@@ -72,6 +112,12 @@ public final class IslandItem {
     public final Action next;
     /** Battery percentage, ringer mode, or -1. */
     public final int level;
+    /** One of the SYMBOL constants, drawn in place of the kind's default glyph. */
+    public final int symbol;
+    /** In uptimeMillis: when the symbol's own motion, such as a padlock opening, began. */
+    public final long symbolSince;
+    /** The full length of a countdown, for its progress ring, or 0 when it is not known. */
+    public final long span;
 
     private IslandItem(Builder b) {
         id = b.id;
@@ -98,6 +144,8 @@ public final class IslandItem {
         milestones = b.milestones;
         expiresAt = b.expiresAt;
         compactAlert = b.compactAlert;
+        startExpanded = b.startExpanded;
+        customRank = b.customRank;
         reply = b.reply;
         seek = b.seek;
         playing = b.playing;
@@ -109,6 +157,30 @@ public final class IslandItem {
         toggle = b.toggle;
         next = b.next;
         level = b.level;
+        symbol = b.symbol;
+        symbolSince = b.symbolSince;
+        span = b.span;
+    }
+
+    /** Lower comes first. Calls lead, short banners next, then trips, timers, media and the rest. */
+    public static int priority(String kind) {
+        switch (kind) {
+            case CALL: return 0;
+            case ALERT:
+            case RINGER:
+            case CHARGING:
+            case SYSTEM:
+            case LOCK:
+            case HEADPHONES: return 1;
+            case TRIP:
+            case "calendar":
+            case "travel":
+            case NAVIGATION: return 2;
+            case TIMER: return 3;
+            case MEDIA: return 4;
+            case PROGRESS: return 5;
+            default: return 6;
+        }
     }
 
     public boolean hasClock() {
@@ -163,10 +235,12 @@ public final class IslandItem {
     public boolean matchesOngoingNotification(IslandItem previous) {
         if (previous == null || !id.equals(previous.id) || !kind.equals(previous.kind)
                 || !title.equals(previous.title) || !subtitle.equals(previous.subtitle)
+                || artwork != previous.artwork || symbol != previous.symbol || level != previous.level
                 || icon != previous.icon || glyph != previous.glyph || accent != previous.accent
                 || !Objects.equals(openIntent, previous.openIntent)
-                || clockBase != previous.clockBase || countDown != previous.countDown
+                || clockBase != previous.clockBase || countDown != previous.countDown || span != previous.span
                 || !compactTitle.equals(previous.compactTitle) || expiresAt != previous.expiresAt
+                || startExpanded != previous.startExpanded || customRank != previous.customRank
                 || !java.util.Arrays.equals(milestones, previous.milestones)
                 || progress != previous.progress || indeterminate != previous.indeterminate
                 || actions.size() != previous.actions.size()) {
@@ -188,18 +262,26 @@ public final class IslandItem {
         public static final int RESUME = 3;
         public static final int END_CALL = 4;
         public static final int ANSWER = 5;
+        public static final int READ = 6;
 
         public final String label;
         public final int role;
         public final PendingIntent intent;
         public final Runnable run;
         final String command;
+        final java.util.function.BooleanSupplier guard;
 
         public Action(String label, int role, PendingIntent intent, Runnable run) {
             this(label, role, intent, run, null);
         }
 
         public Action(String label, int role, PendingIntent intent, Runnable run, String command) {
+            this(label,role,intent,run,command,null);
+        }
+
+        public Action(String label,int role,PendingIntent intent,Runnable run,String command,
+                      java.util.function.BooleanSupplier guard) {
+            this.guard=guard;
             this.label = label == null ? "" : label;
             this.role = role;
             this.intent = intent;
@@ -240,6 +322,11 @@ public final class IslandItem {
         private int[] milestones;
         private long expiresAt;
         private boolean compactAlert;
+        private boolean startExpanded;
+        private int customRank = -1;
+        public Builder presentation(boolean expanded, int rank, long expiry) {
+            startExpanded = expanded; customRank = rank; expiresAt = expiry; return this;
+        }
         private Reply reply;
         private java.util.function.LongConsumer seek;
         private boolean playing;
@@ -251,6 +338,9 @@ public final class IslandItem {
         private Action toggle;
         private Action next;
         private int level = -1;
+        private int symbol;
+        private long symbolSince;
+        private long span;
 
         public Builder(String id, String kind) {
             this.id = id;
@@ -274,6 +364,14 @@ public final class IslandItem {
         public Builder seek(java.util.function.LongConsumer value) { seek = value; return this; }
         public Builder level(int value) { level = value; return this; }
         public Builder dismiss(Runnable value) { dismiss = value; return this; }
+        public Builder symbol(int value) { symbol = value; return this; }
+        public Builder span(long value) { span = Math.max(0L, value); return this; }
+
+        public Builder symbol(int value, long since) {
+            symbol = value;
+            symbolSince = since;
+            return this;
+        }
 
         public Builder action(Action value) {
             if (value != null) {

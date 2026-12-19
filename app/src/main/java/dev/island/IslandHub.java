@@ -108,7 +108,22 @@ public final class IslandHub {
         if (preview != null) {
             renderer.render(preview, true, 0);
         } else {
-            renderer.render(live, livePresent, waiting);
+            List<IslandItem> tools = Tools.items(livePresent && !live.isEmpty());
+            if (tools.isEmpty()) {
+                renderer.render(live, livePresent, waiting);
+            } else {
+                List<IslandItem> all = new java.util.ArrayList<>(live.size() + tools.size());
+                all.addAll(live);
+                // Each tool goes after every live item of the same or higher priority, so a call or
+                // an alert stays in front and the stopwatch stays ahead of music.
+                for (IslandItem tool : tools) {
+                    int rank = IslandItem.priority(tool.kind);
+                    int at = all.size();
+                    while (at > 0 && IslandItem.priority(all.get(at - 1).kind) > rank) at--;
+                    all.add(at, tool);
+                }
+                renderer.render(all, true, waiting);
+            }
         }
     }
 }

@@ -1,0 +1,36 @@
+<resources>
+    <item type="id" name="customize"/>
+    <item type="id" name="design_tab"/>
+    <item type="id" name="island_tab"/>
+    <item type="id" name="apply_design"/>
+    <item type="id" name="ruler"/>
+    <item type="id" name="silk_preview"/>
+    <color name="porcelain">#F8F7F5</color>
+    <color name="ink">#101010</color>
+    <color name="vermilion">#E52613</color>
+    <color name="secondary">#585554</color>
+    <style name="SilkDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/vermilion</item>
+        <item name="android:windowBackground">@drawable/card</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+        <item name="android:windowMinWidthMajor">58%</item>
+        <item name="android:windowAnimationStyle">@style/SilkSheetMotion</item>
+    </style>
+    <style name="SilkSheetMotion">
+        <item name="android:windowEnterAnimation">@anim/silk_arrive</item>
+        <item name="android:windowExitAnimation">@anim/silk_leave</item>
+    </style>
+    <style name="SilkDialogStill" parent="SilkDialog">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+    <style name="SilkSwitch">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">62dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:drawablePadding">12dp</item>
+        <item name="android:switchPadding">12dp</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+</resources>

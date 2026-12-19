@@ -18,6 +18,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
@@ -43,6 +44,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import dev.island.Compat;
 import dev.island.IslandConfig;
 import dev.island.IslandHub;
 import dev.island.R;
@@ -85,8 +87,9 @@ public final class ReplyComposer extends LinearLayout {
         WindowManager.LayoutParams params = window.getAttributes();
         // A dialog is already inset by the status bar. Reserve only the remaining
         // space occupied by a real pill, including any custom vertical offset.
-        int status = editor.windows.getCurrentWindowMetrics().getWindowInsets()
-                .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout()).top;
+        int status = Compat.WINDOW_METRICS ? editor.windows.getCurrentWindowMetrics().getWindowInsets()
+                .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout()).top
+                : Compat.legacyStatusBar(activity, editor.windows);
         params.y = editor.dp(12) + Math.max(0, IslandHub.replySampleClearance() - status);
         window.setAttributes(params);
         editor.activate();
@@ -103,7 +106,10 @@ public final class ReplyComposer extends LinearLayout {
         setSaveEnabled(false);
         setFilterTouchesWhenObscured(true);
         setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        setImportantForContentCapture(IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        // Android 10 has no public content capture opt-out. The live editor window stays secure.
+        if (Build.VERSION.SDK_INT >= 30) {
+            setImportantForContentCapture(IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        }
 
         header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -250,7 +256,7 @@ public final class ReplyComposer extends LinearLayout {
     }
 
     private int width() {
-        int available = windows.getCurrentWindowMetrics().getBounds().width();
+        int available = Compat.currentBounds(getContext()).width();
         return Math.min(dp(370), Math.max(1, available - dp(24)));
     }
 
@@ -265,8 +271,7 @@ public final class ReplyComposer extends LinearLayout {
         // Use the message's physical top edge, not a second status-bar offset.
         // Clear a camera inside the pill without shifting the entire surface.
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        params.setFitInsetsTypes(WindowInsets.Type.navigationBars());
-        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        Compat.coverCutout(params, true);
         params.y = Math.max(0, Math.round(from.top));
         Rect camera = IslandConfig.cameraCutout(getContext());
         if (camera != null) setPadding(getPaddingLeft(), Math.max(getPaddingTop(),

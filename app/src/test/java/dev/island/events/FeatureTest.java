@@ -6,6 +6,23 @@ import dev.island.PrivacySchedule;
 
 public final class FeatureTest {
     public static void main(String[] args) {
+        for(String sample:new String[]{"Downloading","Uploading","File transfer","Installation","Updating",
+                "Syncing","Exporting","Rendering","Splitting","Extracting","Compressing","Backup","Restoring",
+                "Workout","Countdown"}) assert ProgressSignal.work(sample):sample;
+        assert ProgressSignal.travel("Bus 12 arrives in 6 min");
+        assert ProgressSignal.travel("Flight boarding at gate 3");
+        assert ProgressSignal.travel("Order out for delivery");
+        assert !ProgressSignal.travel("Order number");
+        assert ProgressSignal.percent(-1,100,false)==-1;
+        assert ProgressSignal.percent(3,0,false)==-1;
+        assert ProgressSignal.percent(100,100,true)==-1;
+        assert ProgressSignal.percent(Integer.MAX_VALUE,Integer.MAX_VALUE,false)==100;
+        assert ProgressSignal.percent(65,200,false)==32;
+        for(String state:new String[]{"Paused","Waiting","Cancelled","Failed","Complete"})
+            assert ProgressSignal.state("Transfer "+state).equals(state);
+        assert ProgressSignal.test("progress","a","export, clip",1,2,"progress","a","Export Clip",true,false);
+        assert !ProgressSignal.test("progress","a","export",1,2,"progress","a","Export Clip",true,true);
+        assert !ProgressSignal.test("","a","",0,0,null,"b","",true,true);
         for (AlertStyle style : AlertStyle.values()) {
             assert !style.previews(false);
             assert AlertStyle.from(style.name()) == style;
@@ -25,6 +42,12 @@ public final class FeatureTest {
         System.out.println("App styles, global filters and preview precedence passed");
 
         ReplyGuard guard = new ReplyGuard("a", "test", "one", "Hi", 33);
+        ReplyGuard read = new ReplyGuard("a", "test", "one", "Hi", 33);
+        assert !read.claimAction("a", "test", "one", "Hi", 34, true, true);
+        assert !read.claimAction("a", "test", "one", "Hi", 33, true, false);
+        assert !read.claimAction("a", "test", "one", "Hi", 33, false, true);
+        assert read.claimAction("a", "test", "one", "Hi", 33, true, true);
+        assert !read.claimAction("a", "test", "one", "Hi", 33, true, true);
         assert !guard.claim("b", "test", "one", "Hi", 33, true, true, "ok");
         assert !guard.claim("a", "other", "one", "Hi", 33, true, true, "ok");
         assert !guard.claim("a", "test", "two", "Hi", 33, true, true, "ok");
@@ -135,6 +158,18 @@ public final class FeatureTest {
 
     private static void checkStatus() {
         long t = 10_000_000;
+        assert LiveStatus.turn("Turn right in 300 m") == 1;
+        assert LiveStatus.turn("بائیں مڑیں") == -1;
+        assert LiveStatus.turn("Turn left then turn right") == 0;
+        assert LiveStatus.turn("Right Bank Road") == 0;
+        assert LiveStatus.supported("com.discord", "Voice connected", "", true).kind.equals("voice");
+        assert LiveStatus.supported("chat", "Voice connected", "", true) == null;
+        assert LiveStatus.supported("com.discord", "Voice connected", "", false) == null;
+        assert LiveStatus.supported("com.google.android.youtube", "You are live", "", true).kind.equals("stream");
+        assert LiveStatus.supported("com.sec.android.app.shealth", "3,251 steps today", "", true).compact.equals("3,251");
+        assert LiveStatus.read("USB accessory connected", "", true, true, false, 0, t, t).kind.equals("usb");
+        assert LiveStatus.read("USB accessory connected", "", true, false, false, 0, t, t) == null;
+        assert LiveStatus.read("System update", "Installing", true, true, false, 0, t, t).kind.equals("update");
         assert LiveStatus.read("Wi-Fi hotspot active", "", true, true, false, 0, t, t).kind.equals("hotspot");
         assert LiveStatus.read("Hotspot", "", true, false, false, 0, t, t) == null;
         assert LiveStatus.read("Screen recording", "", true, true, false, 0, t, t).kind.equals("recording");

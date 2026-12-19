@@ -70,7 +70,7 @@ final class ProfileManager {
         field.setSingleLine();
         field.setHint(R.string.profile_name);
         field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
-        new AlertDialog.Builder(activity).setTitle(R.string.profile_save).setView(field)
+        Silk.sheet(activity).setTitle(R.string.profile_save).setView(field)
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.save, (d, i) -> {
                     String name = field.getText().toString().trim();
                     if (name.isEmpty() || profiles.contains(name) || profiles.getAll().size() >= 20) {
@@ -92,14 +92,14 @@ final class ProfileManager {
     }
 
     private void manage(String name) {
-        new AlertDialog.Builder(activity).setTitle(name).setItems(R.array.profile_actions, (dialog, index) -> {
+        Silk.sheet(activity).setTitle(name).setItems(R.array.profile_actions, (dialog, index) -> {
             if (index == 0) {
                 try { confirm(decode(profiles.getString(name, ""))); }
                 catch (IOException | RuntimeException invalid) { toast(R.string.profile_invalid); }
                 return;
             }
             boolean delete = index == 2;
-            new AlertDialog.Builder(activity)
+            Silk.sheet(activity)
                     .setMessage(activity.getString(delete ? R.string.profile_delete_prompt : R.string.profile_overwrite, name))
                     .setPositiveButton(delete ? R.string.profile_delete : R.string.profile_replace, (d, i) -> {
                         if (delete) {
@@ -166,7 +166,7 @@ final class ProfileManager {
         return output.toString();
     }
 
-    private static Map<String,Object> decode(String text) throws IOException {
+    static Map<String,Object> decode(String text) throws IOException {
         Map<String,Object> values = new TreeMap<>();
         boolean format = false, settings = false;
         try (JsonReader json = new JsonReader(new StringReader(text))) {
@@ -214,9 +214,10 @@ final class ProfileManager {
     @SuppressWarnings("unchecked")
     private void confirm(Map<String,Object> values) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
-        new AlertDialog.Builder(activity).setTitle(R.string.profile_apply).setMessage(R.string.profile_confirm)
+        Silk.sheet(activity).setTitle(R.string.profile_apply).setMessage(R.string.profile_confirm)
                 .setNegativeButton(android.R.string.cancel, null).setPositiveButton(R.string.profile_apply_action, (d, i) -> {
                     Samples.stop();
+                    prefs.edit().putBoolean("auto_enabled",false).apply();
                     SharedPreferences.Editor edit = prefs.edit();
                     prefs.getAll().forEach((k, v) -> {
                         if (ProfileSchema.allowed(k, v)) edit.remove(k);
@@ -236,18 +237,21 @@ final class ProfileManager {
         TextView view = new TextView(activity, null, 0, R.style.Body);
         view.setText(text);
         card.addView(view);
+        if (text == R.string.profiles_empty) Silk.enter(view);
     }
 
     private void heading(int text) {
         TextView view = new TextView(activity, null, 0, R.style.SectionTitle);
         view.setText(text);
         view.setAccessibilityHeading(true);
+        view.setTextColor(Silk.LINK);
         card.addView(view);
     }
 
     private void button(String label, Runnable action) {
         Button button = new Button(activity, null, 0, R.style.AccessButton);
         button.setText(label);
+        Silk.press(button);
         button.setOnClickListener(v -> action.run());
         card.addView(button);
     }

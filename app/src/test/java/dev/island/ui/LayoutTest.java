@@ -42,6 +42,7 @@ public final class LayoutTest {
                 }
             }
         }
+        checkActivitySizes();
         checkAutoFit();
         for (float density : new float[]{1, 1.5f, 2.75f, 4}) {
             for (int h : new int[]{22, 24, 26, 28, 48, 95}) {
@@ -81,12 +82,20 @@ public final class LayoutTest {
         for (boolean mic : new boolean[] {false, true}) {
             for (boolean phone : new boolean[] {false, true}) {
                 for (boolean mute : new boolean[] {false, true}) {
-                    assert PrivacyDot.choose(mic, phone, mute, true) == PrivacyDot.CAMERA;
                     int expected = !mute && (mic || phone) ? PrivacyDot.MIC : PrivacyDot.NONE;
+                    assert PrivacyDot.choose(mic, phone, mute, true) == (PrivacyDot.CAMERA | expected);
                     assert PrivacyDot.choose(mic, phone, mute, false) == expected;
                 }
             }
         }
+        for (float density : new float[] {1f, 1.5f, 2.75f, 4f}) {
+            float r = 3.4f * density;
+            float x = PrivacyDot.timerAnchor(200f, r, density);
+            assert Math.abs(200f - x - r - 5f * density) < .001f;
+        }
+        assert PrivacyDot.travelY(16, 33, 0, 7) == 16;
+        assert PrivacyDot.travelY(16, 33, .5f, 7) == 7;
+        assert PrivacyDot.travelY(16, 33, 1, 7) == 33;
         assert PrivacyDot.position(110, 180, 0, 0, 7) == 145;
         assert PrivacyDot.position(110, 180, 135, 155, 7) == 162;
         assert PrivacyDot.position(110, 180, 150, 178, 7) == 143;
@@ -331,5 +340,40 @@ public final class LayoutTest {
             assert hole == 0 || (m.waveX + m.waveWidth <= hl || m.waveX >= hr);
         }
         System.out.println("50,000 compact music layouts passed, shifted = " + shifted);
+    }
+
+    private static void checkActivitySizes() {
+        for (int hole : new int[]{0, 12, 24, 36, 50, 80, 106}) {
+            IslandWidths w = new IslandWidths(360, hole);
+            for (IslandWidths.Range range : new IslandWidths.Range[]{w.compact, w.banner, w.music}) {
+                assert range.adjusted(-1, range.widthAt(1)) == range.min;
+                assert range.adjusted(0, range.min) == range.auto;
+                assert range.adjusted(1, range.auto) == range.fineMin;
+                assert range.adjusted(9999, range.auto) == range.max;
+                if (range != w.music || hole == 0) assert range.fineMin < range.min;
+                for (float width : new float[]{range.fineMin, range.auto, range.max}) {
+                    for (float height : new float[]{20, 26, 33, 52}) {
+                        for (int start = -hole; start <= width; start++) {
+                            float end = start + hole;
+                            float s = PillBounds.activityScale(Math.min(1, height / 33), 0, width,
+                                    start, end, range == w.banner, range == w.music);
+                            assert s > 0 && s <= 1;
+                            if (range == w.music) {
+                                PillBounds.Music m = new PillBounds.Music(0, width, height, s, start, end, true);
+                                assert Float.isFinite(m.dotX + m.waveX + m.artX);
+                            } else if (range == w.compact) {
+                                PillBounds.Alert a = new PillBounds.Alert(0, width, s, start, end);
+                                assert a.titleRight - a.titleLeft >= 23 * s;
+                                assert a.dotX + 16 * s <= a.titleRight && a.iconX + 23 * s <= width;
+                            } else {
+                                PillBounds.Banner b = new PillBounds.Banner(0, width, s, start, end, 75 * s);
+                                assert b.right - b.left >= 88 * s;
+                                assert hole == 0 || b.right - 75 * s >= end || b.right <= start;
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

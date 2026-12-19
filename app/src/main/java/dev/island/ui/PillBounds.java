@@ -22,11 +22,34 @@ final class PillBounds {
         return before >= left ? before : Float.NaN;
     }
 
+    /** Leave room for a clock with both sensors, or a battery and its percentage.
+     * A camera can split the capsule into two usable segments. */
+    static float activityScale(float unit, float left, float right, float holeLeft, float holeRight,
+                               boolean banner, boolean music) {
+        float width = right - left;
+        float budget = banner ? 136f : music ? 70f : 100f;
+        if (holeRight <= holeLeft || holeLeft >= right || holeRight <= left) {
+            return Math.min(unit, width / budget);
+        }
+        float before = Math.max(0, holeLeft - left), after = Math.max(0, right - holeRight);
+        float oneSide = Math.max(before, after) / (budget + 6f);
+        float split = banner ? Math.min(before / 66f, after / 98f)
+                : music ? Math.min(before / 36f, after / 42f)
+                : Math.min(before / 38f, after / 65f);
+        return Math.min(unit, Math.max(oneSide, split));
+    }
+
     /** Compute once per layer layout, so a narrow pill can fit both icons on one side. */
     static final class Music {
-        final float artX, artSize, waveX, waveWidth;
+        final float artX, artSize, waveX, waveWidth, dotX;
 
         Music(float left, float right, float height, float scale, float holeLeft, float holeRight) {
+            this(left, right, height, scale, holeLeft, holeRight, false);
+        }
+
+        Music(float left, float right, float height, float scale, float holeLeft, float holeRight,
+              boolean reserveDot) {
+            float dot = Float.NaN;
             float edge = 5f * scale, gap = 3f * scale;
             float inset = (height - 23f * scale) / 2f + 2.5f * scale;
             float art = Float.NaN, bars = Float.NaN, size = 0, wave = 0;
@@ -42,8 +65,13 @@ final class PillBounds {
                 if (Float.isNaN(art)) continue;
                 bars = iconStart(right - padding - wave, wave, art + size + gap, right - edge,
                         holeLeft, holeRight, gap, false);
-                if (!Float.isNaN(bars)) break;
+                if (Float.isNaN(bars)) continue;
+                if (!reserveDot) break;
+                dot = PrivacyDot.position(art + size + 6f * scale, bars - 6f * scale,
+                        holeLeft, holeRight, 6f * scale);
+                if (!Float.isNaN(dot)) break;
             }
+            dotX = dot;
             artX = art;
             artSize = size;
             waveX = bars;

@@ -41,7 +41,7 @@
     <string name="open_to_reply">Open the app to reply</string>
     <string name="intro">Notifications, music and live activities around your camera.</string>
     <string name="enable_island">Enable Andronymic</string>
-    <string name="show_idle">Keep the idle pill visible</string>
+    <string name="show_idle">Show when idle</string>
     <string name="using_island">Using the island</string>
     <string name="gestures">Tap the island to open the app. Touch and hold, or pull it down, for details and controls. Swipe sideways to switch activities. Swipe up or tap outside to close it.</string>
     <string name="try_sample">Try sample activities</string>
@@ -75,7 +75,7 @@
     <string name="privacy_description">%1$s %2$s</string>
     <string name="privacy_hidden">Content hidden</string>
     <string name="privacy_off">Off</string>
-    <string name="indicators_help">Orange indicates microphone activity or an unmuted phone call. Green takes priority when a camera is busy. Andronymic never opens either sensor.</string>
+    <string name="indicators_help">Orange indicates microphone activity or an unmuted phone call. Green indicates camera use. During an ongoing call, both indicators can appear together. Andronymic never opens either sensor.</string>
     <string name="exclude_title">Exclude from Andronymic</string>
     <string name="excluded_label">Excluded from Andronymic</string>
     <string name="reply_window">Andronymic reply</string>
@@ -92,7 +92,7 @@
     <string name="hint_listen">Notification access lets Andronymic read your notifications for messages, music and live activities. They stay on this phone.</string>
     <string name="action_draw">In Settings, select Andronymic and turn it on. Then come back here.</string>
     <string name="action_listen">Choose Andronymic, allow access and return here.</string>
-    <string name="manage_access">Manage permissions</string>
+    <string name="manage_access">Permissions</string>
     <string name="hide_access">Hide permissions</string>
     <string name="optional_alerts">Allow recovery alerts (optional)</string>
     <string name="alerts_help">Get an alert if Android pauses the island.</string>
@@ -100,10 +100,12 @@
     <string name="state_hidden">Ready. The island appears when an activity starts.</string>
     <string name="use_access">Enable Accessibility to try the preview.</string>
     <item name="settings_page" type="id"/>
+    <item name="settings_search" type="id"/>
     <string name="test_haptics">Test haptics</string>
     <string name="width_auto">Auto · %1$d%%</string>
     <string name="width_manual">%1$d%%  ↺</string>
     <string name="excluded_count">Excluded apps · %1$d ›</string>
     <string name="privacy_tile">Andronymic privacy</string>
     <string name="sharing_private">Privacy mode is on. Turn it off in Customize Andronymic or Quick Settings.</string>
+    <string name="state_yielding">Andronymic Advanced is also on, so this copy stays hidden and only one island shows. Turn Advanced off in Accessibility settings to use this one.</string>
 </resources>

@@ -10,7 +10,7 @@ android {
     targetProjectPath ':app'
 
     defaultConfig {
-        minSdk 31
+        minSdk 29
         targetSdk 37
         testInstrumentationRunner 'dev.island.fixture.IslandSmoke'
     }

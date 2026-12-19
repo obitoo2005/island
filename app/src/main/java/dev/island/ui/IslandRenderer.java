@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 
+import dev.island.Compat;
 import dev.island.IslandHub;
 import dev.island.IslandFit;
 import dev.island.IslandWidths;
@@ -74,7 +75,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private final Runnable retryWindow = this::update;
     private int retries;
     private float density;
-    private final int slop;
+    private int slop;
     private final HashSet<String> known = new HashSet<>();
     private final Runnable longPress = this::onLongPress;
 
@@ -86,6 +87,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     /** Where the expanded island's touch window may reach, clear of system gesture edges. */
     private final Rect shield = new Rect();
     private boolean canvasAttached;
+    private boolean parked;
+    /** Where Android really put the overlay windows. Read on the touch thread too. */
+    private final OverlayOrigin origin = new OverlayOrigin();
     private boolean touchAttached;
     private boolean closed;
     private List<IslandItem> items = Collections.emptyList();
@@ -109,6 +113,17 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private final FocusHistory focus = new FocusHistory();
     private final Runnable closePanel = this::collapse;
     private boolean privateMode;
+    private final LockMotif lock = new LockMotif();
+    private List<IslandItem> lastNext = Collections.emptyList();
+    private boolean lastPresent;
+    private int lastWaiting;
+    private final Runnable endUnlock = () -> render(lastNext, lastPresent, lastWaiting);
+    /** Settings for the padlock on the lock screen and the unlock motif. */
+    public static final String LOCK_PADLOCK = "lock_padlock";
+    public static final String UNLOCK_MOTIF = "unlock_motif";
+    public static final String UNLOCK_LENGTH = "unlock_length";
+    /** Short, standard and long unlock motifs, in milliseconds. */
+    static final int[] UNLOCK_LENGTHS = {600, 900, 1400};
     private boolean scrubbing;
     private boolean tracking;
     private IslandItem downItem;
@@ -126,11 +141,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         } else if ("output".equals(key) || "media_actions".equals(key)) {
             refreshConfiguration();
             IslandHub.refreshSamples();
-        } else if (IslandConfig.geometry(key) || "landscape".equals(key) || "fullscreen".equals(key)
+        } else if (IslandConfig.geometry(key) || IslandConfig.lockGeometry(key)
+                || "landscape".equals(key) || "fullscreen".equals(key)
                 || key != null && key.startsWith("look_")) refreshConfiguration();
         else if ("auto_close".equals(key)) scheduleClose();
         else if ("privacy_dots".equals(key) || "mic_square".equals(key) || "stack".equals(key) || "activity_switcher".equals(key)
                 || "lockscreen".equals(key) || "enabled".equals(key) || "idle".equals(key)) IslandHub.refresh();
+        else if (dev.island.Tools.IDLE.equals(key) || "tap".equals(key)) syncTouch();
     }
     private boolean swiping;
     private boolean longFired;
@@ -147,14 +164,26 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         haptics = new Haptics(service);
         sensors = new SensorIndicators(service, main, IslandHub::refresh);
         canvas = new IslandView(service, this);
-        canvas.setOnApplyWindowInsetsListener((v, insets) -> {
-            boolean hiddenBars = !insets.isVisible(WindowInsets.Type.statusBars());
-            if (hiddenBars != fullscreen) {
-                fullscreen = hiddenBars;
-                main.post(this::update);
-            }
-            return insets;
-        });
+        canvas.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> main.post(this::checkOrigin));
+        if (Compat.WINDOW_METRICS) {
+            canvas.setOnApplyWindowInsetsListener((v, insets) -> {
+                boolean hiddenBars = !insets.isVisible(WindowInsets.Type.statusBars());
+                if (hiddenBars != fullscreen) {
+                    fullscreen = hiddenBars;
+                    main.post(this::update);
+                }
+                return insets;
+            });
+        } else {
+            // Android 10 reports the status bar state of the app in front to every window.
+            canvas.setOnSystemUiVisibilityChangeListener(visibility -> {
+                boolean hiddenBars = (visibility & View.SYSTEM_UI_FLAG_FULLSCREEN) != 0;
+                if (hiddenBars != fullscreen) {
+                    fullscreen = hiddenBars;
+                    main.post(this::update);
+                }
+            });
+        }
         touch = new Touch(service);
         touchThread = new HandlerThread("island-touch", Process.THREAD_PRIORITY_DISPLAY);
         touchThread.start();
@@ -191,8 +220,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         params.gravity = Gravity.TOP | Gravity.LEFT;
         params.x = 0;
         params.y = 0;
-        params.setFitInsetsTypes(0);
-        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        Compat.coverCutout(params, false);
         params.setTitle(title);
     }
 
@@ -203,13 +231,37 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         if (closed) {
             return;
         }
-        boolean enabled = preferences.getBoolean("enabled", false);
+        // With both builds on, only the Advanced build draws, so one island shows.
+        boolean enabled = preferences.getBoolean("enabled", false) && !dev.island.Editions.yielding(context);
         boolean awake = context.getSystemService(android.os.PowerManager.class).isInteractive();
-        boolean locked = !IslandConfig.unlocked(context);
+        android.app.KeyguardManager guard = context.getSystemService(android.app.KeyguardManager.class);
+        boolean keyguard = guard != null && guard.isKeyguardLocked();
+        boolean locked = guard == null || keyguard || guard.isDeviceLocked();
+        lastNext = next == null ? Collections.emptyList() : next;
+        lastPresent = isPresent;
+        lastWaiting = waiting;
+        // Listener updates and the screen receiver run in either order. Sample power
+        // once per render so a delayed OFF cannot cancel a newer wake or unlock.
+        parked = !awake && canvasAttached && enabled && preferences.getBoolean("lockscreen", false)
+                && !IslandConfig.privateSharing(context);
+        if (!awake) {
+            dev.island.events.LifecycleTrace.sleep();
+            lock.screenOff(keyguard);
+            main.removeCallbacks(endUnlock);
+        } else {
+            lock.observe(true, keyguard);
+            if (lock.readyToUnlock(true, locked)) beginUnlock();
+        }
+        boolean showedUnlocked = present && !privateMode && mode != IslandView.HIDDEN;
+        boolean wasPrivate = privateMode;
         boolean anonymous = enabled && awake && locked && preferences.getBoolean("lockscreen", false);
         // Accessibility alone can show the idle pill and sensor status.
+        boolean wasPresent = present;
         present = enabled && awake && (anonymous || !locked) && !IslandConfig.privateSharing(context);
-        if (!present || anonymous != privateMode || (!isPresent && !items.isEmpty())) {
+        if (present != wasPresent) dev.island.events.LifecycleTrace.present(
+                present ? "renderer: shown" : "renderer: hidden", present);
+        boolean leavingLock = wasPrivate || items.size() == 1 && IslandItem.LOCK.equals(items.get(0).kind);
+        if (!present || anonymous != privateMode || (!isPresent && !items.isEmpty() && !leavingLock)) {
             cancelGesture();
             main.removeCallbacks(closePanel);
             focus.reset();
@@ -218,13 +270,30 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             pinnedId = null;
             cancelPendingTap();
             expanded = false;
-            canvas.blank();
-            removeWindows();
+            if (!present) {
+                // A real screen-off, opt-out or privacy pause still clears immediately.
+                if (canvasAttached || wasPresent) canvas.blank();
+                if (parked) {
+                    removeTouch();
+                    canvas.setVisibility(android.view.View.INVISIBLE);
+                } else removeWindows();
+            } else if (anonymous || !leavingLock) {
+                // Drop private layers synchronously, without detaching the safe background
+                // or taking the opacity spring through HIDDEN on the way to the padlock.
+                removeTouch();
+                canvas.clearContent();
+            }
         }
         privateMode = anonymous;
         if ((!present || privateMode || !isPresent) && composer != null) composer.close();
         IslandItem old = primary();
         items = next == null || privateMode || !present || !isPresent ? Collections.emptyList() : next;
+        if (privateMode && !wasPrivate) {
+            main.removeCallbacks(endUnlock);
+            dev.island.events.LifecycleTrace.expect(false);
+            lock.enterLocked(showedUnlocked, android.os.SystemClock.uptimeMillis());
+        }
+        items = withLockMotif(items);
         waitingAlerts = items.isEmpty() ? 0 : waiting;
         String arrived = null;
         String playing = null;
@@ -289,6 +358,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 focus.clear();
             }
         }
+        if (primary() != null && primary().startExpanded && (old == null || !old.id.equals(primary().id))) expanded = true;
         if (pendingTap != null && !pendingTap.sameOpen(primary())) cancelPendingTap();
         if (!expanded) main.removeCallbacks(closePanel);
         if (tracking && !sameTouchTarget()) {
@@ -300,11 +370,85 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private static boolean temporary(IslandItem item) {
         return IslandItem.ALERT.equals(item.kind) || IslandItem.RINGER.equals(item.kind)
-                || IslandItem.CHARGING.equals(item.kind) || IslandItem.HEADPHONES.equals(item.kind);
+                || IslandItem.CHARGING.equals(item.kind) || IslandItem.HEADPHONES.equals(item.kind)
+                || IslandItem.SYSTEM.equals(item.kind) || IslandItem.LOCK.equals(item.kind);
+    }
+
+    // ---------------------------------------------------------------- lock and unlock
+
+    private boolean keyguardLocked() {
+        android.app.KeyguardManager guard = context.getSystemService(android.app.KeyguardManager.class);
+        return guard != null && guard.isKeyguardLocked();
+    }
+
+    /**
+     * Android reported that the user is present, which it sends once the keyguard has gone. Only
+     * then may the island show that the device unlocked.
+     */
+    public boolean userPresent() {
+        if (closed) return false;
+        lock.observe(context.getSystemService(android.os.PowerManager.class).isInteractive(), keyguardLocked());
+        return lock.requestUnlock();
+    }
+
+    private void beginUnlock() {
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean enabled = preferences.getBoolean("enabled", false) && !dev.island.Editions.yielding(context)
+                && preferences.getBoolean(UNLOCK_MOTIF, true) && !IslandConfig.privateSharing(context);
+        int length = preferences.getInt(UNLOCK_LENGTH, 1);
+        int duration = UNLOCK_LENGTHS[Math.max(0, Math.min(UNLOCK_LENGTHS.length - 1, length))];
+        int method = enabled ? UnlockMethod.take(context, now) : 0;
+        if (lock.userPresent(now, duration, enabled, method)) {
+            dev.island.events.LifecycleTrace.expect(true);
+            main.removeCallbacks(endUnlock);
+            main.postAtTime(endUnlock, lock.unlockUntil());
+        }
+    }
+
+    /** Puts the padlock or the unlock motif in front of the live items, when either is due. */
+    private List<IslandItem> withLockMotif(List<IslandItem> live) {
+        long now = android.os.SystemClock.uptimeMillis();
+        int state = present ? lock.state(privateMode, preferences.getBoolean(LOCK_PADLOCK, true), now)
+                : LockMotif.NONE;
+        if (state == LockMotif.LOCKED) {
+            return Collections.singletonList(new IslandItem.Builder("lock:padlock", IslandItem.LOCK)
+                    .title(context.getString(R.string.lock_locked))
+                    .compactTitle("")
+                    .level(IslandView.LOCK_CLOSING)
+                    .symbol(Glyphs.LOCK, lock.lockedSince(now))
+                    .build());
+        }
+        if (state != LockMotif.UNLOCKING) return live;
+        if (!live.isEmpty() && IslandItem.CALL.equals(live.get(0).kind) || hasAlert(live)) {
+            // A call needs the island at once. Alerts are never replayed on unlock, so any
+            // alert here arrived during the motif and should not wait behind it.
+            lock.cancelUnlock();
+            main.removeCallbacks(endUnlock);
+            return live;
+        }
+        int method = lock.method();
+        java.util.ArrayList<IslandItem> shown = new java.util.ArrayList<>(live.size() + 1);
+        shown.add(new IslandItem.Builder("lock:unlock", IslandItem.LOCK)
+                .title(context.getString(R.string.lock_unlocked))
+                .compactTitle("")
+                .level(IslandView.LOCK_OPENING)
+                .symbol(method == 0 ? Glyphs.LOCK : method, lock.unlockSince())
+                .build());
+        shown.addAll(live);
+        return shown;
+    }
+
+    private static boolean hasAlert(List<IslandItem> live) {
+        for (IslandItem item : live) if (IslandItem.ALERT.equals(item.kind)) return true;
+        return false;
     }
 
     private boolean sameTouchTarget() {
         IslandItem current = onBubble ? secondaryFor(primary()) : primary();
+        if (downItem == null && current == null) {
+            // The idle pill, which takes touches only for its tools card.
+            return downMode == IslandView.IDLE && mode == IslandView.IDLE && idleTools();
+        }
         if (downItem == null || !downItem.sameTarget(current)) return false;
         if (longFired) return true;
         if (downMode != mode) return false;
@@ -382,7 +526,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private void update() {
         if (closed) return;
-        int behavior = fullscreen ? preferences.getInt("fullscreen", 0) : 0;
+        // Keyguard hides the status bar transiently as notifications change.
+        // Fullscreen app policy must not detach an opted-in anonymous lock surface.
+        IslandItem primary = primary();
+        boolean lockSurface = privateMode || primary != null && IslandItem.LOCK.equals(primary.kind);
+        int behavior = fullscreen && !lockSurface ? preferences.getInt("fullscreen", 0) : 0;
         watchingInsets = present && orientationAllowed && !privateMode && behavior != 0;
         if (composer != null && (behavior == 2 || !orientationAllowed)) composer.close();
         if (composer != null) return;
@@ -390,8 +538,13 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         sensors.setWatching(visible && preferences.getBoolean("privacy_dots", true));
         int dot = sensors.current();
         boolean square = preferences.getBoolean("mic_square", false);
+        // Only a timed call has room for both dots. Keep camera priority elsewhere,
+        // including in the spoken description of the visible indicator.
+        if ((dot & PrivacyDot.CAMERA) != 0 && (primary == null
+                || !IslandItem.CALL.equals(primary.kind) || !primary.hasClock())) {
+            dot = PrivacyDot.CAMERA;
+        }
         canvas.setIndicator(dot, square);
-        IslandItem primary = primary();
         if (welcome != null && (!visible || primary != null)) {
             welcome.cancel();
             return;
@@ -405,7 +558,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         } else if (expanded || (IslandItem.ALERT.equals(primary.kind) && !primary.compactAlert)) {
             // A new notification shows as an expanded card, like a banner in the island.
             next = IslandView.EXPANDED;
-        } else if (IslandItem.CHARGING.equals(primary.kind) || IslandItem.HEADPHONES.equals(primary.kind)) {
+        } else if (IslandItem.CHARGING.equals(primary.kind) || IslandItem.HEADPHONES.equals(primary.kind)
+                || IslandItem.SYSTEM.equals(primary.kind)) {
             next = IslandView.WIDE;
         } else {
             next = IslandView.COMPACT;
@@ -428,13 +582,18 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             removeTouch();
             return;
         }
-        if (next == IslandView.HIDDEN && (!present || !canvasAttached)) {
-            // Screen off or locked: no one is watching, so drop the windows immediately.
+        if (next == IslandView.HIDDEN && !present) {
+            // render() already scrubbed the scene and removed the touch window.
+            return;
+        }
+        if (next == IslandView.HIDDEN && !canvasAttached) {
             canvas.setScene(null, IslandView.HIDDEN, null);
             removeWindows();
             return;
         }
+        canvas.setLockedIdle(privateMode && next == IslandView.IDLE);
         canvas.setScene(primary, next, next == IslandView.EXPANDED ? null : secondary);
+        if (next != IslandView.HIDDEN) canvas.setVisibility(android.view.View.VISIBLE);
         if (!canvasAttached && next != IslandView.HIDDEN) {
             canvasParams.height = Math.max(canvas.maximumHeight(), canvas.requiredHeight());
             try {
@@ -532,13 +691,45 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     @Override
     public void onSettled() {
+        if (parked) return;
         if (canvas.mode() == IslandView.HIDDEN && !watchingInsets) {
             removeWindows();
+            return;
         }
+        checkOrigin();
+    }
+
+    /**
+     * Both windows ask for the top left corner of the display. A few vendor builds still move
+     * overlays below the status bar, which made the pill unreachable from the camera however far
+     * it was moved up. Measure where the canvas really is, ask once more with the difference
+     * undone, and draw around anything that remains, so the drawing and the touch target keep
+     * sharing screen coordinates.
+     */
+    private void checkOrigin() {
+        if (closed || !canvasAttached || !canvas.isAttachedToWindow()) return;
+        int[] at = new int[2];
+        canvas.getLocationOnScreen(at);
+        boolean again;
+        synchronized (origin) {
+            again = origin.observe(at[1], canvasParams.y);
+            if (again) canvasParams.y = origin.request(0);
+        }
+        if (again) {
+            relayout(canvas, canvasParams);
+            requestedTouch.setEmpty();
+            placedTouch.setEmpty();
+            syncTouch();
+            return;
+        }
+        canvas.setOrigin(origin.residual());
     }
 
     private void syncTouch() {
-        if (privateMode || mode == IslandView.HIDDEN || mode == IslandView.IDLE || !canvasAttached) {
+        IslandItem shown = primary();
+        if (privateMode || mode == IslandView.HIDDEN || !canvasAttached
+                || shown != null && IslandItem.LOCK.equals(shown.kind)
+                || mode == IslandView.IDLE && !idleTools()) {
             removeTouch();
             return;
         }
@@ -579,7 +770,9 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     /** Runs on the touch thread. */
     private void placeTouch(int request, Rect target) {
         touchParams.x = target.left;
-        touchParams.y = target.top;
+        synchronized (origin) {
+            touchParams.y = origin.request(target.top);
+        }
         touchParams.width = target.width();
         touchParams.height = target.height();
         try {
@@ -661,27 +854,40 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private void measure() {
         Resources resources = context.getResources();
         density = resources.getDisplayMetrics().density;
-        WindowMetrics maximum = windows.getMaximumWindowMetrics();
-        Rect bounds = maximum.getBounds();
+        slop = ViewConfiguration.get(context).getScaledTouchSlop();
+        synchronized (origin) {
+            origin.remeasure();
+        }
+        Rect bounds = Compat.maximumBounds(windows);
         int screenWidth = bounds.width();
         orientationAllowed = bounds.height() >= screenWidth || preferences.getBoolean("landscape", false);
         if (!canvasAttached) fullscreen = false;
 
         int status = 0;
-        try {
-            status = maximum.getWindowInsets()
-                    .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top;
-        } catch (RuntimeException ignored) {
-            // Some builds do not report insets for maximum metrics.
-        }
         Insets edges = Insets.NONE;
-        try {
-            WindowInsets insets = maximum.getWindowInsets();
-            edges = Insets.max(insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()),
-                    Insets.max(insets.getInsets(WindowInsets.Type.systemGestures()),
-                            insets.getInsets(WindowInsets.Type.mandatorySystemGestures())));
-        } catch (RuntimeException ignored) {
-            // Fall back to the minimum margins below.
+        if (Compat.WINDOW_METRICS) {
+            WindowMetrics maximum = windows.getMaximumWindowMetrics();
+            try {
+                status = maximum.getWindowInsets()
+                        .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top;
+            } catch (RuntimeException ignored) {
+                // Some builds do not report insets for maximum metrics.
+            }
+            try {
+                WindowInsets insets = maximum.getWindowInsets();
+                edges = Insets.max(insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()),
+                        Insets.max(insets.getInsets(WindowInsets.Type.systemGestures()),
+                                insets.getInsets(WindowInsets.Type.mandatorySystemGestures())));
+            } catch (RuntimeException ignored) {
+                // Fall back to the minimum margins below.
+            }
+        } else {
+            try {
+                status = Compat.legacyStatusBar(context, windows);
+                edges = Compat.legacyNavigation(context, windows);
+            } catch (RuntimeException ignored) {
+                // Fall back to the minimum margins below.
+            }
         }
         int reserve = Math.round(24f * density);
         shield.set(Math.max(reserve, edges.left), 0, screenWidth - Math.max(reserve, edges.right),
@@ -704,19 +910,22 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private IslandView.Metrics measureLayout(int screenWidth, int status, Rect hole,
                                             IslandWidths widths, boolean classic) {
-        Rect bounds = windows.getMaximumWindowMetrics().getBounds();
+        Rect bounds = Compat.maximumBounds(windows);
         float shortSide = (float) Math.floor(Math.min(screenWidth, bounds.height()) / density);
         IslandFit fit = new IslandFit(shortSide, status / density,
                 hole == null ? 0 : hole.width() / density, hole == null ? 0 : hole.top / density,
                 hole == null ? 0 : hole.height() / density,
                 classic ? 0 : IslandConfig.offset(preferences, "shape_h", -8, 14),
-                IslandConfig.offset(preferences, "shape_y", -16, 32), preferences.getInt(IslandConfig.PRESET, 0),
-                hole == null ? .5f : hole.exactCenterX() / screenWidth);
+                IslandConfig.position(preferences, "shape_y", -16, 32), preferences.getInt(IslandConfig.PRESET, 0),
+                hole == null ? .5f : hole.exactCenterX() / screenWidth,
+                preferences.getInt(IslandConfig.CAMERA, IslandFit.CAMERA_AUTO));
         if (fit.below) hole = null;
         float h = fit.height * density;
+        // Both windows share this top edge, so the touch target follows every manual offset.
         float top = fit.top * density;
+        float limit = IslandFit.horizontalLimit(shortSide);
         float cx = (hole == null ? screenWidth / 2f : hole.exactCenterX())
-                + IslandConfig.offset(preferences, "shape_x", -48, 48) * density;
+                + Math.max(-limit, Math.min(limit, IslandConfig.position(preferences, "shape_x", -48, 48))) * density;
         // A smaller idle pill must not shrink text and touch targets in the expanded player.
         float s = Math.min(density, Math.min(screenWidth, bounds.height()) / 320f);
         IslandView.Metrics next = new IslandView.Metrics();
@@ -725,16 +934,28 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.headerInset = hole == null ? 0f : Math.max(0f,
                 Math.min(28f * density, hole.bottom + 4f * density - top - 18f * s));
         next.s = s;
+        next.density = density;
         next.cardScale = PillBounds.cardScale(s);
         next.typeScale = PillBounds.typeScale(context.getResources().getConfiguration().fontScale);
         next.speed = preferences.getInt("look_speed", 1);
         next.bounce = preferences.getInt("look_bounce", 2);
+        next.reduced = preferences.getBoolean(dev.island.MotionStyle.REDUCE, false);
+        next.material = Math.max(0, Math.min(Material.COUNT - 1, preferences.getInt(Material.KEY, Material.OLED)));
         next.glow = preferences.getBoolean("look_glow", false);
         next.shadow = preferences.getBoolean("look_shadow", false);
         next.tint = preferences.getBoolean("look_tint", true);
         next.rounding = preferences.getInt("look_corners", 2);
+        next.playerStyle = preferences.getInt("look_player", 0);
+        next.waveStyle = preferences.getInt("look_wave", 0);
+        next.lyricOffset = preferences.getInt("look_lyric_offset", 0);
+        next.artFade = preferences.getBoolean("look_art_fade", false);
+        next.looks = dev.island.events.LiveLook.load(preferences);
+        next.vinyl = preferences.getBoolean("look_vinyl", false);
+        next.lyricsFolder = dev.island.events.LyricsStore.folder(preferences);
         next.economy = preferences.getBoolean("look_economy", false)
                 || context.getSystemService(android.os.PowerManager.class).isPowerSaveMode();
+        next.networkRate = dev.island.Advanced.BUILD && !next.economy
+                && preferences.getBoolean("look_network_rate", false);
         next.compactScale = Math.min(s, h / 33f);
         next.cx = cx;
         next.top = top;
@@ -743,9 +964,35 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         next.cutoutLeft = hole == null ? 0f : hole.left;
         next.cutoutRight = hole == null ? 0f : hole.right;
         next.idleW = density * IslandConfig.width(preferences, widths.idle);
-        next.musicW = density * IslandConfig.width(preferences, widths.music);
+        next.musicW = density * IslandConfig.activityWidth(preferences, widths.music);
         next.compactW = density * (classic ? widths.compact.auto : IslandConfig.width(preferences, widths.compact));
+        next.lockWidthSet = preferences.contains(IslandConfig.LOCK_WIDTH + IslandConfig.FINE);
+        next.lockW = density * IslandConfig.lockDimension(preferences, IslandConfig.LOCK_WIDTH,
+                next.compactW / density, Math.max(64, widths.idle.min), widths.compact.max);
+        next.lockH = density * IslandConfig.lockDimension(preferences, IslandConfig.LOCK_HEIGHT,
+                h / density, 22, 64);
         next.wideW = density * (classic ? widths.banner.auto : IslandConfig.width(preferences, widths.banner));
+        // Compute lock defaults above from the original, percentage-based card size.
+        // Music keeps its own width even when the manual card controls are disabled.
+        boolean manual = preferences.getBoolean(IslandConfig.CUSTOM_CARDS, false);
+        next.activityH = manual && preferences.contains(IslandConfig.COMPACT_HEIGHT + IslandConfig.FINE) ? density * IslandConfig.activityHeight(preferences,
+                IslandConfig.COMPACT_HEIGHT, h / density) : h;
+        next.bannerH = manual && preferences.contains(IslandConfig.BANNER_HEIGHT + IslandConfig.FINE) ? density * IslandConfig.activityHeight(preferences,
+                IslandConfig.BANNER_HEIGHT, h / density) : h;
+        if (manual) {
+            next.compactW = density * IslandConfig.activityWidth(preferences, widths.compact);
+            next.wideW = density * IslandConfig.activityWidth(preferences, widths.banner);
+        }
+        next.customCompact = manual && (next.activityH != h
+                || preferences.getInt(widths.compact.key + IslandConfig.FINE, 0) > 0);
+        next.customBanner = manual && (next.bannerH != h
+                || preferences.getInt(widths.banner.key + IslandConfig.FINE, 0) > 0);
+        next.customMusic = next.activityH != h || preferences.getInt(widths.music.key + IslandConfig.FINE, 0) > 0;
+        if (hole != null) {
+            float shift = IslandConfig.position(preferences, "shape_y", -16, 32) * density;
+            next.lensCenter = hole.exactCenterY();
+            next.verticalShift = shift;
+        }
         next.playerW = density * IslandConfig.width(preferences, widths.player);
         next.player = new PlayerLayout(shortSide, s, next.playerW,
                 hole == null ? 0f : hole.bottom + 4f * density - top,
@@ -893,7 +1140,21 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
     }
 
+    /** The idle pill takes touches only when the user turned on its tools card. */
+    private boolean idleTools() {
+        return (preferences.getBoolean(dev.island.Tools.IDLE, false) || preferences.getInt("tap",0)>=5) && present && !privateMode
+                && IslandConfig.unlocked(context) && !IslandConfig.privateSharing(context);
+    }
+
     private void tap(float x, float y) {
+        if (mode == IslandView.IDLE) {
+            if (!idleTools() || !items.isEmpty()) return;
+            if (panel(preferences.getInt("tap",0))) return;
+            dev.island.Tools.showCard(context);
+            int at = indexOf(dev.island.Tools.CARD_ID);
+            if (at >= 0) expand(items.get(at));
+            return;
+        }
         if (mode == IslandView.EXPANDED) {
             IslandView.Hit hit = canvas.hitTest(x, y);
             if (hit != null) {
@@ -925,7 +1186,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             } else if (pendingTap != null && pendingTap.sameOpen(item)
                     && Math.hypot(x - lastTapX, y - lastTapY) < 36f * density) {
                 cancelPendingTap();
-                gesture(item, twice);
+                gesture(item, twice == 5 ? 0 : twice);
             } else {
                 cancelPendingTap();
                 pendingTap = item;
@@ -943,8 +1204,23 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         main.removeCallbacks(singleTap);
     }
 
+    private boolean panel(int action) {
+        String screen = switch (action) {
+            case 5 -> dev.island.events.LivePanel.HOME;
+            case 6 -> dev.island.events.LivePanel.CENTER;
+            case 7 -> dev.island.events.LivePanel.TOOLS;
+            case 8 -> dev.island.events.LivePanel.MEDIA;
+            case 9 -> dev.island.events.LivePanel.BATTERY;
+            default -> null;
+        };
+        if (screen == null) return false;
+        if (expanded) collapse();
+        dev.island.events.LivePanel.open(context,screen);
+        return true;
+    }
+
     private void gesture(IslandItem item, int action) {
-        if (item == null || !interactive()) return;
+        if (item == null || !interactive() || panel(action)) return;
         switch (action) {
             case 1 -> expand(item);
             case 2 -> {
@@ -1005,6 +1281,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         IslandItem item = onBubble ? secondaryFor(primary()) : primary();
         if (item == null) {
+            if (mode == IslandView.IDLE && dy > threshold && dy > Math.abs(dx)) tap(downX, downY);
             return;
         }
         if (IslandItem.ALERT.equals(item.kind) && dy <= -PillBounds.dismissDistance(downY, density)
@@ -1031,6 +1308,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     private void collapse() {
         main.removeCallbacks(closePanel);
         IslandItem item = primary();
+        if (item != null && dev.island.Tools.CARD_ID.equals(item.id)) {
+            expanded = false;
+            dev.island.Tools.hideCard();
+            return;
+        }
         if (item != null && IslandItem.ALERT.equals(item.kind)) {
             expanded = false;
             if (item.dismiss != null) {
@@ -1123,6 +1405,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             return;
         }
         if (action.intent != null) {
+            if (action.guard != null && !action.guard.getAsBoolean()) return;
             if (send(action.intent, null)) haptics.tick(canvas);
         } else if (action.run != null) {
             try {
@@ -1143,7 +1426,11 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     private boolean send(PendingIntent intent, RectF from) {
         Bundle options = null;
-        if (intent.isActivity()) {
+        if (!Compat.INTENT_DETAILS) {
+            // Android 10 and 11 cannot tell whether a PendingIntent starts an activity. Taps on
+            // the island usually open one, so keep the launch animation for those only.
+            if (from != null) options = launchOptions(from).toBundle();
+        } else if (intent.isActivity()) {
             ActivityOptions launch = launchOptions(from);
             if (Build.VERSION.SDK_INT >= 34) {
                 launch.setPendingIntentBackgroundActivityStartMode(Build.VERSION.SDK_INT >= 36
@@ -1217,8 +1504,8 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
                 if (primary.dismiss != null) options.add(local(R.string.dismiss, "dismiss", primary.dismiss));
                 if (stack != null) options.addAll(stack.actions());
             }
-            if (dot == PrivacyDot.MIC) text.append(". ").append(context.getString(R.string.a11y_microphone));
-            if (dot == PrivacyDot.CAMERA) text.append(". ").append(context.getString(R.string.a11y_camera));
+            if ((dot & PrivacyDot.MIC) != 0) text.append(". ").append(context.getString(R.string.a11y_microphone));
+            if ((dot & PrivacyDot.CAMERA) != 0) text.append(". ").append(context.getString(R.string.a11y_camera));
             String description = text.toString();
             touchHandler.post(() -> {
                 boolean same = describedItem != null && describedItem.sameTarget(primary)

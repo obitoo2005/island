@@ -1,6 +1,7 @@
 package dev.island;
 
 import android.app.Activity;
+import dev.island.events.LivePanel;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -9,7 +10,6 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
-import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -23,9 +23,12 @@ import java.util.Collections;
 
 /** Framework-only settings. Changes are published immediately to both services. */
 public final class SettingsActivity extends Activity {
-    private static final int WHITE = 0xfff6f7f4, MUTED = 0xffb8bfbd, MINT = 0xffc1ed9d;
+    private static final int LYRICS_FOLDER = 6107;
+    private static final int INK = Silk.INK, MUTED = Silk.BODY, ACCENT = Silk.LINK;
+    private SilkDesign design;
+    private boolean home;
     private SharedPreferences prefs;
-    private LinearLayout page, card;
+    LinearLayout page, card;
     private Button preview, excluded, stop, reset, sampleChoice;
     private TextView previewState, overlayState, listenerState, mediaState, scheduleState;
     private Switch privacy;
@@ -35,7 +38,7 @@ public final class SettingsActivity extends Activity {
 
     private enum Screen {
         HOME, NOTIFICATIONS, SIZING, ACTIVITIES, PRIVACY, CONTROLS, PILL, PLAYER, CARDS, STUDIO,
-        DIAGNOSTICS, APPEARANCE, PROFILES, REPLIES
+        DIAGNOSTICS, APPEARANCE, PROFILES, REPLIES, RELIABILITY
     }
 
     private String title(Screen screen) { return getResources().getStringArray(R.array.screen_titles)[screen.ordinal()]; }
@@ -43,49 +46,79 @@ public final class SettingsActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = IslandConfig.prefs(this);
-        getWindow().setDecorFitsSystemWindows(false);
+        Compat.edgeToEdge(getWindow());
         ScrollView scroll = new ScrollView(this);
         scroll.setId(R.id.settings_page);
         scroll.setClipToPadding(false);
         page = column();
         scroll.addView(page);
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
-            Insets space = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            int width = getWindowManager().getCurrentWindowMetrics().getBounds().width();
+            Insets space = Compat.barsAndCutout(insets);
+            int width = Compat.currentBounds(this).width();
             int margin = Math.max(dp(20), (width - space.left - space.right - dp(520)) / 2);
             v.setPadding(space.left + margin, space.top + dp(16), space.right + margin, space.bottom + dp(36));
             return insets;
         });
-        setContentView(scroll);
+
         String target = getIntent().getStringExtra("screen");
         Screen screen = Screen.HOME;
         for (Screen candidate : Screen.values()) {
             if (candidate.name().equals(target)) screen = candidate;
         }
-        setTitle(title(screen));
-        Button back = action(getString(R.string.back), this::finish);
-        back.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_back, 0, 0, 0);
-        back.setCompoundDrawablePadding(dp(4));
-        page.addView(back);
-        TextView title = text(title(screen), 30, WHITE, true);
-        title.setAccessibilityHeading(true);
-        title.setPadding(0, dp(6), 0, dp(20));
-        page.addView(title);
+        if ("DESIGN".equals(target)) {
+            scroll.setOnApplyWindowInsetsListener(null);
+            design = new SilkDesign(this, scroll, page, state);
+            return;
+        }
+        home = screen == Screen.HOME;
+        setTitle(home ? "Settings" : title(screen));
+        if (home) {
+            scroll.setOnApplyWindowInsetsListener(null);
+            page.setPadding(dp(18), 0, dp(18), dp(16));
+            Silk.mount(this, scroll, 2);
+            LinearLayout header = Silk.row(this);
+            TextView title = Silk.label(this, "Settings", 39, Silk.INK, true);
+            title.setLetterSpacing(-.045f);
+            title.setAccessibilityHeading(true);
+            header.addView(title, Silk.share());
+            header.addView(new SilkRibbon(this, true), dp(105), dp(82));
+            page.addView(header);
+        } else {
+            setContentView(scroll);
+            Button back = action(getString(R.string.back), this::finish);
+            back.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_back, 0, 0, 0);
+            back.setCompoundDrawablePadding(dp(4));
+            page.addView(back);
+            TextView title = Silk.label(this, title(screen), 30, Silk.INK, true);
+            title.setAccessibilityHeading(true);
+            title.setPadding(0, dp(6), 0, dp(20));
+            page.addView(title);
+            Silk.enter(page);
+        }
         newCard();
         switch (screen) {
             case HOME:
-                link(Screen.NOTIFICATIONS, R.drawable.ic_messages);
+                search();
+                category("Activities");
+                link(Screen.NOTIFICATIONS, R.drawable.silk_bell);
                 link(Screen.REPLIES, R.drawable.ic_reply);
-                link(Screen.SIZING, R.drawable.ic_size);
                 link(Screen.ACTIVITIES, R.drawable.ic_activity);
-                link(Screen.PRIVACY, R.drawable.ic_privacy);
+                link(Screen.PRIVACY, R.drawable.silk_shield);
                 link(Screen.CONTROLS, R.drawable.ic_controls);
-                section(getString(R.string.configuration));
-                link(Screen.APPEARANCE, R.drawable.ic_size);
-                link(Screen.PROFILES, R.drawable.ic_controls);
-                section(getString(R.string.tools));
+                category("System");
+                link(Screen.PROFILES, R.drawable.silk_transfer);
+                link(Screen.RELIABILITY, R.drawable.silk_health);
+                link(Screen.DIAGNOSTICS, R.drawable.silk_health);
+                menu("About Andronymic", "", R.drawable.silk_info,
+                        () -> startActivity(new Intent(this, AboutActivity.class)));
+                category("Design and tools");
+                link(Screen.SIZING, R.drawable.ic_size);
+                link(Screen.APPEARANCE, R.drawable.silk_motion);
                 link(Screen.STUDIO, R.drawable.ic_activity);
-                link(Screen.DIAGNOSTICS, R.drawable.ic_privacy);
+                menu(LivePanel.HOME, "Rules, sessions and quick controls", R.drawable.silk_transfer,
+                        () -> LivePanel.open(this, LivePanel.HOME));
+                if (Advanced.BUILD) menu("Advanced", "Shizuku and optional permissions", R.drawable.silk_gear,
+                        () -> locate(Screen.PRIVACY, getString(R.string.optional_section)));
                 break;
             case NOTIFICATIONS: notifications(); break;
             case REPLIES: replyControls(); break;
@@ -97,6 +130,7 @@ public final class SettingsActivity extends Activity {
             case PLAYER: playerOptions(); break;
             case CARDS: cardOptions(); break;
             case STUDIO: studio(); break;
+            case RELIABILITY: reliability(); break;
             case DIAGNOSTICS: diagnostics(); break;
             case APPEARANCE: appearance(); break;
             case PROFILES:
@@ -104,26 +138,177 @@ public final class SettingsActivity extends Activity {
                 profiles.show();
                 break;
         }
+        String find = getIntent().getStringExtra("find");
+        if (find != null) page.post(() -> reveal(scroll, find));
+    }
+
+    /** A search box on the home page that finds any setting by its name or its page's name. */
+    private void search() {
+        android.widget.EditText box = new android.widget.EditText(this);
+        box.setId(R.id.settings_search);
+        box.setSingleLine();
+        box.setHint(R.string.search_settings);
+        box.setTextColor(INK);
+        box.setHintTextColor(MUTED);
+        box.setMinHeight(dp(48));
+        box.setBackground(Silk.shape(this, 0xffebe9e7, 30));
+        box.setCompoundDrawablesRelative(Silk.icon(this, R.drawable.silk_search, MUTED, 22), null, null, null);
+        box.setPaddingRelative(dp(14), dp(5), dp(14), dp(5));
+        box.setTextSize(17);
+        box.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        box.setCompoundDrawablePadding(dp(10));
+        page.addView(box, page.indexOfChild(card));
+        LinearLayout results = column();
+        results.setBackgroundResource(R.drawable.card);
+        results.setPadding(dp(18), dp(10), dp(18), dp(14));
+        results.setVisibility(View.GONE);
+        page.addView(results, page.indexOfChild(card));
+        int first = page.indexOfChild(card);
+        box.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { }
+            @Override public void afterTextChanged(android.text.Editable text) {
+                String query = text.toString().trim().toLowerCase(java.util.Locale.getDefault());
+                boolean searching = !query.isEmpty();
+                results.setVisibility(searching ? View.VISIBLE : View.GONE);
+                for (int i = first; i < page.getChildCount(); i++) page.getChildAt(i).setVisibility(searching ? View.GONE : View.VISIBLE);
+                results.removeAllViews();
+                if (!searching) return;
+                java.util.Set<String> shown = new java.util.HashSet<>();
+                java.util.List<Object[]> entries = new java.util.ArrayList<>(java.util.Arrays.asList(SettingsIndex.ENTRIES));
+                entries.addAll(java.util.Arrays.asList(AdvancedIndex.ENTRIES));
+                for (Object[] entry : entries) {
+                    String label = getString((Integer) entry[0]);
+                    Screen screen = Screen.valueOf((String) entry[1]);
+                    String where = title(screen);
+                    if (label.contains("%") || !shown.add(label + '\n' + where)) continue;
+                    String lower = label.toLowerCase(java.util.Locale.getDefault());
+                    if (!lower.contains(query) && !where.toLowerCase(java.util.Locale.getDefault()).contains(query)) continue;
+                    Button row = action(getString(R.string.search_result, label, where), () -> startActivity(
+                            new Intent(SettingsActivity.this, SettingsActivity.class)
+                                    .putExtra("screen", screen.name()).putExtra("find", label)));
+                    results.addView(row);
+
+                }
+                extraResults(results, query, shown);
+                if (results.getChildCount() == 0) {
+                    TextView empty = text(getString(R.string.search_none), 15, MUTED, false);
+                    results.addView(empty);
+                    Silk.enter(empty);
+                }
+            }
+        });
+    }
+
+    private void locate(Screen screen, String label) {
+        startActivity(new Intent(this, SettingsActivity.class).putExtra("screen", screen.name()).putExtra("find", label));
+    }
+
+    private void extraResults(LinearLayout results, String query, java.util.Set<String> shown) {
+        java.util.function.BiConsumer<String, Runnable> add = (name, run) -> {
+            if (name.toLowerCase(java.util.Locale.getDefault()).contains(query) && shown.add(name))
+                results.addView(action(name, run));
+        };
+        for (Screen screen : Screen.values()) if (screen != Screen.HOME)
+            add.accept(title(screen), () -> Silk.open(this, screen.name()));
+        for (String panel : new String[]{LivePanel.HOME, LivePanel.CENTER, LivePanel.TOOLS, LivePanel.MEDIA,
+                LivePanel.BATTERY, LivePanel.RULES, LivePanel.STYLE, LivePanel.AUTO})
+            add.accept(panel, () -> LivePanel.open(this, panel));
+        add.accept("Design · Width, height, offset and material", () -> Silk.open(this, "DESIGN"));
+        add.accept("Lock screen preview", this::lockPreview);
+        add.accept("About Andronymic", () -> startActivity(new Intent(this, AboutActivity.class)));
+        if (Advanced.BUILD) add.accept("Advanced · Shizuku and optional permissions",
+                () -> locate(Screen.PRIVACY, getString(R.string.optional_section)));
+        for (String kind : getResources().getStringArray(R.array.kinds))
+            add.accept(kind + " · Live activities", () -> locate(Screen.ACTIVITIES, kind));
+        for (int id : new int[]{R.string.notification_mode, R.string.motion_style, R.string.media_width,
+                R.string.activity_width, R.string.activity_height, R.string.charging_width, R.string.charging_height,
+                R.string.vertical, R.string.horizontal, R.string.idle_width, R.string.expanded_player, R.string.expanded_width}) {
+            Screen owner = id == R.string.notification_mode ? Screen.NOTIFICATIONS : id == R.string.motion_style
+                    ? Screen.APPEARANCE : id == R.string.media_width || id == R.string.expanded_player ? Screen.PLAYER
+                    : id == R.string.vertical || id == R.string.horizontal || id == R.string.idle_width ? Screen.PILL : Screen.CARDS;
+            String name = getString(id);
+            if (!shown.contains(name + '\n' + title(owner)))
+                add.accept(name + " · " + title(owner), () -> locate(owner, name));
+        }
+    }
+
+    private void lockPreview() {
+        SilkPreview.lockScreen(this, prefs.getInt(SilkRibbon.MATERIAL, 0));
+    }
+
+    /** Scrolls to the setting a search opened, and marks it briefly. */
+    private void reveal(ScrollView scroll, String label) {
+        View match = find(page, label);
+        if (match == null) return;
+        // A search may point into a manual group that is currently disabled.
+        // Reveal the controlling switch without changing the user's preferences.
+        for (View node = match; node != page; node = (View) node.getParent()) {
+            if (node.getVisibility() != View.GONE) continue;
+            android.view.ViewGroup group = (android.view.ViewGroup) node.getParent();
+            for (int i = group.indexOfChild(node) - 1; i >= 0; i--) {
+                if (group.getChildAt(i) instanceof Switch) {
+                    match = group.getChildAt(i);
+                    break;
+                }
+            }
+        }
+        View highlighted = match;
+        int top = 0;
+        for (View v = match; v != null && v != page; v = (View) v.getParent()) top += v.getTop();
+        int y = Math.max(0, top - dp(96));
+        if (Silk.motion(this)) scroll.smoothScrollTo(0, y);
+        else scroll.scrollTo(0, y);
+        android.graphics.drawable.Drawable before = match.getBackground();
+        match.setBackgroundColor(Silk.BLUSH);
+        match.postDelayed(() -> highlighted.setBackground(before), 1600);
+        match.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED);
+    }
+
+    private static View find(View view, String label) {
+        if (view instanceof TextView && ((TextView) view).getText().toString().startsWith(label)) return view;
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = find(group.getChildAt(i), label);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private void link(Screen target, int icon) {
         String detail = getResources().getStringArray(R.array.screen_details)[target.ordinal()];
-        if (card.getChildCount() != 0) {
+        menu(title(target), home && (target == Screen.PROFILES || target == Screen.DIAGNOSTICS) ? "" : detail,
+                icon, () -> Silk.open(this, target.name()));
+    }
+
+    private void category(String name) {
+        if (card.getChildCount() != 0) newCard();
+        TextView section = Silk.label(this, name.toUpperCase(java.util.Locale.ROOT), 13, Silk.LINK, true);
+        section.setLetterSpacing(.14f);
+        section.setAccessibilityHeading(true);
+        section.setPadding(0, dp(21), 0, dp(7));
+        card.addView(section);
+    }
+
+    private void menu(String name, String detail, int icon, Runnable open) {
+        if (card.getChildCount() > (home ? 1 : 0)) {
             View rule = new View(this);
-            rule.setBackgroundColor(0xff303436);
+            rule.setBackgroundColor(Silk.RULE);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
-            lp.setMarginStart(dp(42));
+            lp.setMarginStart(0);
             card.addView(rule, lp);
         }
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPaddingRelative(0, dp(15), 0, dp(15));
-        row.setMinimumHeight(dp(72));
+        row.setPaddingRelative(dp(4), dp(7), 0, dp(7));
+        row.setMinimumHeight(dp(detail.isEmpty() ? 49 : 58));
         android.util.TypedValue ripple = new android.util.TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
         row.setBackgroundResource(ripple.resourceId);
         row.setFocusable(true);
-        row.setContentDescription(title(target) + ", " + detail);
+        row.setContentDescription(detail.isEmpty() ? name : name + ", " + detail);
         row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View v,
                     android.view.accessibility.AccessibilityNodeInfo info) {
@@ -131,16 +316,16 @@ public final class SettingsActivity extends Activity {
                 info.setClassName(Button.class.getName());
             }
         });
-        row.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)
-                .putExtra("screen", target.name())));
+        row.setOnClickListener(v -> open.run());
+        Silk.press(row);
         ImageView mark = new ImageView(this);
         mark.setImageResource(icon);
-        mark.setColorFilter(MINT);
+        mark.setColorFilter(INK);
         row.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
         LinearLayout labels = column();
         labels.setPaddingRelative(dp(16), 0, dp(8), 0);
-        labels.addView(text(title(target), 17, WHITE, true));
-        labels.addView(text(detail, 14, MUTED, false));
+        labels.addView(Silk.label(this, name, 17, INK, true));
+        if (!detail.isEmpty()) labels.addView(Silk.label(this, detail, 13, MUTED, false));
         labels.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
         ImageView arrow = new ImageView(this);
@@ -164,7 +349,7 @@ public final class SettingsActivity extends Activity {
             hint.setText(hints[selected]);
         };
         refresh.run();
-        mode.setOnClickListener(v -> new AlertDialog.Builder(this)
+        mode.setOnClickListener(v -> Silk.sheet(this)
                 .setTitle(R.string.notification_mode)
                 .setSingleChoiceItems(modes, IslandConfig.mode(prefs), (dialog, index) -> {
                     prefs.edit().putInt("mode", index).apply();
@@ -206,7 +391,7 @@ public final class SettingsActivity extends Activity {
     private void privacyOptions() {
         privacy = toggle(getString(R.string.private_mode), IslandConfig.PRIVACY, false);
         note(getString(R.string.privacy_help));
-        scheduleState = text("", 15, MINT, true);
+        scheduleState = text("", 15, ACCENT, true);
         card.addView(scheduleState);
         toggle(getString(R.string.schedule_label), PrivacySchedule.ENABLED, false);
         timeButton(R.string.from, PrivacySchedule.START, PrivacySchedule.NIGHT);
@@ -220,6 +405,22 @@ public final class SettingsActivity extends Activity {
         divider();
         toggle(getString(R.string.lockscreen), "lockscreen", false);
         note(getString(R.string.lockscreen_help));
+        section(getString(R.string.lock_motifs));
+        toggle(getString(R.string.lock_padlock), dev.island.ui.IslandRenderer.LOCK_PADLOCK, true);
+        note(getString(R.string.lock_padlock_help));
+        toggle(getString(R.string.unlock_motif), dev.island.ui.IslandRenderer.UNLOCK_MOTIF, true);
+        choice(R.string.unlock_length, dev.island.ui.IslandRenderer.UNLOCK_LENGTH, R.array.unlock_lengths, 1, 0);
+        note(getString(R.string.unlock_motif_help));
+        lockDimensions();
+        card.addView(action(getString(R.string.catalogue), this::catalogue));
+        Advanced.settings(this);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        Advanced.permissionResult(this);
+        recreate();
     }
 
     private void sizeMenu() {
@@ -237,17 +438,179 @@ public final class SettingsActivity extends Activity {
         IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
         widthSlider(card, getString(R.string.idle_width), widths.idle);
         slider(getString(R.string.height), "shape_h", -8, 14, 0, true);
-        slider(getString(R.string.horizontal), "shape_x", -48, 48, 0, true);
-        slider(getString(R.string.vertical), "shape_y", -16, 32, 0, true);
         slider(getString(R.string.card_corners), "shape_r", -18, 12, 0, true);
         note(getString(R.string.pill_hint));
+        section(getString(R.string.position));
+        choice(R.string.camera_alignment, IslandConfig.CAMERA, R.array.camera_modes, IslandFit.CAMERA_AUTO, 0);
+        note(getString(R.string.camera_alignment_help));
+        card.addView(action(getString(R.string.align_compact), () -> Samples.start(this, Samples.Kind.COMPACT)));
+        card.addView(action(getString(R.string.align_expanded), () -> Samples.start(this, Samples.Kind.EXPANDED)));
+        card.addView(action(getString(R.string.stop_preview), Samples::stop));
+        IslandFit fit = IslandConfig.fit(this);
+        float side = IslandFit.horizontalLimit((float) Math.floor(Math.min(Compat.maximumBounds(
+                getSystemService(android.view.WindowManager.class)).width(), Compat.maximumBounds(
+                getSystemService(android.view.WindowManager.class)).height()) / getResources().getDisplayMetrics().density));
+        positionControl(getString(R.string.vertical), "shape_y", -16, 32,
+                (float) Math.floor(fit.minimumShift() * 10f) / 10f, IslandFit.MAX_DOWN, true);
+        positionControl(getString(R.string.horizontal), "shape_x", -48, 48, -side, side, false);
+        note(getString(R.string.position_hint));
+        card.addView(action(getString(R.string.reset_position), () -> {
+            prefs.edit().remove("shape_x").remove("shape_x_percent").remove("shape_x" + IslandConfig.FINE)
+                    .remove("shape_y").remove("shape_y_percent").remove("shape_y" + IslandConfig.FINE)
+                    .remove(IslandConfig.CAMERA).apply();
+            Toast.makeText(this, R.string.position_reset, Toast.LENGTH_SHORT).show();
+            recreate();
+        }));
+    }
+
+    private void lockDimensions() {
+        IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
+        boolean classic = !prefs.getBoolean(IslandConfig.CUSTOM_CARDS, false);
+        float width = classic ? widths.compact.auto : IslandConfig.width(prefs, widths.compact);
+        note(getString(R.string.lock_size_help));
+        Runnable refreshWidth = fineControl(getString(R.string.lock_width), IslandConfig.LOCK_WIDTH,
+                0, 0, Math.max(64, widths.idle.min), widths.compact.max, false, width);
+        Runnable refreshHeight = fineControl(getString(R.string.lock_height), IslandConfig.LOCK_HEIGHT,
+                0, 0, 22, 64, true, IslandConfig.fit(this, classic).height);
+        card.addView(action(getString(R.string.preview_locked), () -> Samples.start(this, Samples.Kind.LOCKED)));
+        card.addView(action(getString(R.string.preview_unlocked), () -> Samples.start(this, Samples.Kind.UNLOCK)));
+        card.addView(action(getString(R.string.stop_preview), Samples::stop));
+        card.addView(action(getString(R.string.reset_lock_size), () -> {
+            prefs.edit().remove(IslandConfig.LOCK_WIDTH + IslandConfig.FINE)
+                    .remove(IslandConfig.LOCK_HEIGHT + IslandConfig.FINE).apply();
+            refreshWidth.run();
+            refreshHeight.run();
+        }));
+    }
+
+    /**
+     * A position offset from Auto with 0.1 dp steps, buttons and typed input. The range comes
+     * from this display, so the pill can reach the top edge whatever Auto picked. Offsets saved
+     * by the earlier percentage slider are shown unchanged until the user moves them.
+     */
+    private void positionControl(String name, String key, int legacyMin, int legacyMax,
+                                 float min, float max, boolean vertical) {
+        fineControl(name, key, legacyMin, legacyMax, min, max, vertical, Float.NaN);
+    }
+
+    private Runnable fineControl(String name, String key, int legacyMin, int legacyMax,
+                                 float min, float max, boolean vertical, float autoSize) {
+        return fineControl(name, key, legacyMin, legacyMax, min, max, vertical, autoSize, card, null);
+    }
+
+    private Runnable fineControl(String name, String key, int legacyMin, int legacyMax,
+                                 float min, float max, boolean vertical, float autoSize,
+                                 LinearLayout group, IslandWidths.Range width) {
+        boolean dimension = !Float.isNaN(autoSize);
+        boolean activity = width != null || key.equals(IslandConfig.COMPACT_HEIGHT)
+                || key.equals(IslandConfig.BANNER_HEIGHT);
+        String fine = key + IslandConfig.FINE;
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(12), 0, 0);
+        String label = width != null ? (group == card ? getString(R.string.media_width)
+                : getString(R.string.activity_axis_width)) : activity ? getString(R.string.height) : name;
+        row.addView(text(label, 16, INK, false), new LinearLayout.LayoutParams(0, -2, 1));
+        Button value = new Button(this, null, 0, R.style.AccessButton);
+        value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        value.setTextSize(14);
+        value.setTextColor(ACCENT);
+        row.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        group.addView(row);
+        SeekBar seek = new SeekBar(this);
+        seek.setContentDescription(name);
+        int steps = Math.round((max - min) * 10f);
+        seek.setMax(steps);
+        seek.setKeyProgressIncrement(1);
+        float[] current = new float[1];
+        Runnable refresh = () -> {
+            boolean automatic = !prefs.contains(fine) && !prefs.contains(key) && !prefs.contains(key + "_percent");
+            if (width != null && prefs.getInt(fine, -1) == 0) automatic = true;
+            current[0] = width != null ? IslandConfig.activityWidth(prefs, width)
+                    : activity ? IslandConfig.activityHeight(prefs, key, autoSize)
+                    : dimension ? IslandConfig.lockDimension(prefs, key, autoSize, min, max)
+                    : Math.max(min, Math.min(max, IslandConfig.position(prefs, key, legacyMin, legacyMax)));
+            seek.setProgress(Math.round((current[0] - min) * 10f));
+            String shown = automatic ? getString(R.string.width_auto_action)
+                    : getString(R.string.offset_dp, String.format(java.util.Locale.getDefault(), dimension ? "%.1f" : "%+.1f", current[0]));
+            value.setText(shown);
+            value.setContentDescription(getString(R.string.offset_edit, width != null && group == card ? label : name, shown));
+            Compat.stateDescription(seek, shown);
+        };
+        java.util.function.Consumer<Float> store = dp -> {
+            int tenths = Math.round(Math.max(min, Math.min(max, dp)) * 10f);
+            SharedPreferences.Editor edit = prefs.edit();
+            if (width == null) edit.remove(key).remove(key + "_percent");
+            edit.putInt(fine, tenths).apply();
+            refresh.run();
+        };
+        refresh.run();
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int p, boolean user) {
+                if (user) store.accept(min + p / 10f);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) { Silk.slide(value, true); }
+            @Override public void onStopTrackingTouch(SeekBar bar) { Silk.slide(value, false); }
+        });
+        group.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
+        LinearLayout nudges = new LinearLayout(this);
+        int[] labels = vertical
+                ? new int[] {R.string.nudge_up_more, R.string.nudge_up, R.string.nudge_down, R.string.nudge_down_more}
+                : new int[] {R.string.nudge_left_more, R.string.nudge_left, R.string.nudge_right, R.string.nudge_right_more};
+        float[] deltas = {-1f, -.1f, .1f, 1f};
+        for (int i = 0; i < 4; i++) {
+            float delta = deltas[i];
+            String step = dimension ? String.format(java.util.Locale.getDefault(), "%+.1f", delta)
+                    : getString(labels[i]);
+            Button nudge = action(step, () -> store.accept(current[0] + delta));
+            nudge.setGravity(Gravity.CENTER);
+            nudge.setContentDescription(step + ", " + name);
+            nudges.addView(nudge, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        group.addView(nudges);
+        Runnable resetSize = () -> {
+            SharedPreferences.Editor edit = prefs.edit();
+            if (width != null && (prefs.contains(key) || prefs.contains(width.percentKey))) {
+                edit.putInt(fine, 0);
+            } else {
+                edit.remove(key).remove(key + "_percent").remove(fine);
+            }
+            edit.apply();
+            refresh.run();
+        };
+        if (activity) {
+            Button reset = action(getString(R.string.reset_activity_axis, label), resetSize);
+            reset.setContentDescription(getString(R.string.reset_activity_axis, name));
+            group.addView(reset);
+        }
+        value.setOnClickListener(v -> {
+            android.widget.EditText input = new android.widget.EditText(this);
+            input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                    | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+            input.setText(String.format(java.util.Locale.ROOT, "%.1f", current[0]));
+            input.setSelectAllOnFocus(true);
+            Silk.sheet(this).setTitle(name)
+                    .setMessage(getString(dimension ? R.string.lock_range : R.string.offset_range, String.format(java.util.Locale.getDefault(), "%.1f", min),
+                            String.format(java.util.Locale.getDefault(), "%.1f", max)))
+                    .setView(input)
+                    .setPositiveButton(android.R.string.ok, (d, w) -> {
+                        try {
+                            store.accept(Float.parseFloat(input.getText().toString().trim().replace(',', '.')));
+                        } catch (NumberFormatException ignored) {
+                            Toast.makeText(this, R.string.offset_invalid, Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNeutralButton(R.string.width_auto_action, (d, w) -> resetSize.run())
+                    .setNegativeButton(android.R.string.cancel, null).show();
+        });
+        return refresh;
     }
 
     private void playerOptions() {
         preview = action("", this::togglePreview);
         card.addView(preview);
         IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
-        widthSlider(card, getString(R.string.media_width), widths.music);
+        activityWidth(card, R.string.media_width, widths.music);
         widthSlider(card, getString(R.string.expanded_player), widths.player);
         slider(getString(R.string.player_size), IslandConfig.PLAYER_SIZE, -1, 1, 0, true);
         note(getString(R.string.player_hint));
@@ -261,6 +624,53 @@ public final class SettingsActivity extends Activity {
         note(getString(R.string.economy_help));
         toggle(getString(R.string.music_tint), "look_tint", true);
         choice(R.string.rounding, "look_corners", R.array.corners, 2, 0);
+        choice(R.string.player_design, "look_player", R.array.player_designs, 0, 0);
+        choice(R.string.wave_design, "look_wave", R.array.wave_designs, 0, 0);
+        toggle(getString(R.string.vinyl), "look_vinyl", false);
+        note(getString(R.string.vinyl_help));
+        lyricsOptions();
+    }
+
+    /** Local lyrics: one folder the user picks, read through Android's picker with no storage permission. */
+    private void lyricsOptions() {
+        Switch lyrics = toggle(getString(R.string.lyrics), dev.island.events.LyricsStore.ENABLED, false);
+        lyrics.setOnCheckedChangeListener((button, on) -> {
+            if (on && prefs.getString(dev.island.events.LyricsStore.FOLDER, null) == null) {
+                button.setChecked(false);
+                chooseLyricsFolder();
+                return;
+            }
+            prefs.edit().putBoolean(dev.island.events.LyricsStore.ENABLED, on).apply();
+            if (!on) dev.island.events.LyricsStore.forget();
+        });
+        String folder = prefs.getString(dev.island.events.LyricsStore.FOLDER, null);
+        note(folder == null ? getString(R.string.lyrics_help)
+                : getString(R.string.lyrics_folder_now, android.net.Uri.decode(android.net.Uri.parse(folder).getLastPathSegment())));
+        card.addView(action(getString(R.string.lyrics_choose), this::chooseLyricsFolder));
+        if (folder != null) card.addView(action(getString(R.string.lyrics_stop), this::stopLyrics));
+        Advanced.lyricsSettings(this);
+    }
+
+    private void chooseLyricsFolder() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(pick, LYRICS_FOLDER); }
+        catch (RuntimeException unavailable) { Toast.makeText(this, R.string.lyrics_unavailable, Toast.LENGTH_LONG).show(); }
+    }
+
+    private void stopLyrics() {
+        String folder = prefs.getString(dev.island.events.LyricsStore.FOLDER, null);
+        if (folder != null) {
+            try {
+                getContentResolver().releasePersistableUriPermission(android.net.Uri.parse(folder),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (RuntimeException alreadyGone) {
+                // The folder was removed or its access revoked already.
+            }
+        }
+        prefs.edit().remove(dev.island.events.LyricsStore.FOLDER).putBoolean(dev.island.events.LyricsStore.ENABLED, false).apply();
+        dev.island.events.LyricsStore.forget();
+        recreate();
     }
 
     private void cardOptions() {
@@ -269,12 +679,45 @@ public final class SettingsActivity extends Activity {
         note(getString(R.string.custom_hint));
         card.addView(manualCards);
         IslandWidths widths = IslandConfig.widths(this, IslandConfig.cameraCutout(this));
-        widthSlider(manualCards, getString(R.string.activity_width), widths.compact);
-        widthSlider(manualCards, getString(R.string.charging_width), widths.banner);
         widthSlider(manualCards, getString(R.string.expanded_width), widths.expanded);
+        float autoHeight = IslandConfig.fit(this).height;
+        manualCards.addView(text(getString(R.string.activity_width), 18, INK, true));
+        previewRow(manualCards, action(getString(R.string.preview_messages), () -> Samples.start(this, Samples.Kind.COMPACT)),
+                action(getString(R.string.preview_call_size), () -> Samples.start(this, Samples.Kind.CALL)));
+        previewRow(manualCards, action(getString(R.string.preview_music), () -> Samples.start(this, Samples.Kind.MUSIC)),
+                action(getString(R.string.stop_preview), Samples::stop));
+        activityWidth(manualCards, R.string.activity_width, widths.compact);
+        activityHeight(manualCards, R.string.activity_height, IslandConfig.COMPACT_HEIGHT, autoHeight);
+        manualCards.addView(text(getString(R.string.charging_width), 18, INK, true));
+        previewRow(manualCards, action(getString(R.string.preview_charging), () -> Samples.start(this, Samples.Kind.CHARGING)),
+                action(getString(R.string.preview_headphones), () -> Samples.start(this, Samples.Kind.HEADPHONES)));
+        manualCards.addView(action(getString(R.string.stop_preview), Samples::stop));
+        activityWidth(manualCards, R.string.charging_width, widths.banner);
+        activityHeight(manualCards, R.string.charging_height, IslandConfig.BANNER_HEIGHT, autoHeight);
+    }
+
+    private void previewRow(LinearLayout group, Button first, Button second) {
+        LinearLayout row = new LinearLayout(this);
+        row.addView(first, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(second, new LinearLayout.LayoutParams(0, -2, 1));
+        group.addView(row);
+    }
+
+    private void activityWidth(LinearLayout group, int title, IslandWidths.Range width) {
+        fineControl(getString(R.string.width_description, getString(title)), width.key, 0, 0,
+                width.fineMin, width.max, false, width.auto, group, width);
+    }
+
+    private void activityHeight(LinearLayout group, int title, String key, float auto) {
+        fineControl(getString(title), key, 0, 0, IslandConfig.MIN_ACTIVITY_HEIGHT,
+                IslandConfig.MAX_ACTIVITY_HEIGHT, true, auto, group, null);
     }
 
     private void activities() {
+        stopwatchControls();
+        toggle(getString(R.string.idle_tools), Tools.IDLE, false);
+        note(getString(R.string.idle_tools_help));
+        divider();
         toggle(getString(R.string.stack), "stack", true);
         note(getString(R.string.stack_help));
         card.addView(action(getString(R.string.per_app), () -> apps(AppPicker.Mode.RULES)));
@@ -286,7 +729,7 @@ public final class SettingsActivity extends Activity {
                 section(getString(R.string.live_updates));
                 note(getString(R.string.event_hint));
             }
-            toggle(names[i], "show_" + ActivityRules.KINDS[i], true);
+            toggle(names[i], "show_" + ActivityRules.KINDS[i], ActivityRules.defaultOn(ActivityRules.KINDS[i]));
         }
         note(getString(R.string.rule_footnote));
         section(getString(R.string.system_events));
@@ -295,6 +738,102 @@ public final class SettingsActivity extends Activity {
         note(getString(R.string.charge_hint));
         toggle(getString(R.string.ringer_changes), "show_ringer", true);
         toggle(getString(R.string.headphones), "show_headphones", true);
+        toggle(getString(R.string.event_dnd), dev.island.events.SystemEvents.DND, true);
+        toggle(getString(R.string.event_setting_battery_low), dev.island.events.SystemEvents.BATTERY_LOW, true);
+        toggle(getString(R.string.event_battery_full), dev.island.events.SystemEvents.BATTERY_FULL, true);
+        toggle(getString(R.string.event_unplugged), dev.island.events.SystemEvents.UNPLUGGED, true);
+        toggle(getString(R.string.event_setting_saver), dev.island.events.SystemEvents.SAVER, true);
+        toggle(getString(R.string.event_flashlight), dev.island.events.SystemEvents.FLASHLIGHT, true);
+        toggle(getString(R.string.event_airplane), dev.island.events.SystemEvents.AIRPLANE, true);
+        toggle(getString(R.string.event_nfc), dev.island.events.SystemEvents.NFC, false);
+        toggle(getString(R.string.event_setting_call_ended), dev.island.events.SystemEvents.CALL_ENDED, true);
+        toggle(getString(R.string.event_setting_recording), dev.island.events.SystemEvents.RECORDING_STOPPED, true);
+        toggle(getString(R.string.event_installs), dev.island.events.SystemEvents.INSTALLS, false);
+        note(getString(R.string.event_installs_help));
+        toggle(getString(R.string.event_displays), dev.island.events.SystemEvents.DISPLAYS, false);
+        note(getString(R.string.event_displays_help));
+        note(getString(R.string.system_events_help));
+        section(getString(R.string.payments_section));
+        toggle(getString(R.string.payments_motif), dev.island.events.Redaction.PAYMENTS, true);
+        toggle(getString(R.string.payment_amounts), dev.island.events.Redaction.AMOUNTS, false);
+        toggle(getString(R.string.hide_codes), dev.island.events.Redaction.CODES, true);
+        note(getString(R.string.payments_help));
+    }
+
+    /** Start, pause and reset the island's stopwatch from settings. */
+    private void stopwatchControls() {
+        section(getString(R.string.built_in_tools));
+        boolean active = Tools.stopwatchActive(this);
+        boolean running = Tools.stopwatchRunning(this);
+        card.addView(action(getString(running ? R.string.pause_stopwatch
+                : active ? R.string.resume_stopwatch : R.string.start_stopwatch), () -> {
+            Tools.toggleStopwatch(this);
+            recreate();
+        }));
+        if (active) card.addView(action(getString(R.string.reset_stopwatch), () -> {
+            Tools.resetStopwatch(this);
+            recreate();
+        }));
+        note(getString(R.string.stopwatch_help));
+        countdownControls();
+    }
+
+    /** Start a countdown from a short list of lengths, or pause and cancel the one running. */
+    private void countdownControls() {
+        boolean active = Tools.countdownActive(this);
+        boolean running = Tools.countdownRunning(this);
+        int[] minutes = Tools.COUNTDOWN_MINUTES;
+        String[] labels = new String[minutes.length];
+        for (int i = 0; i < minutes.length; i++) {
+            labels[i] = getResources().getQuantityString(R.plurals.countdown_minutes, minutes[i], minutes[i]);
+        }
+        card.addView(action(getString(R.string.start_countdown), () -> Silk.sheet(this)
+                .setTitle(R.string.start_countdown)
+                .setItems(labels, (dialog, i) -> {
+                    Tools.startCountdown(this, minutes[i] * 60_000L);
+                    recreate();
+                }).setNegativeButton(android.R.string.cancel, null).show()));
+        if (active) {
+            card.addView(action(getString(running ? R.string.pause_countdown : R.string.resume_countdown), () -> {
+                Tools.toggleCountdown(this);
+                recreate();
+            }));
+            card.addView(action(getString(R.string.countdown_cancel), () -> {
+                Tools.cancelCountdown(this);
+                recreate();
+            }));
+        }
+        for (Countdowns.Entry entry : Tools.timers(this)) {
+            String title = getString(R.string.timer_entry, entry.id, Stopwatch.format(entry.timer.span()));
+            card.addView(action(title, () -> {
+                int toggle = entry.timer.running() ? R.string.pause : R.string.resume;
+                String[] choices = {getString(toggle), getString(R.string.countdown_restart),
+                        getString(R.string.countdown_cancel)};
+                Silk.sheet(this).setTitle(title).setItems(choices, (dialog, which) -> {
+                    if (which == 0) Tools.toggleCountdown(this, entry.id);
+                    else if (which == 1) Tools.restartCountdown(this, entry.id);
+                    else Tools.cancelCountdown(this, entry.id);
+                    recreate();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+            }));
+        }
+        android.content.Intent timers = new android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_TIMERS);
+        if (timers.resolveActivity(getPackageManager()) != null) {
+            card.addView(action(getString(R.string.open_clock_timers), () -> {
+                try {
+                    startActivity(timers);
+                } catch (RuntimeException unavailable) {
+                    Toast.makeText(this, R.string.open_clock_timers_failed, Toast.LENGTH_SHORT).show();
+                }
+            }));
+        }
+        note(getString(R.string.countdown_help));
+        if (active) note(getString(R.string.countdown_count, Tools.timers(this).size()));
+        toggle(getString(R.string.timer_vibrate), TimerAlarm.VIBRATE, true);
+        toggle(getString(R.string.timer_sound), TimerAlarm.SOUND, false);
+        toggle(getString(R.string.timer_notify), TimerAlarm.NOTIFY, true);
+        note(getString(TimerAlarm.exact(this) ? R.string.timer_exact_on : R.string.timer_exact_off));
+        Advanced.timerSettings(this);
     }
 
     private void appearance() {
@@ -302,25 +841,51 @@ public final class SettingsActivity extends Activity {
         note(getString(R.string.preset_help));
         link(Screen.STUDIO, R.drawable.ic_activity);
         section(getString(R.string.motion));
-        choice(R.string.speed, "look_speed", R.array.speed_names, 1, 0);
-        choice(R.string.bounce, "look_bounce", R.array.bounce_names, 2, 0);
+        motionStyle();
+        note(getString(R.string.motion_style_help));
+        choice(R.string.speed, MotionStyle.SPEED, R.array.speed_names, 1, 0);
+        choice(R.string.bounce, MotionStyle.BOUNCE, R.array.bounce_names, 2, 0);
+        toggle(getString(R.string.reduce_motion), MotionStyle.REDUCE, false);
+        note(getString(R.string.reduce_motion_help));
         section(getString(R.string.effects));
+        choice(R.string.material, dev.island.ui.Material.KEY, R.array.materials, dev.island.ui.Material.OLED, 0);
+        note(getString(R.string.material_help));
         toggle(getString(R.string.glow), "look_glow", false);
         toggle(getString(R.string.shadow), "look_shadow", false);
         toggle(getString(R.string.music_tint), "look_tint", true);
         choice(R.string.rounding, "look_corners", R.array.corners, 2, 0);
     }
 
+    /** A preset that writes speed, bounce and reduce motion together. */
+    private void motionStyle() {
+        String[] labels = getResources().getStringArray(R.array.motion_styles);
+        int current = MotionStyle.of(prefs.getInt(MotionStyle.SPEED, 1), prefs.getInt(MotionStyle.BOUNCE, 2),
+                prefs.getBoolean(MotionStyle.REDUCE, false));
+        Button button = action(getString(R.string.choice_label, getString(R.string.motion_style), labels[current]), () -> {});
+        String[] presets = java.util.Arrays.copyOf(labels, MotionStyle.CUSTOM);
+        button.setOnClickListener(v -> Silk.sheet(this).setTitle(R.string.motion_style)
+                .setSingleChoiceItems(presets, current < MotionStyle.CUSTOM ? current : -1, (dialog, style) -> {
+                    prefs.edit().putInt(MotionStyle.SPEED, MotionStyle.speed(style))
+                            .putInt(MotionStyle.BOUNCE, MotionStyle.bounce(style))
+                            .putBoolean(MotionStyle.REDUCE, MotionStyle.reduce(style)).apply();
+                    dialog.dismiss();
+                    recreate();
+                }).setNegativeButton(android.R.string.cancel, null).show());
+        card.addView(button);
+    }
+
     private void choice(int label, String key, int options, int fallback, int offset) {
         Button button = action("", () -> {});
         String[] labels = getResources().getStringArray(options);
         Runnable update = () -> button.setText(getString(R.string.choice_label, getString(label),
-                labels[prefs.getInt(key, fallback) - offset]));
-        button.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(label)
+                labels[Math.max(0, Math.min(labels.length - 1, prefs.getInt(key, fallback) - offset))]));
+        button.setOnClickListener(v -> Silk.sheet(this).setTitle(label)
                 .setSingleChoiceItems(labels, prefs.getInt(key, fallback) - offset, (dialog, i) -> {
                     prefs.edit().putInt(key, i + offset).apply();
                     update.run();
                     dialog.dismiss();
+                    // Changing camera mode changes the legal upward range on tall notches.
+                    if (IslandConfig.CAMERA.equals(key)) recreate();
                 }).setNegativeButton(android.R.string.cancel, null).show());
         update.run();
         card.addView(button);
@@ -390,12 +955,13 @@ public final class SettingsActivity extends Activity {
     }
 
     private void studio() {
-        previewState = text("", 18, WHITE, true);
+        card.addView(action("Lock screen preview", this::lockPreview));
+        previewState = text("", 18, INK, true);
         previewState.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         card.addView(previewState);
         note(getString(R.string.studio_hint));
         String[] names = getResources().getStringArray(R.array.preview_names);
-        sampleChoice = action(getString(R.string.preview_none), () -> new AlertDialog.Builder(this)
+        sampleChoice = action(getString(R.string.preview_none), () -> Silk.sheet(this)
                 .setTitle(R.string.studio).setSingleChoiceItems(names,
                         Samples.current() == null ? -1 : Samples.current().ordinal(), (dialog, index) -> {
                             dialog.dismiss();
@@ -413,12 +979,36 @@ public final class SettingsActivity extends Activity {
         card.addView(reset);
         card.addView(stop);
         note(getString(R.string.sample_no_close));
+        card.addView(action(getString(R.string.catalogue), this::catalogue));
         section(getString(R.string.studio_fit));
         link(Screen.PILL, R.drawable.ic_size);
         link(Screen.CARDS, R.drawable.ic_messages);
         link(Screen.PLAYER, R.drawable.ic_music);
         link(Screen.APPEARANCE, R.drawable.ic_controls);
         link(Screen.NOTIFICATIONS, R.drawable.ic_messages);
+    }
+
+    private void catalogue() {
+        String[] labels = getResources().getStringArray(R.array.preview_names);
+        String[] groups = getResources().getStringArray(R.array.studio_groups);
+        Samples.Kind[][] pages = {
+                {Samples.Kind.LOCKED, Samples.Kind.UNLOCK, Samples.Kind.FACE_UNLOCK, Samples.Kind.FINGERPRINT_UNLOCK},
+                {Samples.Kind.MUSIC, Samples.Kind.VINYL, Samples.Kind.MINIMAL, Samples.Kind.LYRICS, Samples.Kind.PODCAST, Samples.Kind.BOOK},
+                {Samples.Kind.OPEN, Samples.Kind.READY, Samples.Kind.PROCESSING, Samples.Kind.PAID, Samples.Kind.PAYMENT, Samples.Kind.REFUND, Samples.Kind.PAYMENT_PENDING, Samples.Kind.PAYMENT_FAILED, Samples.Kind.CANCELLED, Samples.Kind.ACTION, Samples.Kind.TAP, Samples.Kind.PASS, Samples.Kind.KEY},
+                {Samples.Kind.COMPACT, Samples.Kind.EXPANDED, Samples.Kind.CALL, Samples.Kind.MISSED, Samples.Kind.CALL_ENDED},
+                {Samples.Kind.SILENT, Samples.Kind.RINGER, Samples.Kind.RING, Samples.Kind.DND, Samples.Kind.CHARGING, Samples.Kind.LOW_BATTERY, Samples.Kind.FULL, Samples.Kind.FLASHLIGHT},
+                {Samples.Kind.WIFI, Samples.Kind.AIRPLANE, Samples.Kind.HOTSPOT, Samples.Kind.NFC, Samples.Kind.HEADPHONES, Samples.Kind.BATTERY, Samples.Kind.RECORDING, Samples.Kind.CAPTURE_END},
+                {Samples.Kind.NAVIGATION, Samples.Kind.DELIVERY, Samples.Kind.DOWNLOAD, Samples.Kind.TRANSFER, Samples.Kind.CALENDAR, Samples.Kind.SCORE, Samples.Kind.FLIGHT, Samples.Kind.TRAIN, Samples.Kind.WEATHER},
+                {Samples.Kind.TIMER, Samples.Kind.TIMER_DONE, Samples.Kind.TWO, Samples.Kind.STACK},
+        };
+        Silk.sheet(this).setTitle(R.string.catalogue).setItems(groups, (menu, page) -> {
+            Samples.Kind[] entries = pages[page];
+            String[] names = new String[entries.length];
+            for (int i = 0; i < names.length; i++) names[i] = labels[entries[i].ordinal()];
+            Silk.sheet(this).setTitle(groups[page])
+                    .setItems(names, (dialog, index) -> Samples.start(this, entries[index]))
+                    .setNegativeButton(R.string.catalogue, (dialog, which) -> catalogue()).show();
+        }).show();
     }
 
     private void updateSample() {
@@ -437,10 +1027,16 @@ public final class SettingsActivity extends Activity {
         }
     }
 
+    private BackgroundReliability reliability;
+
+    private void reliability() {
+        reliability = new BackgroundReliability(this);
+    }
+
     private void diagnostics() {
-        overlayState = text("", 16, WHITE, true);
-        listenerState = text("", 16, WHITE, true);
-        mediaState = text("", 16, WHITE, true);
+        overlayState = text("", 16, INK, true);
+        listenerState = text("", 16, INK, true);
+        mediaState = text("", 16, INK, true);
         card.addView(overlayState);
         card.addView(listenerState);
         card.addView(mediaState);
@@ -497,11 +1093,14 @@ public final class SettingsActivity extends Activity {
     private void displayStatus(TextView view, int label, boolean granted, boolean connected) {
         view.setText(getString(R.string.diagnostic_status, getString(label),
                 getString(connected ? R.string.service_ready : granted ? R.string.service_waiting : R.string.service_missing)));
-        view.setTextColor(connected ? MINT : WHITE);
+        view.setTextColor(connected ? ACCENT : INK);
     }
 
     @Override protected void onResume() {
         super.onResume();
+        if (reliability != null) reliability.refresh();
+        if (design != null) design.resume();
+        if (Advanced.BUILD && prefs.getBoolean("timer_exact", false)) Tools.rescheduleTimers(this);
         IslandHub.observePreview(updatePreview, true);
         updateStatus();
         prefs.registerOnSharedPreferenceChangeListener(privacyChange);
@@ -524,6 +1123,11 @@ public final class SettingsActivity extends Activity {
         updateSample();
     }
 
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (design != null) design.save(out);
+    }
+
     @Override protected void onPause() {
         prefs.unregisterOnSharedPreferenceChangeListener(privacyChange);
         IslandHub.observePreview(updatePreview, false);
@@ -533,6 +1137,21 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (Advanced.activityResult(this, request, result, data)) return;
+        if (request == LYRICS_FOLDER) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                try {
+                    getContentResolver().takePersistableUriPermission(data.getData(), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    prefs.edit().putString(dev.island.events.LyricsStore.FOLDER, data.getData().toString())
+                            .putBoolean(dev.island.events.LyricsStore.ENABLED, true).apply();
+                    dev.island.events.LyricsStore.forget();
+                    recreate();
+                } catch (RuntimeException refused) {
+                    Toast.makeText(this, R.string.lyrics_unavailable, Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
         if (profiles != null && result == RESULT_OK && data != null && data.getData() != null) {
             profiles.transfer(request, data.getData());
         }
@@ -544,21 +1163,22 @@ public final class SettingsActivity extends Activity {
         updateSample();
     }
 
-    private Switch toggle(String title, String key, boolean def) {
+    Switch toggle(String title, String key, boolean def) {
         return toggle(title, key, def, null);
     }
 
     private Switch toggle(String title, String key, boolean def, View details) {
         Switch v = new Switch(this);
+        Silk.toggle(v, false);
         v.setText(title);
-        v.setTextColor(WHITE);
+        v.setTextColor(INK);
         v.setSwitchPadding(dp(12));
         v.setTextSize(16);
         v.setMinHeight(dp(52));
         v.setChecked(prefs.getBoolean(key, def));
         if (details != null) details.setVisibility(v.isChecked() ? View.VISIBLE : View.GONE);
         v.setOnCheckedChangeListener((button, on) -> {
-            if (details != null) details.setVisibility(on ? View.VISIBLE : View.GONE);
+            if (details != null) Silk.disclose(details, on);
             if (on == def && IslandConfig.CUSTOM_CARDS.equals(key)) prefs.edit().remove(key).apply();
             else prefs.edit().putBoolean(key, on).apply();
         });
@@ -580,7 +1200,7 @@ public final class SettingsActivity extends Activity {
     private void widthSlider(LinearLayout group, String name, IslandWidths.Range range) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(text(name, 16, WHITE, false), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(text(name, 16, INK, false), new LinearLayout.LayoutParams(0, -2, 1));
         Button value = new Button(this, null, 0, R.style.AccessButton);
         value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         value.setTextSize(14);
@@ -601,7 +1221,7 @@ public final class SettingsActivity extends Activity {
             seek.setProgress(percent);
             value.setText(getString(automatic ? R.string.width_auto : R.string.width_manual, percent));
             value.setContentDescription(getString(R.string.width_reset, name, range.percentOf(range.auto)));
-            seek.setStateDescription(getString(automatic ? R.string.auto_percent : R.string.plain_percent, percent));
+            Compat.stateDescription(seek, getString(automatic ? R.string.auto_percent : R.string.plain_percent, percent));
         };
         refresh.run();
         value.setOnClickListener(v -> {
@@ -615,10 +1235,10 @@ public final class SettingsActivity extends Activity {
                 if (!user) return;
                 prefs.edit().putInt(range.percentKey, percent).apply();
                 value.setText(getString(R.string.width_manual, percent));
-                bar.setStateDescription(getString(R.string.plain_percent, percent));
+                Compat.stateDescription(bar, getString(R.string.plain_percent, percent));
             }
-            @Override public void onStartTrackingTouch(SeekBar bar) {}
-            @Override public void onStopTrackingTouch(SeekBar bar) {}
+            @Override public void onStartTrackingTouch(SeekBar bar) { Silk.slide(value, true); }
+            @Override public void onStopTrackingTouch(SeekBar bar) { Silk.slide(value, false); }
         });
         group.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
     }
@@ -627,8 +1247,8 @@ public final class SettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(12), 0, 0);
-        row.addView(text(name, 16, WHITE, false), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView value = text("", 15, MINT, true);
+        row.addView(text(name, 16, INK, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView value = text("", 15, ACCENT, true);
         row.addView(value);
         card.addView(row);
         SeekBar seek = new SeekBar(this);
@@ -642,7 +1262,7 @@ public final class SettingsActivity extends Activity {
             String display = shape ? getString(n == 50 ? R.string.width_auto : R.string.plain_percent, n)
                     : n == 0 ? getString(R.string.privacy_off) : getString(R.string.seconds, n);
             value.setText(display);
-            seek.setStateDescription(display);
+            Compat.stateDescription(seek, display);
         };
         int initial = shape ? IslandFit.position(prefs.getInt(key, def), min, max) : def;
         seek.setProgress(prefs.getInt(stored, initial));
@@ -654,8 +1274,8 @@ public final class SettingsActivity extends Activity {
                 if (shape && p == 50) prefs.edit().remove(key).remove(stored).apply();
                 else prefs.edit().putInt(stored, p).apply();
             }
-            @Override public void onStartTrackingTouch(SeekBar bar) {}
-            @Override public void onStopTrackingTouch(SeekBar bar) {}
+            @Override public void onStartTrackingTouch(SeekBar bar) { Silk.slide(value, true); }
+            @Override public void onStopTrackingTouch(SeekBar bar) { Silk.slide(value, false); }
         });
         card.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
     }
@@ -677,7 +1297,7 @@ public final class SettingsActivity extends Activity {
         return box;
     }
 
-    private TextView text(String label, int size, int color, boolean medium) {
+    TextView text(String label, int size, int color, boolean medium) {
         TextView view = new TextView(this);
         view.setText(label);
         view.setTextSize(size);
@@ -687,8 +1307,8 @@ public final class SettingsActivity extends Activity {
         return view;
     }
 
-    private void section(String title) {
-        TextView heading = text(title, 20, WHITE, true);
+    void section(String title) {
+        TextView heading = Silk.label(this, title, 18, ACCENT, true);
         heading.setAccessibilityHeading(true);
         heading.setPaddingRelative(dp(2), dp(24), 0, dp(10));
         page.addView(heading);
@@ -697,12 +1317,12 @@ public final class SettingsActivity extends Activity {
 
     private void newCard() {
         card = column();
-        card.setBackgroundResource(R.drawable.card);
-        card.setPadding(dp(18), dp(10), dp(18), dp(14));
+        if (!home) card.setBackgroundResource(R.drawable.card);
+        if (!home) card.setPadding(dp(17), dp(10), dp(17), dp(14));
         page.addView(card);
     }
 
-    private void note(String value) {
+    void note(String value) {
         TextView note = text(value, 14, MUTED, false);
         note.setPadding(0, dp(4), 0, dp(6));
         card.addView(note);
@@ -710,15 +1330,16 @@ public final class SettingsActivity extends Activity {
 
     private void divider() {
         View rule = new View(this);
-        rule.setBackgroundColor(0xff353938);
+        rule.setBackgroundColor(Silk.RULE);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
         lp.setMargins(0, dp(14), 0, dp(8));
         card.addView(rule, lp);
     }
 
-    private Button action(String title, Runnable run) {
+    Button action(String title, Runnable run) {
         Button button = new Button(this, null, 0, R.style.AccessButton);
         button.setText(title);
+        Silk.press(button);
         button.setOnClickListener(v -> run.run());
         return button;
     }

@@ -1,6 +1,6 @@
 <resources>
     <string name="studio">Preview studio</string>
-    <string name="studio_hint">Choose a sample to try on the island for two minutes. Hold the pill to expand it. A real call ends the preview.</string>
+    <string name="studio_hint">Simulated activities only. Choose a sample to try on the island for two minutes. Hold the pill to expand it. A real call ends the preview.</string>
     <string-array name="preview_names">
         <item>Compact message</item>
         <item>Expanded message</item>
@@ -22,6 +22,43 @@
         <item>Screen recording</item>
         <item>Two activities</item>
         <item>Activity stack</item>
+        <item>Do Not Disturb</item>
+        <item>Low battery</item>
+        <item>Flashlight</item>
+        <item>Airplane mode</item>
+        <item>Lock screen padlock</item>
+        <item>Unlock</item>
+        <item>Face unlock (Shizuku)</item>
+        <item>Fingerprint unlock (Shizuku)</item>
+        <item>Payment (amount hidden)</item>
+        <item>Call ended</item>
+        <item>File transfer</item>
+        <item>Timer done</item>
+        <item>Payment pending</item>
+        <item>Payment failed</item>
+        <item>Refund</item>
+        <item>Silent</item>
+        <item>Sound on</item>
+        <item>Fully charged</item>
+        <item>Wi-Fi</item>
+        <item>NFC</item>
+        <item>Weather</item>
+        <item>Missed call</item>
+        <item>Recording stopped</item>
+        <item>Payment complete</item>
+        <item>Payment processing</item>
+        <item>Payment cancelled</item>
+        <item>Payment needs action</item>
+        <item>Payment ready</item>
+        <item>Contactless payment</item>
+        <item>Transit card</item>
+        <item>Digital key</item>
+        <item>Wallet opened</item>
+        <item>Vinyl</item>
+        <item>Minimal</item>
+        <item>Lyrics first</item>
+        <item>Podcast</item>
+        <item>Audiobook</item>
     </string-array>
     <string-array name="sample_titles">
         <item>Maya</item>
@@ -44,6 +81,43 @@
         <item>Screen recording</item>
         <item>Two activities</item>
         <item>Activity stack</item>
+        <item>Do Not Disturb</item>
+        <item>Low battery</item>
+        <item>Flashlight</item>
+        <item>Airplane mode</item>
+        <item>Locked</item>
+        <item>Unlocked</item>
+        <item>Unlocked</item>
+        <item>Unlocked</item>
+        <item>Payment received</item>
+        <item>Call ended</item>
+        <item>Sharing 3 photos</item>
+        <item>Timer done</item>
+        <item>Payment pending</item>
+        <item>Payment declined</item>
+        <item>Refund issued</item>
+        <item>Silent</item>
+        <item>Ring</item>
+        <item>Charged</item>
+        <item>Wi-Fi</item>
+        <item>NFC</item>
+        <item>Lahore · 24°C</item>
+        <item>Missed call</item>
+        <item>Recording</item>
+        <item>Payment successful</item>
+        <item>Processing</item>
+        <item>Cancelled</item>
+        <item>Action required</item>
+        <item>Ready to pay</item>
+        <item>Contactless payment</item>
+        <item>Transit pass activated</item>
+        <item>Digital key added</item>
+        <item>Wallet opened</item>
+        <item>Evening Walk</item>
+        <item>Evening Walk</item>
+        <item>Evening Walk</item>
+        <item>Episode 08</item>
+        <item>Chapter 12</item>
     </string-array>
     <string-array name="sample_bodies">
         <item>See you soon</item>
@@ -66,6 +140,43 @@
         <item>Recording in progress</item>
         <item></item>
         <item></item>
+        <item>On</item>
+        <item>20%</item>
+        <item>On</item>
+        <item>On</item>
+        <item></item>
+        <item></item>
+        <item></item>
+        <item></item>
+        <item>••• from Sara</item>
+        <item>2:14</item>
+        <item>To Sara\'s phone</item>
+        <item>5:00 timer</item>
+        <item>••• to Corner Café · Processing</item>
+        <item>••• to Corner Café · Not charged</item>
+        <item>••• back from Corner Café</item>
+        <item>On</item>
+        <item>On</item>
+        <item>100%</item>
+        <item>Connected</item>
+        <item>On</item>
+        <item>Clear skies</item>
+        <item>Alex Morgan</item>
+        <item>Stopped</item>
+        <item>••• to Corner Café</item>
+        <item>Transfer in progress</item>
+        <item>Transfer cancelled</item>
+        <item>Review in wallet</item>
+        <item>Wallet</item>
+        <item>Payment successful</item>
+        <item>City transit</item>
+        <item>Wallet</item>
+        <item>Wallet</item>
+        <item>Andronymic sample</item>
+        <item>Andronymic sample</item>
+        <item>Andronymic sample</item>
+        <item>Morning radio</item>
+        <item>The last lighthouse</item>
     </string-array>
     <string-array name="sample_tracks">
         <item>Evening Walk</item>
@@ -99,4 +210,21 @@
     <string name="connected">Connected</string>
     <string name="sample_earbuds">Studio Buds</string>
     <string name="sample_minutes">12 min</string>
+    <string name="player_design">Player layout</string>
+    <string-array name="player_designs">
+        <item>Classic</item><item>Minimal</item><item>Lyrics first</item>
+        <item>Podcast</item><item>Audiobook</item>
+    </string-array>
+    <string name="wave_design">Decorative waveform</string>
+    <string-array name="wave_designs"><item>Bars</item><item>Dots</item><item>Dense</item><item>Ripple</item><item>Mirror</item></string-array>
+    <string name="demo_line">Lights along the shore</string>
+    <string name="catalogue">Browse simulated activities</string>
+    <string-array name="studio_groups">
+        <item>Lock and unlock</item><item>Music and spoken audio</item><item>Payments and wallet</item>
+        <item>Calls and messages</item><item>Sound and power</item><item>Connectivity and accessories</item>
+        <item>Journeys and live updates</item><item>Timers and simultaneous activities</item>
+    </string-array>
+    <string name="timer_entry">Timer %1$d · %2$s</string>
+    <string name="align_compact">Simulate compact alignment</string>
+    <string name="align_expanded">Simulate expanded alignment</string>
 </resources>

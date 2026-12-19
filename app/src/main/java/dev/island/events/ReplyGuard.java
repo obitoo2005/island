@@ -18,8 +18,13 @@ final class ReplyGuard {
 
     boolean claim(String key, String pkg, String shortcut, String signature, long posted,
                   boolean allowed, boolean sameTarget, String message) {
-        if (used || !allowed || !sameTarget || message == null || message.trim().isEmpty()
-                || message.length() > 1000 || this.posted != posted || !this.key.equals(key)
+        return message != null && !message.trim().isEmpty() && message.length() <= 1000
+                && claimAction(key, pkg, shortcut, signature, posted, allowed, sameTarget);
+    }
+
+    boolean claimAction(String key, String pkg, String shortcut, String signature, long posted,
+                        boolean allowed, boolean sameTarget) {
+        if (used || !allowed || !sameTarget || this.posted != posted || !this.key.equals(key)
                 || !packageName.equals(pkg) || !Objects.equals(this.shortcut, shortcut)
                 || !this.signature.equals(signature)) return false;
         used = true;
