@@ -157,6 +157,7 @@ public final class IslandListener extends NotificationListenerService {
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            long receivedAt = System.currentTimeMillis();
             String action = intent.getAction();
             if (Intent.ACTION_TIME_TICK.equals(action) && !preferences.getBoolean(PrivacySchedule.ENABLED, false)) return;
             if (Intent.ACTION_SCREEN_ON.equals(action) || Intent.ACTION_USER_PRESENT.equals(action)) {
@@ -181,8 +182,8 @@ public final class IslandListener extends NotificationListenerService {
                     Map<String, Long> pending = alerts.pendingPosts();
                     active = false;
                     main.removeCallbacks(checkRenderer);
+                    pause(receivedAt);
                     stopSources();
-                    pause();
                     if (canPresent()) {
                         // Android 12 can deliver SCREEN_OFF seconds late, after the device has
                         // already woken and been unlocked again. The content is still dropped
@@ -315,6 +316,9 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     private void refresh() {
+        // Android 12 may already be interactive again by the time we finish
+        // unsubscribing. A post during that work belongs to the next session.
+        long checkedAt = System.currentTimeMillis();
         boolean wanted = canPresent();
         // SCREEN_ON and USER_PRESENT explicitly arm settling. Repeated time ticks
         // on a stationary lock screen must not start another transition window.
@@ -327,8 +331,10 @@ public final class IslandListener extends NotificationListenerService {
         active = wanted;
         main.removeCallbacks(checkRenderer);
         if (!active) {
+            pause(checkedAt);
             stopSources();
-            pause();
+            // No broadcast is guaranteed to follow a rapid power reversal.
+            if (canPresent()) main.post(IslandListener::refreshIfConnected);
             return;
         }
         alertStart = System.currentTimeMillis();
@@ -348,8 +354,8 @@ public final class IslandListener extends NotificationListenerService {
     }
 
     /** Starts a pause for the lock: from now, posts delivered while locked are the user's to miss. */
-    private void pause() {
-        pausedAt = System.currentTimeMillis();
+    private void pause(long boundary) {
+        pausedAt = boundary;
         awayPosts.clear();
         latePending.clear();
         resumeShown.clear();
@@ -513,7 +519,11 @@ public final class IslandListener extends NotificationListenerService {
             }
             return;
         }
-        if (!canPresent()) { refresh(); return; }
+        if (!canPresent()) {
+            refresh();
+            if (!active && awayPosts.size() < 500) awayPosts.put(sbn.getKey(), sbn.getPostTime());
+            return;
+        }
         Long shown = resumeShown.remove(sbn.getKey());
         if (shown != null && shown == sbn.getPostTime()) return;
         updateSafely(sbn, rankings, false, true);
