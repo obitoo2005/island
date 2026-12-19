@@ -31,6 +31,10 @@ public final class ProfileTest {
             assert ActivityRules.known(k);
         }
         assert ProfileSchema.allowed("look_player", 4);
+        for (int i = 0; i < 4; i++) assert ProfileSchema.allowed("silk_material", i);
+        assert !ProfileSchema.allowed("silk_material", -1);
+        assert !ProfileSchema.allowed("silk_material", 4);
+        assert !ProfileSchema.allowed("silk_material", "1");
         assert !ProfileSchema.allowed("look_player", 5);
         assert !ProfileSchema.allowed("look_wave", -1);
         assert ProfileSchema.allowed("look_wave", 2);

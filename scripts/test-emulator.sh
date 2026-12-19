@@ -66,7 +66,7 @@ adb shell am start -W -n dev.island.astra/dev.island.MainActivity
 mkdir -p previews
 wait_for_screen() {
   for attempt in {1..10}; do
-    if [[ "$api" == 32 ]]; then
+    if [[ "$api" == 32 || "${silk_live:-0}" == 1 ]]; then
       adb shell am instrument -w -e windowText @xml dev.island.fixture/.IslandSmoke |
         sed -n 's/.*\(<hierarchy>.*<\/hierarchy>\).*/\1/p' > view.xml
     else
@@ -137,7 +137,11 @@ scroll_menu() {
 
 wait_for_screen "Customize Andronymic" setup
 if [[ "$api" == 29 || "$api" == 31 || "$api" == 34 || "$api" == 35 ]]; then
+  # The playback clock updates every second. A standard UI Automator dump
+  # can wait indefinitely for an idle window while it is advancing.
+  silk_live=1
   source scripts/test-silk.sh
+  silk_live=0
 fi
 if grep -Fq "text=\"$version\"" view.xml; then echo "Unexpected version on home screen"; exit 1; fi
 tap about

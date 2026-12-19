@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Compat.edgeToEdge(getWindow());
-        page = (ScrollView) getLayoutInflater().inflate(R.layout.activity_main, null);
+        page = (ScrollView) getLayoutInflater().inflate(R.layout.activity_main, new android.widget.LinearLayout(this), false);
         Silk.mount(this, page, 0);
         preview = SilkPreview.home(this, findViewById(R.id.hero));
 

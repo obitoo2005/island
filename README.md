@@ -13,13 +13,30 @@ continues 7.0.3 and keeps its sizing exactly. The standard package is `dev.islan
    matching installation in Android settings and return.
    Repeat for **Allow notification access**. The guide collapses when complete.
    Andronymic cannot read window contents. Notification access supplies messages and live activities.
-   Recovery alerts are optional under **Manage permissions**.
+   Recovery alerts are optional under **Permissions**.
 3. Tap **Try sample activities** to open **Preview studio**. Choose one of 57 examples,
    including a call, player, message or three simultaneous activities. Use the sizing links to
    adjust the fit while the preview runs. Restart or stop it from the studio. A real incoming
    call ends the preview. Samples time out after two minutes.
-4. Open **Customize Andronymic** for notification rules, live activities, privacy,
+4. Open **Settings** for notification rules, live activities, privacy,
    controls, appearance, diagnostics and profiles. Changes save immediately.
+
+## Silk
+
+- **Island** shows a local demonstration, even before permissions are granted. Select a music,
+  message, call or timer example. Tap the black preview to expand it. Its playback controls
+  affect the sample only. Use **Try sample activities** to exercise the actual overlay.
+- **Design** stages music width, pill height adjustment, vertical offset and the app ribbon
+  material. Select an axis and drag the ruler. Tap the preview for a simulated lock screen.
+  **Reset** stages Auto for those axes and restores the Silk ribbon. **Apply design** saves
+  the staged changes. Back discards them. **Motion** opens the existing live settings.
+- **Settings** includes search and the complete **Design and tools** group below **System**.
+  Use **Size and position** for the independent dimensions, exact values and camera controls.
+  **Activity panels** opens the private, unlocked pages. In Advanced, the **Advanced** row
+  jumps to optional permissions in **Privacy**.
+- **Appearance → Reduce motion** and Android's animator setting disable the decorative motion.
+  The preview uses bundled artwork, a rendered mesh and simulated audio bars. It needs no
+  microphone, network, wallpaper or keyguard access.
 
 ## Automatic sizing
 
@@ -161,7 +178,7 @@ how Andronymic uses permissions.
   from a folder** shows the current line of a synced `.lrc` file in place of the artist. Pick
   the folder with Android's folder picker; Andronymic reads only that folder and downloads
   nothing.
-- **Settings search** on the **Customize** page finds any setting and opens its page at it.
+- **Settings search** on the **Settings** page finds any setting and opens its page at it.
 
 ## New in 7.1
 
@@ -194,7 +211,7 @@ how Andronymic uses permissions.
   and **Activity cards**. Under **Activity cards**, turn on **Custom card sizes** to
   use manual widths and apply the pill height and corner settings to cards. The default
   works without adjustment. Position controls still move the entire island.
-- **Notification styles by app** is in **Customize Andronymic → Notifications**. Search by app or package,
+- **Notification styles by app** is in **Settings → Notifications**. Search by app or package,
   then choose the global style, compact, expanded, app name only, or mute. Muting a card keeps
   that app's live activities. Excluding the app hides both. Global filters and hidden previews
   take priority over overrides.
@@ -202,7 +219,7 @@ how Andronymic uses permissions.
   Add **Andronymic privacy** from the Android Quick Settings tile editor for one-tap access.
   Turn it on before sharing your screen and off when finished. It only affects Andronymic.
   Android's own banners and other apps stay visible.
-- **Customize Andronymic → Replies and switcher** has independent switches for quick replies
+- **Settings → Replies and switcher** has independent switches for quick replies
   and the activity arrows. **Try a sample reply** opens the editor without contacting anyone.
   **Try two activities** shows a timer and a player so you can try switching.
 - **Quick replies** appear when the originating app supports a free-text response and message
@@ -269,7 +286,7 @@ how Andronymic uses permissions.
 - The lock-screen option defaults to off. When enabled it draws only an empty pill with no
   touch target. Live content is cleared while locked. The island hides when the screen is off.
 - Screenshots and screen recordings can include the visible Island. Turn off **Show sender and
-  message** under **Customize → Notifications** to hide chat text and sender details before sharing.
+  message** under **Settings → Notifications** to hide chat text and sender details before sharing.
 
 ## Android 10 and 11
 
@@ -290,7 +307,7 @@ and 11, a few features use the older platform equivalents:
 
 - Orange indicates a reported microphone recording or an established, unmuted cellular call.
   A busy built-in camera takes priority in green. A green phone icon represents a call.
-  Choose a square microphone indicator or disable both indicators under **Customize Andronymic → Privacy**.
+  Choose a square microphone indicator or disable both indicators under **Settings → Privacy**.
 - Andronymic uses Android audio status and camera availability callbacks while the overlay is enabled,
   unlocked and visible. It never opens a microphone or camera. Availability can change for
   other reasons and some phones restrict recording status. Rely on Android’s own privacy indicators.

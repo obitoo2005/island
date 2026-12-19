@@ -239,6 +239,19 @@ public final class SettingsActivity extends Activity {
     private void reveal(ScrollView scroll, String label) {
         View match = find(page, label);
         if (match == null) return;
+        // A search may point into a manual group that is currently disabled.
+        // Reveal the controlling switch without changing the user's preferences.
+        for (View node = match; node != page; node = (View) node.getParent()) {
+            if (node.getVisibility() != View.GONE) continue;
+            android.view.ViewGroup group = (android.view.ViewGroup) node.getParent();
+            for (int i = group.indexOfChild(node) - 1; i >= 0; i--) {
+                if (group.getChildAt(i) instanceof Switch) {
+                    match = group.getChildAt(i);
+                    break;
+                }
+            }
+        }
+        View highlighted = match;
         int top = 0;
         for (View v = match; v != null && v != page; v = (View) v.getParent()) top += v.getTop();
         int y = Math.max(0, top - dp(96));
@@ -246,7 +259,7 @@ public final class SettingsActivity extends Activity {
         else scroll.scrollTo(0, y);
         android.graphics.drawable.Drawable before = match.getBackground();
         match.setBackgroundColor(Silk.BLUSH);
-        match.postDelayed(() -> match.setBackground(before), 1600);
+        match.postDelayed(() -> highlighted.setBackground(before), 1600);
         match.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED);
     }
 
@@ -334,7 +347,7 @@ public final class SettingsActivity extends Activity {
             hint.setText(hints[selected]);
         };
         refresh.run();
-        mode.setOnClickListener(v -> new AlertDialog.Builder(this)
+        mode.setOnClickListener(v -> Silk.sheet(this)
                 .setTitle(R.string.notification_mode)
                 .setSingleChoiceItems(modes, IslandConfig.mode(prefs), (dialog, index) -> {
                     prefs.edit().putInt("mode", index).apply();
@@ -534,8 +547,8 @@ public final class SettingsActivity extends Activity {
             @Override public void onProgressChanged(SeekBar bar, int p, boolean user) {
                 if (user) store.accept(min + p / 10f);
             }
-            @Override public void onStartTrackingTouch(SeekBar bar) {}
-            @Override public void onStopTrackingTouch(SeekBar bar) {}
+            @Override public void onStartTrackingTouch(SeekBar bar) { Silk.slide(value, true); }
+            @Override public void onStopTrackingTouch(SeekBar bar) { Silk.slide(value, false); }
         });
         group.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
         LinearLayout nudges = new LinearLayout(this);
@@ -574,7 +587,7 @@ public final class SettingsActivity extends Activity {
                     | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL | android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
             input.setText(String.format(java.util.Locale.ROOT, "%.1f", current[0]));
             input.setSelectAllOnFocus(true);
-            new AlertDialog.Builder(this).setTitle(name)
+            Silk.sheet(this).setTitle(name)
                     .setMessage(getString(dimension ? R.string.lock_range : R.string.offset_range, String.format(java.util.Locale.getDefault(), "%.1f", min),
                             String.format(java.util.Locale.getDefault(), "%.1f", max)))
                     .setView(input)
@@ -772,7 +785,7 @@ public final class SettingsActivity extends Activity {
         for (int i = 0; i < minutes.length; i++) {
             labels[i] = getResources().getQuantityString(R.plurals.countdown_minutes, minutes[i], minutes[i]);
         }
-        card.addView(action(getString(R.string.start_countdown), () -> new AlertDialog.Builder(this)
+        card.addView(action(getString(R.string.start_countdown), () -> Silk.sheet(this)
                 .setTitle(R.string.start_countdown)
                 .setItems(labels, (dialog, i) -> {
                     Tools.startCountdown(this, minutes[i] * 60_000L);
@@ -794,7 +807,7 @@ public final class SettingsActivity extends Activity {
                 int toggle = entry.timer.running() ? R.string.pause : R.string.resume;
                 String[] choices = {getString(toggle), getString(R.string.countdown_restart),
                         getString(R.string.countdown_cancel)};
-                new AlertDialog.Builder(this).setTitle(title).setItems(choices, (dialog, which) -> {
+                Silk.sheet(this).setTitle(title).setItems(choices, (dialog, which) -> {
                     if (which == 0) Tools.toggleCountdown(this, entry.id);
                     else if (which == 1) Tools.restartCountdown(this, entry.id);
                     else Tools.cancelCountdown(this, entry.id);
@@ -848,7 +861,7 @@ public final class SettingsActivity extends Activity {
                 prefs.getBoolean(MotionStyle.REDUCE, false));
         Button button = action(getString(R.string.choice_label, getString(R.string.motion_style), labels[current]), () -> {});
         String[] presets = java.util.Arrays.copyOf(labels, MotionStyle.CUSTOM);
-        button.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(R.string.motion_style)
+        button.setOnClickListener(v -> Silk.sheet(this).setTitle(R.string.motion_style)
                 .setSingleChoiceItems(presets, current < MotionStyle.CUSTOM ? current : -1, (dialog, style) -> {
                     prefs.edit().putInt(MotionStyle.SPEED, MotionStyle.speed(style))
                             .putInt(MotionStyle.BOUNCE, MotionStyle.bounce(style))
@@ -864,7 +877,7 @@ public final class SettingsActivity extends Activity {
         String[] labels = getResources().getStringArray(options);
         Runnable update = () -> button.setText(getString(R.string.choice_label, getString(label),
                 labels[Math.max(0, Math.min(labels.length - 1, prefs.getInt(key, fallback) - offset))]));
-        button.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(label)
+        button.setOnClickListener(v -> Silk.sheet(this).setTitle(label)
                 .setSingleChoiceItems(labels, prefs.getInt(key, fallback) - offset, (dialog, i) -> {
                     prefs.edit().putInt(key, i + offset).apply();
                     update.run();
@@ -946,7 +959,7 @@ public final class SettingsActivity extends Activity {
         card.addView(previewState);
         note(getString(R.string.studio_hint));
         String[] names = getResources().getStringArray(R.array.preview_names);
-        sampleChoice = action(getString(R.string.preview_none), () -> new AlertDialog.Builder(this)
+        sampleChoice = action(getString(R.string.preview_none), () -> Silk.sheet(this)
                 .setTitle(R.string.studio).setSingleChoiceItems(names,
                         Samples.current() == null ? -1 : Samples.current().ordinal(), (dialog, index) -> {
                             dialog.dismiss();
@@ -986,11 +999,11 @@ public final class SettingsActivity extends Activity {
                 {Samples.Kind.NAVIGATION, Samples.Kind.DELIVERY, Samples.Kind.DOWNLOAD, Samples.Kind.TRANSFER, Samples.Kind.CALENDAR, Samples.Kind.SCORE, Samples.Kind.FLIGHT, Samples.Kind.TRAIN, Samples.Kind.WEATHER},
                 {Samples.Kind.TIMER, Samples.Kind.TIMER_DONE, Samples.Kind.TWO, Samples.Kind.STACK},
         };
-        new AlertDialog.Builder(this).setTitle(R.string.catalogue).setItems(groups, (menu, page) -> {
+        Silk.sheet(this).setTitle(R.string.catalogue).setItems(groups, (menu, page) -> {
             Samples.Kind[] entries = pages[page];
             String[] names = new String[entries.length];
             for (int i = 0; i < names.length; i++) names[i] = labels[entries[i].ordinal()];
-            new AlertDialog.Builder(this).setTitle(groups[page])
+            Silk.sheet(this).setTitle(groups[page])
                     .setItems(names, (dialog, index) -> Samples.start(this, entries[index]))
                     .setNegativeButton(R.string.catalogue, (dialog, which) -> catalogue()).show();
         }).show();
@@ -1215,8 +1228,8 @@ public final class SettingsActivity extends Activity {
                 value.setText(getString(R.string.width_manual, percent));
                 Compat.stateDescription(bar, getString(R.string.plain_percent, percent));
             }
-            @Override public void onStartTrackingTouch(SeekBar bar) {}
-            @Override public void onStopTrackingTouch(SeekBar bar) {}
+            @Override public void onStartTrackingTouch(SeekBar bar) { Silk.slide(value, true); }
+            @Override public void onStopTrackingTouch(SeekBar bar) { Silk.slide(value, false); }
         });
         group.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
     }
@@ -1252,8 +1265,8 @@ public final class SettingsActivity extends Activity {
                 if (shape && p == 50) prefs.edit().remove(key).remove(stored).apply();
                 else prefs.edit().putInt(stored, p).apply();
             }
-            @Override public void onStartTrackingTouch(SeekBar bar) {}
-            @Override public void onStopTrackingTouch(SeekBar bar) {}
+            @Override public void onStartTrackingTouch(SeekBar bar) { Silk.slide(value, true); }
+            @Override public void onStopTrackingTouch(SeekBar bar) { Silk.slide(value, false); }
         });
         card.addView(seek, new LinearLayout.LayoutParams(-1, dp(48)));
     }

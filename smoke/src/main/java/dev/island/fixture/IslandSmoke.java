@@ -685,8 +685,10 @@ public final class IslandSmoke extends Instrumentation {
 
     private void verifyAccessibilityAndSleep() throws Exception {
         TimerActivity.message(getContext(), "Accessible message", false);
-        await("an accessible message card", () -> island("Accessible message") != null);
-        if (!island("Accessible message").performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        // Use the observed node instead of racing a second window enumeration.
+        AccessibilityNodeInfo[] message = new AccessibilityNodeInfo[1];
+        await("an accessible message card", () -> (message[0] = island("Accessible message")) != null);
+        if (!message[0].performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
             throw new AssertionError("Accessibility click failed");
         }
         await("accessibility click to open the message", () -> find("Opened from Island") != null);

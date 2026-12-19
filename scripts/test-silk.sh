@@ -1,7 +1,7 @@
 # Sourced only inside test-emulator.sh on a fresh, empty AVD.
 # Exercise the actual signed app via accessibility, without exported test endpoints.
 if [[ "$api" == 35 ]]; then
-  adb shell screenrecord --bit-rate 4600000 --time-limit 28 /sdcard/silk.mp4 >recording.log 2>&1 &
+  adb shell screenrecord --bit-rate 4600000 --time-limit 45 /sdcard/silk.mp4 >recording.log 2>&1 &
   recorder=$!
 fi
 tap "Expand Music preview"
@@ -41,10 +41,12 @@ adb shell input keyevent KEYCODE_BACK
 wait_for_screen "Customize Andronymic"
 tap design_tab
 wait_for_screen "Music width"
+if ! grep -Fq "/apply_design" view.xml; then scroll_menu "apply_design"; fi
 tap apply_design
 wait_for_screen "Customize Andronymic"
 if [[ "$api" == 35 ]]; then
   if wait "$recorder"; then adb pull /sdcard/silk.mp4 previews/silk.mp4 || true; fi
+  silk_live=0
   for item in "Replies and switcher" "Privacy" "Controls and haptics" "Profiles and transfer" "Diagnostics" "Appearance" "Preview studio"; do
     tap customize
     wait_for_screen "settings_search"

@@ -73,7 +73,7 @@ public final class LivePanel extends Activity {
                                         labels[n] = fields[n].replace('_', ' ');
                                     }
                                     present(
-                                            new AlertDialog.Builder(this)
+                                            Silk.sheet(this)
                                                     .setTitle("Settings from " + name)
                                                     .setMultiChoiceItems(
                                                             labels,
@@ -345,7 +345,7 @@ public final class LivePanel extends Activity {
 
     void choose(String title, String[] list, java.util.function.IntConsumer onSelect) {
         present(
-                new AlertDialog.Builder(this)
+                Silk.sheet(this)
                         .setTitle(title)
                         .setItems(
                                 list,
