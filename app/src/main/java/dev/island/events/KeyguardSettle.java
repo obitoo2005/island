@@ -18,12 +18,11 @@ import dev.island.IslandHub;
  * its exit animation runs. A check made inside that window used to pause the island, and with no
  * later broadcast nothing resumed it until the next screen change. Android offers ordinary apps
  * no callback for the keyguard state, so while the screen is on and the keyguard still reports
- * locked, this re-checks a few times with growing gaps and then stops. A real lock screen that
- * stays up costs at most {@link #STEPS} checks; the next screen or unlock broadcast arms it again.
+ * locked, check only inside a bounded transition window. A swipe dismissal can omit USER_PRESENT
+ * entirely, so never leave multi-second blind spots during that window.
  */
 public final class KeyguardSettle {
-    /** Gaps between checks, in milliseconds. About 6.3 seconds in all. */
-    static final long[] STEPS = {50, 100, 200, 400, 800, 1600, 3200};
+    private static final long WINDOW_MS = 6350;
 
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static Context app;
@@ -41,14 +40,14 @@ public final class KeyguardSettle {
 
     /** Called when the island may not present. Arms the re-checks only when the lock looks transitional. */
     public static void awaitUnlock(Context context) {
-        if (!awakeAndLocked(context)) return;
+        if (step >= 0 || !awakeAndLocked(context)) return;
         app = context.getApplicationContext();
-        if (step >= 0) return;
+        deadline = android.os.SystemClock.uptimeMillis() + WINDOW_MS;
         confirming = false;
         armed++;
         step = 0;
         LifecycleTrace.note(context, "settle: armed", false);
-        main.postDelayed(check, STEPS[0]);
+        main.postDelayed(check, 50);
     }
 
     /** A real unlock supersedes any long backoff left over from SCREEN_ON. */
@@ -61,7 +60,7 @@ public final class KeyguardSettle {
         cancel();
         app = context.getApplicationContext();
         confirming = true;
-        deadline = android.os.SystemClock.uptimeMillis() + 6350;
+        deadline = android.os.SystemClock.uptimeMillis() + WINDOW_MS;
         armed++;
         step = 0;
         main.postDelayed(check, 16);
@@ -80,14 +79,18 @@ public final class KeyguardSettle {
         }
         step++;
         long remaining = deadline - android.os.SystemClock.uptimeMillis();
-        if (!awakeAndLocked(context) || (confirming ? remaining <= 0 : step >= STEPS.length)) {
+        // Don't sample keyguard twice. Dismissal between the two samples used
+        // to end the checks without notifying either consumer.
+        PowerManager power = context.getSystemService(PowerManager.class);
+        if (remaining <= 0 || power == null || !power.isInteractive()) {
             step = -1;
             expired++;
             LifecycleTrace.note(context, "settle: stopped", false);
             return;
         }
-        long gap = step < 8 ? 16 : step < 30 ? 32 : 128;
-        main.postDelayed(check, confirming ? Math.min(gap, remaining) : STEPS[step]);
+        long gap = confirming ? (step < 8 ? 16 : step < 30 ? 32 : 128)
+                : (step == 1 ? 100 : 160);
+        main.postDelayed(check, Math.min(gap, remaining));
     }
 
     static boolean awakeAndLocked(Context context) {

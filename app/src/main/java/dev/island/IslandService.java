@@ -75,9 +75,11 @@ public final class IslandService extends AccessibilityService {
         LifecycleTrace.signal(unlocking);
         if (unlocking && bound != null && bound.renderer != null) bound.renderer.userPresent();
         if (IslandHub.previewing() && (!IslandConfig.unlocked(c) || IslandConfig.privateSharing(c))) Samples.stop();
-        IslandHub.refresh();
+        // Arm before the render. If Android clears the flags between the two
+        // samples, the render itself observes dismissal and consumes it once.
         if (unlocking) KeyguardSettle.userPresent(c);
         else KeyguardSettle.awaitUnlock(c);
+        IslandHub.refresh();
     }
 
     private final android.content.BroadcastReceiver screen = new android.content.BroadcastReceiver() {

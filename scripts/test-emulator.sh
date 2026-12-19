@@ -305,12 +305,16 @@ if [[ "$api" == 31 || "$api" == 34 ]]; then
     adb shell wm dismiss-keyguard || adb shell input keyevent 82
     sleep 0.5
     adb shell dumpsys activity service dev.island.astra/dev.island.IslandService |
-      tee "previews/transition-$cycle.txt" | grep -E 'first draw|confirmed|screen on|user present' || true
+      tee "previews/transition-$cycle.txt" | grep -E 'first draw|lock selected|confirmed|wake signal|screen on|user present' || true
   done
   adb shell locksettings set-disabled true
 fi
 sleep 2
 adb shell wm dismiss-keyguard || true
+if [[ "$api" == 31 || "$api" == 34 ]]; then
+  adb shell dumpsys activity service dev.island.astra/dev.island.IslandService > previews/transition-final.txt
+  grep -E 'first draw|lock selected|confirmed|wake signal|screen on|user present' previews/transition-final.txt || true
+fi
 if adb logcat -d -b crash | grep -q dev.island.astra; then
   adb logcat -d -b crash | tail -60
   echo "Andronymic crashed during system events or unlock"

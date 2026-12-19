@@ -316,7 +316,9 @@ public final class IslandListener extends NotificationListenerService {
 
     private void refresh() {
         boolean wanted = canPresent();
-        if (!wanted && connected == this) KeyguardSettle.awaitUnlock(this);
+        // SCREEN_ON and USER_PRESENT explicitly arm settling. Repeated time ticks
+        // on a stationary lock screen must not start another transition window.
+        if (!wanted && active && connected == this) KeyguardSettle.awaitUnlock(this);
         if (wanted == active) {
             if (active) scheduleRender();
             return;

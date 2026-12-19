@@ -31,23 +31,21 @@ public final class LifecycleTrace {
     private LifecycleTrace() {}
 
     // Main thread only. Measure to the first drawn glyph, not panel presentation.
-    private static long wake = -1, present = -1, start;
+    private static long start;
     private static int expected;
 
     public static void signal(boolean unlocking) {
-        if (unlocking) {
-            if (present < 0) present = SystemClock.elapsedRealtime();
-        } else if (wake < 0) wake = SystemClock.elapsedRealtime();
+        // A rapid wake may have no observed noninteractive interval. Keep each
+        // delivery in the ring instead of reusing timestamps across cycles.
+        add(unlocking ? "user present signal" : "wake signal", 0);
     }
 
     public static void sleep() {
-        wake = present = -1;
         expected = 0;
     }
 
     public static void expect(boolean unlocking) {
-        start = unlocking ? present : wake;
-        if (start < 0) start = SystemClock.elapsedRealtime();
+        start = SystemClock.elapsedRealtime();
         expected = unlocking ? 2 : 1;
         add(unlocking ? "unlock confirmed" : "lock selected", PRESENT);
     }
