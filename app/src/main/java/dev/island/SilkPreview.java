@@ -23,7 +23,15 @@ final class SilkPreview extends FrameLayout {
     private final Activity a;
     private final SilkRibbon ribbon;
     private final LinearLayout pill, head, controls;
-    private final ImageView cover;
+    private final GradientDrawable capsule =
+            new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[] {0xff212121, 0xff0b0b0b, 0xff090909, 0xff0a0a0a});
+    private final DialCover cover;
+    private final ImageButton timerAction;
+    private static final int COUNTDOWN = 5;
+    private float downY, downX;
+    private boolean swiping;
     private final TextView title, detail, elapsed, duration;
     private final Bars bars;
     private final SeekBar progress;
@@ -44,7 +52,8 @@ final class SilkPreview extends FrameLayout {
         SilkPreview v = new SilkPreview(a, false, false);
         int h = Math.min(dp(a, 340), Math.round(Compat.currentBounds(a).height() * .36f));
         host.addView(v, -1, Math.max(dp(a, 235), h));
-        LinearLayout tabs = row(a);
+        LinearLayout tabs = new ActivityStrip(a);
+        tabs.setGravity(Gravity.CENTER_VERTICAL);
         tabs.setPadding(dp(a, 22), dp(a, 7), dp(a, 22), dp(a, 12));
         host.addView(tabs);
         for (int i = 0; i < 4; i++) {
@@ -75,6 +84,7 @@ final class SilkPreview extends FrameLayout {
         pill.setOrientation(LinearLayout.VERTICAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setElevation(d(7));
+        pill.setBackground(capsule);
         pill.setId(R.id.silk_preview);
         addView(pill, new LayoutParams(-1, -2, Gravity.CENTER));
         head = row(a);
@@ -92,7 +102,7 @@ final class SilkPreview extends FrameLayout {
                     expand(!expanded);
                 });
         press(head);
-        cover = new ImageView(a);
+        cover = new DialCover(a);
         cover.setBackground(shape(a, 0xff222222, studio ? 12 : 17));
         cover.setClipToOutline(true);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -110,6 +120,16 @@ final class SilkPreview extends FrameLayout {
         head.addView(labels, share());
         bars = new Bars(a);
         head.addView(bars, d(studio ? 25 : 31), d(26));
+        timerAction = new ImageButton(a);
+        timerAction.setBackground(shape(a, 0xff43231f, 36));
+        timerAction.setColorFilter(0xffff634d);
+        timerAction.setOnClickListener(
+                v -> {
+                    if (seconds == 0) select(3);
+                    else togglePlaying();
+                });
+        press(timerAction);
+        head.addView(timerAction, d(44), d(44));
         controls = new LinearLayout(a);
         controls.setOrientation(LinearLayout.VERTICAL);
         pill.addView(controls, -1, -2);
@@ -156,16 +176,7 @@ final class SilkPreview extends FrameLayout {
         press(heart);
         actions.addView(heart, share());
         media(actions, android.R.drawable.ic_media_previous, "Previous", () -> track(-1));
-        playback =
-                media(
-                        actions,
-                        android.R.drawable.ic_media_pause,
-                        "Pause",
-                        () -> {
-                            playing = !playing;
-                            anchor = SystemClock.elapsedRealtime();
-                            update();
-                        });
+        playback = media(actions, android.R.drawable.ic_media_pause, "Pause", this::togglePlaying);
         media(actions, android.R.drawable.ic_media_next, "Next", () -> track(1));
         media(actions, android.R.drawable.ic_menu_revert, "Restart", () -> track(0));
         update();
@@ -198,6 +209,52 @@ final class SilkPreview extends FrameLayout {
         update();
     }
 
+    private void togglePlaying() {
+        playing = !playing;
+        anchor = SystemClock.elapsedRealtime();
+        update();
+        if (motion(a)) {
+            playback.setScaleX(.76f);
+            playback.setScaleY(.76f);
+            playback.animate().scaleX(1).scaleY(1).setDuration(160).start();
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (expanded && kind == 0 && !studio) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = e.getX();
+                    downY = e.getY();
+                    swiping =
+                            downY >= pill.getTop()
+                                    && downY <= pill.getBottom()
+                                    && downX >= pill.getLeft()
+                                    && downX <= pill.getRight();
+                    if (swiping) getParent().requestDisallowInterceptTouchEvent(true);
+                    break;
+                case MotionEvent.ACTION_MOVE:
+                    if (swiping && Math.abs(e.getX() - downX) > d(16)) swiping = false;
+                    if (swiping && downY - e.getY() > d(32)) {
+                        swiping = false;
+                        MotionEvent cancel = MotionEvent.obtain(e);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                        expand(false);
+                        return true;
+                    }
+                    break;
+                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_UP:
+                    swiping = false;
+                    break;
+            }
+        }
+        return super.dispatchTouchEvent(e);
+    }
+
     private void track(int direction) {
         song = (song + direction + TRACKS.length) % TRACKS.length;
         seconds = 0;
@@ -215,7 +272,7 @@ final class SilkPreview extends FrameLayout {
         }
         kind = n;
         playing = true;
-        seconds = n == 0 ? 72 : n == 3 ? 60 : 0;
+        seconds = n == 0 ? 72 : n == 3 ? COUNTDOWN : 0;
         anchor = SystemClock.elapsedRealtime();
         for (int i = 0; i < 4; i++) {
             TextView t = choices[i];
@@ -224,7 +281,7 @@ final class SilkPreview extends FrameLayout {
             t.setText(checked ? KINDS[i] : "");
             t.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             t.setTextColor(LINK);
-            t.setBackground(checked ? shape(a, BLUSH, 40) : null);
+
             t.setCompoundDrawablesRelative(
                     icon(a, ICONS[i], checked ? RED : INK, 24), null, null, null);
             int gap = checked ? (n == 1 ? 7 : 14) : 20;
@@ -282,7 +339,10 @@ final class SilkPreview extends FrameLayout {
                         ? available - d(20)
                         : Math.min(
                                 available - d(8),
-                                Math.round(available * (studio ? .79f : .825f) * widthFactor));
+                                Math.round(
+                                        available
+                                                * (studio ? .79f : kind == 3 ? .70f : .825f)
+                                                * widthFactor));
         int side = studio ? 16 : expanded ? 20 : 22;
         int art =
                 Math.round(
@@ -291,15 +351,11 @@ final class SilkPreview extends FrameLayout {
                                 Math.max(d(28), width * (expanded ? .24f : .214f) * heightFactor)));
         if (studio && width < d(190)) art = d(26);
         cover.getLayoutParams().width = cover.getLayoutParams().height = art;
-        bars.setVisibility(width < d(180) ? GONE : VISIBLE);
+        bars.setVisibility(width < d(180) || kind != 0 ? GONE : VISIBLE);
+        timerAction.setVisibility(kind == 3 ? VISIBLE : GONE);
         int vertical = d(studio ? 8 : 11);
         pill.setPadding(d(side), vertical, d(side), vertical);
-        GradientDrawable bg =
-                new GradientDrawable(
-                        GradientDrawable.Orientation.TOP_BOTTOM,
-                        new int[] {0xff212121, 0xff0b0b0b, 0xff090909, 0xff0a0a0a});
-        bg.setCornerRadius(expanded ? d(36) : d(128));
-        pill.setBackground(bg);
+        capsule.setCornerRadius(expanded ? d(36) : d(128));
         pill.getLayoutParams().width = width;
         pill.setTranslationY(shift);
     }
@@ -308,11 +364,17 @@ final class SilkPreview extends FrameLayout {
         title.setText(
                 kind == 0 ? TRACKS[song] : kind == 1 ? "Mira" : kind == 2 ? "Noa Lane" : "Timer");
         cover.setPadding(0, 0, 0, 0);
+        cover.setBackground(kind == 3 ? null : shape(a, 0xff222222, studio ? 12 : 17));
+        cover.setClipToOutline(kind != 3);
+        cover.dial(kind == 3 ? seconds : -1, playing);
         if (kind == 0) cover.setImageResource(R.drawable.silk_peak);
         else {
-            int pad = d(13);
+            int pad = d(kind == 3 ? 15 : 13);
             cover.setPadding(pad, pad, pad, pad);
-            cover.setImageDrawable(icon(a, ICONS[kind], 0xffff4b39, 26));
+            cover.setImageDrawable(
+                    kind == 3 && seconds == 0
+                            ? null
+                            : icon(a, ICONS[kind], kind == 3 ? Color.WHITE : 0xffff4b39, 26));
         }
         head.setContentDescription(
                 kind == 3 && seconds == 0
@@ -323,7 +385,22 @@ final class SilkPreview extends FrameLayout {
         playback.setImageResource(
                 playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play);
         playback.setContentDescription(playing ? "Pause" : "Play");
+        timerAction.setContentDescription(
+                seconds == 0
+                        ? "Restart countdown"
+                        : playing ? "Pause countdown" : "Resume countdown");
+        timerAction.setImageResource(
+                seconds == 0
+                        ? android.R.drawable.ic_menu_revert
+                        : playing
+                                ? android.R.drawable.ic_media_pause
+                                : android.R.drawable.ic_media_play);
+        float coverScale = playing || kind != 0 ? 1f : .88f;
+        int millis = motion(a) ? 225 : 0;
+        cover.animate().scaleX(coverScale).scaleY(coverScale).setDuration(millis).start();
+        bars.animate().scaleY(playing ? 1 : .18f).setDuration(millis).start();
         bars.play(playing);
+        ribbon.animate().scaleY(playing ? 1 : .5f).setDuration(millis).start();
         ribbon.play(playing ? kind : -1);
         if (lockRibbon != null) lockRibbon.play(playing ? kind : -1);
         display();
@@ -365,8 +442,17 @@ final class SilkPreview extends FrameLayout {
                         playing = false;
                         update();
                         enter(detail);
+                        if (motion(a)) {
+                            pill.setScaleX(1.045f);
+                            pill.setScaleY(1.045f);
+                            pill.animate().scaleX(1).scaleY(1).setDuration(225).start();
+                        }
                     } else {
                         display();
+                        if (kind == 3) {
+                            cover.dial(seconds, playing);
+                            enter(detail);
+                        }
                         schedule();
                     }
                 }
@@ -440,6 +526,111 @@ final class SilkPreview extends FrameLayout {
         enter(page);
     }
 
+    /** Animate one continuous selection from the previous tab to the new one. */
+    private static final class ActivityStrip extends LinearLayout {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int selected = -1;
+        private float left, right;
+        private android.animation.ValueAnimator slide;
+
+        ActivityStrip(Context c) {
+            super(c);
+            paint.setColor(BLUSH);
+            setWillNotDraw(false);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            for (int i = 0; i < getChildCount(); i++) {
+                View v = getChildAt(i);
+                if (!v.isSelected()) continue;
+                if (selected == i && slide != null && slide.isRunning()) break;
+                float x = v.getLeft(), y = v.getRight();
+                if (slide != null) slide.cancel();
+                if (selected < 0 || selected == i || !motion(getContext())) {
+                    left = x;
+                    right = y;
+                } else {
+                    float fromLeft = left, fromRight = right;
+                    slide = android.animation.ValueAnimator.ofFloat(0, 1);
+                    slide.setDuration(245);
+                    slide.addUpdateListener(
+                            anim -> {
+                                float f = anim.getAnimatedFraction();
+                                float spread = dp(getContext(), 9) * 4 * f * (1 - f);
+                                left = fromLeft + (x - fromLeft) * f - spread;
+                                right = fromRight + (y - fromRight) * f + spread;
+                                invalidate();
+                            });
+                    slide.start();
+                }
+                selected = i;
+                break;
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float top = getPaddingTop() + dp(getContext(), 2);
+            float bottom = getHeight() - getPaddingBottom() - dp(getContext(), 2);
+            c.drawRoundRect(left, top, right, bottom, bottom, bottom, paint);
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            if (slide != null) slide.cancel();
+            super.onDetachedFromWindow();
+        }
+    }
+
+    /** Red countdown arc, limited to the five-second local example. */
+    private static final class DialCover extends ImageView {
+        private int value = -1;
+        private long since;
+        private boolean live;
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        DialCover(Context c) {
+            super(c);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeWidth(dp(c, 3));
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        void dial(int seconds, boolean playing) {
+            value = seconds;
+            live = seconds > 0 && playing && motion(getContext());
+            since = SystemClock.uptimeMillis();
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            if (value < 0) return;
+            float side = Math.min(getWidth(), getHeight()), p = side * .10f;
+            float dt = live ? Math.min(1, (SystemClock.uptimeMillis() - since) * .001f) : 0;
+            stroke.setColor(0xff43312e);
+            c.drawCircle(side / 2, side / 2, side / 2 - p, stroke);
+            stroke.setColor(0xffff4526);
+            c.drawArc(
+                    p,
+                    p,
+                    side - p,
+                    side - p,
+                    -90,
+                    value == 0 ? 360 : 360 * (value - dt) / COUNTDOWN,
+                    false,
+                    stroke);
+            if (value == 0) {
+                stroke.setColor(Color.WHITE);
+                c.drawLine(side * .33f, side * .51f, side * .46f, side * .64f, stroke);
+                c.drawLine(side * .46f, side * .64f, side * .69f, side * .36f, stroke);
+            } else if (live && dt < 1 && hasWindowFocus()) postInvalidateOnAnimation();
+        }
+    }
+
     private static final class Bars extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private boolean live;
@@ -472,7 +663,7 @@ final class SilkPreview extends FrameLayout {
                 c.drawRoundRect(2 * i * w, h - length, 2 * i * w + w, h, w / 2, w / 2, p);
             }
             if (live && t < 15 && hasWindowFocus() && getLocalVisibleRect(rect))
-                postInvalidateDelayed(25);
+                postInvalidateOnAnimation();
         }
     }
 }

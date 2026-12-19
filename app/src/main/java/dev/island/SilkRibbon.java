@@ -27,6 +27,7 @@ final class SilkRibbon extends View {
     private final boolean corner;
     private boolean running;
     private long start;
+    private float phase, initialPhase;
     private int mode;
 
     SilkRibbon(Context c, boolean corner) {
@@ -59,6 +60,7 @@ final class SilkRibbon extends View {
     }
 
     void play(int kind) {
+        initialPhase = phase;
         mode = kind;
         start = SystemClock.uptimeMillis();
         running =
@@ -89,7 +91,9 @@ final class SilkRibbon extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         float elapsed = (SystemClock.uptimeMillis() - start) * .001f;
-        float ph = running ? Math.min(elapsed, corner ? 1.5f : 15f) * 1.36f : 0;
+        float limit = corner ? 1.5f : 15f;
+        if (running) phase = initialPhase + Math.min(elapsed, limit) * 1.36f;
+        float ph = phase;
         if (corner) {
             canvas.translate(-1.52f * getWidth(), -1.35f * getHeight());
             canvas.scale(3.05f, 2.43f);
@@ -116,7 +120,6 @@ final class SilkRibbon extends View {
             }
         }
         canvas.drawBitmapMesh(texture, U, V, mesh, 0, null, 0, paint);
-        if (running && elapsed < (corner ? 1.5f : 15f) && getLocalVisibleRect(visible))
-            postInvalidateDelayed(28);
+        if (running && elapsed < limit && getLocalVisibleRect(visible)) postInvalidateOnAnimation();
     }
 }

@@ -273,7 +273,9 @@ public final class IslandSmoke extends Instrumentation {
             int buttons = bottom - Math.round(27 * dp);
             shell("input tap " + (center - Math.round(96 * dp)) + " " + buttons);
             SystemClock.sleep(350);
-            if (island("Test song, expanded") == null) throw new AssertionError("Disabled previous closed the panel");
+            // Window roots can be briefly absent on 12L. Do not re-open or re-tap the panel.
+            await("expanded player to remain after disabled Previous", 700,
+                    () -> island("Test song, expanded") != null);
             shell("input tap " + center + " " + buttons);
             await("the pause callback", paused::get);
             shell("input tap " + center + " " + (bottom - Math.round(69 * dp)));
@@ -417,28 +419,15 @@ public final class IslandSmoke extends Instrumentation {
         await("the changing timer to expand", () -> island("expanded") != null);
         Rect panel = settled(title);
         if (panel.isEmpty() || island("expanded") == null) throw new AssertionError("Timer lost before touch");
-        Bitmap raw = ui.takeScreenshot();
-        if (raw == null) throw new AssertionError("No timer screenshot");
-        Bitmap image = raw.copy(Bitmap.Config.ARGB_8888, false);
-        raw.recycle();
-        // Find the actual amber pause bars. A dark wallpaper can extend the
-        // apparent bottom edge of a black panel well past the touch target.
+        // Bounds are published before the compositor necessarily presents the glyphs.
+        // Wait for the original visual criterion before injecting a single DOWN / UP pair.
         float dp = getContext().getResources().getDisplayMetrics().density;
-        int side = Math.round(14 * dp);
         Rect bars = new Rect();
-        for (int row = Math.max(0, panel.top); row < Math.min(panel.bottom, image.getHeight() / 3); row++) {
-            for (int col = Math.max(side, panel.left); col < image.getWidth() / 2; col++) {
-                int pixel = image.getPixel(col, row);
-                int r = (pixel >> 16) & 255, g = (pixel >> 8) & 255, b = pixel & 255;
-                if (r > 175 && g > 80 && g < r && b < 75
-                        && (image.getPixel(col - side, row) & 0x808080) == 0
-                        && (image.getPixel(col + side, row) & 0x808080) == 0)
-                    bars.union(col, row, col + 1, row + 1);
-            }
-        }
-        image.recycle();
-        if (bars.width() < 4 * dp || bars.width() > 32 * dp || bars.height() < 6 * dp || bars.height() > 32 * dp)
-            throw new AssertionError("No distinct pause glyph " + bars);
+        await("distinct pause glyph in expanded timer", 1800, () -> {
+            bars.set(pauseGlyph(panel, dp));
+            return bars.width() >= 4 * dp && bars.width() <= 32 * dp
+                    && bars.height() >= 6 * dp && bars.height() <= 32 * dp;
+        });
         int x = bars.centerX(), y = bars.centerY();
         if (!panel.contains(x, y)) throw new AssertionError("Control outside touch window " + panel);
         TimerActivity.ReplySink.action = null;
@@ -455,6 +444,29 @@ public final class IslandSmoke extends Instrumentation {
         await("a fresh tap on Cancel", () -> "Cancel".equals(TimerActivity.ReplySink.action));
         TimerActivity.clear(getContext());
         await("the changed timer to clear", () -> island(title) == null);
+    }
+
+    private Rect pauseGlyph(Rect panel, float dp) {
+        Bitmap raw = ui.takeScreenshot();
+        if (raw == null) throw new AssertionError("No timer screenshot");
+        Bitmap image = raw.copy(Bitmap.Config.ARGB_8888, false);
+        raw.recycle();
+        // Find the actual amber pause bars. A dark wallpaper can extend the
+        // apparent bottom edge of a black panel well past the touch target.
+        int side = Math.round(14 * dp);
+        Rect bars = new Rect();
+        for (int row = Math.max(0, panel.top); row < Math.min(panel.bottom, image.getHeight() / 3); row++) {
+            for (int col = Math.max(side, panel.left); col < image.getWidth() / 2; col++) {
+                int pixel = image.getPixel(col, row);
+                int r = (pixel >> 16) & 255, g = (pixel >> 8) & 255, b = pixel & 255;
+                if (r > 175 && g > 80 && g < r && b < 75
+                        && (image.getPixel(col - side, row) & 0x808080) == 0
+                        && (image.getPixel(col + side, row) & 0x808080) == 0)
+                    bars.union(col, row, col + 1, row + 1);
+            }
+        }
+        image.recycle();
+        return bars;
     }
 
     private void click(String label) {

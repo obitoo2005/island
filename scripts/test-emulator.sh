@@ -156,7 +156,7 @@ if grep -Fq 'android.widget.SeekBar' view.xml; then echo "Unexpected slider in m
 tap "Notifications"
 wait_for_screen "Regular alerts stay compact"
 tap "Notification mode · Smart ›"
-wait_for_screen 'text="All"'
+wait_for_screen 'text="All"' notification-sheet
 tap All
 wait_for_screen "Show a card for every eligible alert"
 tap "Notification mode · All ›"

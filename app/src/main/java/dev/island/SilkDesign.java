@@ -75,7 +75,10 @@ final class SilkDesign {
         preview = new SilkPreview(a, true, false);
         grid.addView(preview, -1, -1);
         int height = Compat.currentBounds(a).height();
-        page.addView(grid, -1, Math.max(d(160), Math.min(d(248), Math.round(height * .252f))));
+        // Reserve the footer and primary action on shorter displays. At large font
+        // scales a minimum preview remains, and the page can scroll.
+        int available = Math.max(d(150), height - d(618));
+        page.addView(grid, -1, Math.min(available, Math.min(d(248), Math.round(height * .252f))));
         LinearLayout axes = row(a);
         axes.setPadding(d(18), 0, d(18), d(4));
         page.addView(axes);
@@ -107,9 +110,10 @@ final class SilkDesign {
             SilkRibbon fabric = new SilkRibbon(a, false);
             fabric.material(i);
             fabric.play(-1);
-            fabric.setScaleX(3.3f);
-            fabric.setScaleY(3.2f);
-            fabric.setPivotX(d(29));
+            fabric.setScaleX(3.5f);
+            fabric.setScaleY(3.8f);
+            fabric.setRotation(24);
+            fabric.setPivotX(d(35));
             fabric.setPivotY(d(32));
             swatch.addView(fabric, -1, -1);
             TextView check = label(a, "✓", 19, i == 1 ? INK : Color.WHITE, true);
