@@ -65,6 +65,27 @@ public final class MainActivity extends Activity {
         notificationAccess = findViewById(R.id.listener_access);
         state = findViewById(R.id.state);
 
+        // A wide camera cutout can put the approved idle pill below the status bar.
+        // Move only the app heading, borrowing space from the decorative artwork.
+        int artworkHeight = preview.getLayoutParams().height;
+        page.setOnApplyWindowInsetsListener((view, insets) -> {
+            int clearance = 0;
+            if (enabled.isChecked() && idle.isChecked() && IslandService.isEnabled(this)) {
+                IslandFit fit = IslandConfig.fit(this);
+                float shift = IslandConfig.position(preferences, "shape_y", -16, 32);
+                float density = getResources().getDisplayMetrics().density;
+                int bottom = Math.round((Math.max(0, fit.top + shift) + fit.height) * density);
+                clearance = Math.max(0, bottom - Compat.barsAndCutout(insets).top);
+            }
+            if (view.getPaddingTop() != clearance) {
+                view.setPadding(0, clearance, 0, 0);
+                android.view.ViewGroup.LayoutParams layout = preview.getLayoutParams();
+                layout.height = Math.max(Silk.dp(this, 235), artworkHeight - clearance);
+                preview.setLayoutParams(layout);
+            }
+            return insets;
+        });
+
         guide = findViewById(R.id.guide);
         nextAccess = findViewById(R.id.next_access);
         Silk.toggle(enabled, true);
@@ -191,6 +212,7 @@ public final class MainActivity extends Activity {
         Editions.invalidate();
         boolean on = enabled.isChecked();
         boolean canDraw = IslandService.isEnabled(this);
+        page.requestApplyInsets();
         boolean canRead = getSystemService(NotificationManager.class)
                 .isNotificationListenerAccessGranted(listener);
         islandAccess.setText(canDraw ? R.string.island_manage : R.string.island_grant);

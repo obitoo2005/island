@@ -241,44 +241,21 @@ public final class IslandSmoke extends Instrumentation {
             shell("input swipe " + x + " " + y + " " + x + " " + y + " 650");
             await("the player to expand", () -> island("Test song, expanded") != null);
             SystemClock.sleep(900);
-
-            // Locate the panel on the fixture's light background, independent of camera position.
-            Bitmap screen = ui.takeScreenshot();
-            if (screen == null) throw new AssertionError("No player screenshot");
-            if (screen.getConfig() == Bitmap.Config.HARDWARE) {
-                Bitmap readable = screen.copy(Bitmap.Config.ARGB_8888, false);
-                screen.recycle();
-                screen = readable;
-            }
             float dp = getContext().getResources().getDisplayMetrics().density;
-            int bottom = -1, center = -1;
-            for (int line = screen.getHeight() / 2; line > 0; line--) {
-                int first = screen.getWidth(), last = -1, count = 0;
-                for (int col = 0; col < screen.getWidth(); col += 4) {
-                    if ((screen.getPixel(col, line) & 0xf8f8f8) == 0) {
-                        first = Math.min(first, col);
-                        last = col;
-                        count++;
-                    }
-                }
-                if (count * 4 >= screen.getWidth() * 0.35f) {
-                    bottom = line;
-                    center = (first + last) / 2;
-                    break;
-                }
-            }
-            screen.recycle();
-            if (bottom < 0) throw new AssertionError("Expanded panel unavailable");
-            // Pixel 5 at the automatic setting. Tap toward the outside edge of Previous.
+            // A new accessibility label can precede the expanded frame. Touch only after
+            // the actual white pause bars have been drawn inside a full-size black card.
+            Rect panel = new Rect();
+            await("the expanded player controls to be drawn", 3500, () -> playerFrame(panel, dp));
+            int bottom = panel.bottom, center = panel.centerX();
             int buttons = bottom - Math.round(27 * dp);
-            shell("input tap " + (center - Math.round(96 * dp)) + " " + buttons);
+            // Keep the original outside-edge Previous hit test and single taps.
+            fingerTap(center - Math.round(96 * dp), buttons);
             SystemClock.sleep(350);
-            // Window roots can be briefly absent on 12L. Do not re-open or re-tap the panel.
             await("expanded player to remain after disabled Previous", 700,
                     () -> island("Test song, expanded") != null);
-            shell("input tap " + center + " " + buttons);
-            await("the pause callback", paused::get);
-            shell("input tap " + center + " " + (bottom - Math.round(69 * dp)));
+            fingerTap(center, buttons);
+            await("the pause callback at " + center + "," + buttons, paused::get);
+            fingerTap(center, bottom - Math.round(69 * dp));
             await("seek to the middle", () -> Math.abs(seek.get() - 90000) < 6000);
             session.setRatingType(android.media.Rating.RATING_HEART);
             session.setPlaybackState(new PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 90000, 1f)
@@ -400,6 +377,54 @@ public final class IslandSmoke extends Instrumentation {
             if (name.equals(String.valueOf(option.getLabel()))) return !execute || node.performAction(option.getId());
         }
         return false;
+    }
+
+    private void fingerTap(int x, int y) {
+        long down = SystemClock.uptimeMillis();
+        touch(MotionEvent.ACTION_DOWN, down, x, y);
+        SystemClock.sleep(65);
+        touch(MotionEvent.ACTION_UP, down, x, y);
+    }
+
+    private boolean playerFrame(Rect panel, float dp) {
+        Bitmap screen = ui.takeScreenshot();
+        if (screen == null) return false;
+        if (screen.getConfig() == Bitmap.Config.HARDWARE) {
+            Bitmap readable = screen.copy(Bitmap.Config.ARGB_8888, false);
+            screen.recycle();
+            screen = readable;
+        }
+        try {
+            int w = screen.getWidth();
+            int[] pixels = new int[w];
+            for (int line = screen.getHeight() / 2; line > 130 * dp; line -= 2) {
+                screen.getPixels(pixels, 0, w, 0, line, w, 1);
+                int first = w, last = -1, count = 0;
+                for (int col = 0; col < w; col += 4) {
+                    if ((pixels[col] & 0xf8f8f8) == 0) {
+                        first = Math.min(first, col);
+                        last = col;
+                        count++;
+                    }
+                }
+                if (count * 4 < w * .35f) continue;
+                int cx = (first + last) / 2, y = line - Math.round(27 * dp);
+                screen.getPixels(pixels, 0, w, 0, y, w, 1);
+                int bars = 0;
+                boolean bright = false;
+                for (int col = cx - Math.round(16 * dp); col <= cx + Math.round(16 * dp); col++) {
+                    boolean white = (pixels[col] & 0xc0c0c0) == 0xc0c0c0;
+                    if (white && !bright) bars++;
+                    bright = white;
+                }
+                if (bars != 2) return false;
+                panel.set(first, 0, last, line);
+                return true;
+            }
+            return false;
+        } finally {
+            screen.recycle();
+        }
     }
 
     private void touch(int action, long down, int x, int y) {
