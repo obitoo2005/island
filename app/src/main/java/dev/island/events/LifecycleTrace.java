@@ -30,6 +30,35 @@ public final class LifecycleTrace {
 
     private LifecycleTrace() {}
 
+    // Main thread only. Measure to the first drawn glyph, not panel presentation.
+    private static long wake = -1, present = -1, start;
+    private static int expected;
+
+    public static void signal(boolean unlocking) {
+        if (unlocking) {
+            if (present < 0) present = SystemClock.elapsedRealtime();
+        } else if (wake < 0) wake = SystemClock.elapsedRealtime();
+    }
+
+    public static void sleep() {
+        wake = present = -1;
+        expected = 0;
+    }
+
+    public static void expect(boolean unlocking) {
+        start = unlocking ? present : wake;
+        if (start < 0) start = SystemClock.elapsedRealtime();
+        expected = unlocking ? 2 : 1;
+        add(unlocking ? "unlock confirmed" : "lock selected", PRESENT);
+    }
+
+    public static void drawn(boolean unlocking) {
+        if (expected != (unlocking ? 2 : 1)) return;
+        expected = 0;
+        add((unlocking ? "unlock" : "lock") + " first draw +" +
+                (SystemClock.elapsedRealtime() - start) + " ms", PRESENT);
+    }
+
     /** Records an event with the current screen and lock state. {@code event} must be a fixed name. */
     public static void note(Context context, String event, boolean active) {
         int state = active ? ACTIVE : 0;

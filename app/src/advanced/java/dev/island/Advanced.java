@@ -120,21 +120,7 @@ public final class Advanced {
                     .setOnCancelListener(dialog -> toggle.setChecked(false))
                     .show();
         });
-        int state;
-        switch (ShizukuLink.state(screen)) {
-            case OFF: state = R.string.shizuku_off; break;
-            case NOT_RUNNING:
-                state = ShizukuLink.installed(screen) ? R.string.shizuku_not_running : R.string.shizuku_not_installed;
-                break;
-            case TOO_OLD: state = R.string.shizuku_too_old; break;
-            case NEEDS_PERMISSION: state = R.string.shizuku_permission; break;
-            case CONNECTING: state = R.string.shizuku_connecting; break;
-            case UNSUPPORTED: state = R.string.shizuku_unsupported; break;
-            default:
-                state = IslandConfig.prefs(screen).getBoolean(ShizukuLink.SEEN, false)
-                        ? R.string.shizuku_working : R.string.shizuku_waiting;
-                break;
-        }
+        int state = connectionStatus(screen);
         screen.note(screen.getString(R.string.optional_unlock_help) + "\n" + screen.getString(state));
         if (ShizukuLink.state(screen) == ShizukuLink.State.NEEDS_PERMISSION) {
             screen.card.addView(screen.action(screen.getString(R.string.shizuku_ask), () -> {
@@ -530,5 +516,24 @@ public final class Advanced {
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    static int connectionStatus(Context screen) {
+        int state;
+        switch (ShizukuLink.state(screen)) {
+            case OFF: state = R.string.shizuku_off; break;
+            case NOT_RUNNING:
+                state = ShizukuLink.installed(screen) ? R.string.shizuku_not_running : R.string.shizuku_not_installed;
+                break;
+            case TOO_OLD: state = R.string.shizuku_too_old; break;
+            case NEEDS_PERMISSION: state = R.string.shizuku_permission; break;
+            case CONNECTING: state = R.string.shizuku_connecting; break;
+            case UNSUPPORTED: state = R.string.shizuku_unsupported; break;
+            default:
+                state = IslandConfig.prefs(screen).getBoolean(ShizukuLink.SEEN, false)
+                        ? R.string.shizuku_working : R.string.shizuku_waiting;
+                break;
+        }
+        return state;
     }
 }

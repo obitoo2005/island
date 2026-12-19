@@ -1402,6 +1402,7 @@ final class IslandView extends View {
                 break;
             case IslandItem.LOCK:
                 drawLock(canvas, item, x, y, size, a, now);
+                if (a > 0 && item == primary) dev.island.events.LifecycleTrace.drawn(item.level == LOCK_OPENING);
                 break;
             default:
                 symbol(canvas, item, x, y, size, accent, a);

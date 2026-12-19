@@ -96,6 +96,16 @@ public final class LockMotifTest {
         cycles.screenOff(true);
         check(!cycles.readyToUnlock(true, false), "sleep cancels pending unlock");
 
+        // Flags can clear first. Neither a late broadcast nor a second render can replay it.
+        for (int i = 0; i < 100; i++) {
+            cycles.screenOff(false);
+            cycles.observe(true, true);
+            check(!cycles.readyToUnlock(true, true), "locked remains private");
+            check(cycles.readyToUnlock(true, false), "confirmed dismissal precedes broadcast");
+            check(cycles.userPresent(i * 2000L, 900, true, 0), "generic unlock without method");
+            check(!cycles.requestUnlock() && !cycles.readyToUnlock(true, false), "late present consumed");
+        }
+
         // Method reports: only fresh, known and enabled ones count.
         check(LockMotif.pickMethod(LockMotif.FACE, 1_000, 1_500, true) == LockMotif.FACE, "fresh face");
         check(LockMotif.pickMethod(LockMotif.FINGERPRINT, 1_000, 1_000 + LockMotif.FRESH, true)

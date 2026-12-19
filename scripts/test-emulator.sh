@@ -272,7 +272,7 @@ adb shell dumpsys battery set level 4 || true
 sleep 1
 adb exec-out screencap -p > previews/event-battery-critical.png
 adb shell dumpsys battery reset || true
-if [[ "$api" == 34 ]]; then
+if [[ "$api" == 34 || "$api" == 31 ]]; then
   # Opt into the anonymous padlock using the actual setting. Request the
   # stock swipe keyguard on this empty AVD. Never set a PIN or read a secret.
   adb shell am start -W --activity-clear-top -n dev.island.astra/dev.island.MainActivity
@@ -298,6 +298,17 @@ adb shell dumpsys window policy | grep -iE 'keyguard|showing|occluded' > preview
 adb shell wm dismiss-keyguard || adb shell input keyevent 82
 sleep 0.4
 adb exec-out screencap -p > previews/unlock-motif.png
+if [[ "$api" == 31 || "$api" == 34 ]]; then
+  for cycle in 1 2 3; do
+    adb shell 'input keyevent KEYCODE_SLEEP; input keyevent KEYCODE_WAKEUP'
+    sleep 0.5
+    adb shell wm dismiss-keyguard || adb shell input keyevent 82
+    sleep 0.5
+    adb shell dumpsys activity service dev.island.astra/dev.island.IslandService |
+      tee "previews/transition-$cycle.txt" | grep -E 'first draw|confirmed|screen on|user present' || true
+  done
+  adb shell locksettings set-disabled true
+fi
 sleep 2
 adb shell wm dismiss-keyguard || true
 if adb logcat -d -b crash | grep -q dev.island.astra; then

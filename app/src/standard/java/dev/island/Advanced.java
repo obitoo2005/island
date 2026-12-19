@@ -12,6 +12,8 @@ public final class Advanced {
     /** False in the Standard build. */
     public static final boolean BUILD = false;
 
+    static int connectionStatus(Context screen) { return 0; }
+
     private Advanced() {}
 
     static void attach(Context context) {}

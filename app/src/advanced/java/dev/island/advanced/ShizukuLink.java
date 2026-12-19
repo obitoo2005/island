@@ -64,6 +64,9 @@ public final class ShizukuLink {
         @Override public void onServiceDisconnected(ComponentName name) {
             reader = null;
             reading = false;
+            bound = false;
+            UnlockMethod.clear();
+            main.removeCallbacks(stopReading);
             onChange.run();
         }
     };
@@ -227,7 +230,7 @@ public final class ShizukuLink {
 
     /** The screen came on with the lock screen up: read the log until the unlock, briefly. */
     public static void lockScreenShown() {
-        if (app == null || !enabled(app)) return;
+        if (app == null || reading || !enabled(app)) return;
         UnlockMethod.clear();
         refresh();
         if (reader == null || state(app) != State.READY) return;
@@ -242,6 +245,7 @@ public final class ShizukuLink {
             main.postDelayed(stopReading, UnlockReader.LIMIT);
         } catch (Exception gone) {
             reader = null;
+            bound = false;
         } finally {
             data.recycle();
         }
@@ -266,6 +270,7 @@ public final class ShizukuLink {
             target.transact(UnlockReader.STOP, data, null, IBinder.FLAG_ONEWAY);
         } catch (Exception gone) {
             reader = null;
+            bound = false;
         } finally {
             data.recycle();
         }

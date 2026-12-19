@@ -38,7 +38,7 @@ public final class SettingsActivity extends Activity {
 
     private enum Screen {
         HOME, NOTIFICATIONS, SIZING, ACTIVITIES, PRIVACY, CONTROLS, PILL, PLAYER, CARDS, STUDIO,
-        DIAGNOSTICS, APPEARANCE, PROFILES, REPLIES
+        DIAGNOSTICS, APPEARANCE, PROFILES, REPLIES, RELIABILITY
     }
 
     private String title(Screen screen) { return getResources().getStringArray(R.array.screen_titles)[screen.ordinal()]; }
@@ -107,6 +107,7 @@ public final class SettingsActivity extends Activity {
                 link(Screen.CONTROLS, R.drawable.ic_controls);
                 category("System");
                 link(Screen.PROFILES, R.drawable.silk_transfer);
+                link(Screen.RELIABILITY, R.drawable.silk_health);
                 link(Screen.DIAGNOSTICS, R.drawable.silk_health);
                 menu("About Andronymic", "", R.drawable.silk_info,
                         () -> startActivity(new Intent(this, AboutActivity.class)));
@@ -129,6 +130,7 @@ public final class SettingsActivity extends Activity {
             case PLAYER: playerOptions(); break;
             case CARDS: cardOptions(); break;
             case STUDIO: studio(); break;
+            case RELIABILITY: reliability(); break;
             case DIAGNOSTICS: diagnostics(); break;
             case APPEARANCE: appearance(); break;
             case PROFILES:
@@ -1025,6 +1027,12 @@ public final class SettingsActivity extends Activity {
         }
     }
 
+    private BackgroundReliability reliability;
+
+    private void reliability() {
+        reliability = new BackgroundReliability(this);
+    }
+
     private void diagnostics() {
         overlayState = text("", 16, INK, true);
         listenerState = text("", 16, INK, true);
@@ -1090,6 +1098,7 @@ public final class SettingsActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (reliability != null) reliability.refresh();
         if (design != null) design.resume();
         if (Advanced.BUILD && prefs.getBoolean("timer_exact", false)) Tools.rescheduleTimers(this);
         IslandHub.observePreview(updatePreview, true);

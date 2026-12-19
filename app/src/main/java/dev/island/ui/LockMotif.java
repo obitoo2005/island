@@ -4,8 +4,8 @@ package dev.island.ui;
  * Decides when the island shows the padlock and when it plays the unlock motif. Pure Java so the
  * lock and unlock rules can be tested without a device.
  *
- * <p>The unlock motif plays only after Android reports that the user is present, which it sends
- * once the keyguard has gone. It never plays on a device that showed no keyguard since the screen
+ * <p>The unlock motif plays when both lock flags clear after a visible keyguard or a pending
+ * USER_PRESENT. It never plays on a device that showed no keyguard since the screen
  * last went off, so waking a phone with no lock screen, or within its lock delay, shows nothing.
  */
 final class LockMotif {
@@ -20,6 +20,7 @@ final class LockMotif {
 
     private boolean keyguardSeen;
     private boolean pendingPresent;
+    private boolean seenAwake;
 
     private long lockedSince = Long.MIN_VALUE;
     private long unlockSince = Long.MIN_VALUE;
@@ -35,16 +36,17 @@ final class LockMotif {
     }
 
     boolean readyToUnlock(boolean awake, boolean locked) {
-        return pendingPresent && awake && !locked;
+        return (pendingPresent || seenAwake) && awake && !locked;
     }
 
     /** Records what the renderer saw on each render. */
     void observe(boolean awake, boolean keyguardLocked) {
-        if (awake && keyguardLocked) keyguardSeen = true;
+        if (awake && keyguardLocked) seenAwake = keyguardSeen = true;
     }
 
     /** The screen went off. Any motif in flight ends, and the keyguard may already be up. */
     void screenOff(boolean keyguardLocked) {
+        seenAwake = false;
         pendingPresent = false;
         if (keyguardLocked) keyguardSeen = true;
         unlockUntil = Long.MIN_VALUE;
@@ -68,6 +70,7 @@ final class LockMotif {
     boolean userPresent(long now, long duration, boolean enabled, int symbol) {
         // A duplicate broadcast must neither restart nor cancel the current motif.
         if (!keyguardSeen) return false;
+        seenAwake = false;
         pendingPresent = false;
         boolean show = enabled && duration > 0;
         keyguardSeen = false;

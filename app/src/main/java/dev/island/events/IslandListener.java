@@ -159,6 +159,9 @@ public final class IslandListener extends NotificationListenerService {
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
             if (Intent.ACTION_TIME_TICK.equals(action) && !preferences.getBoolean(PrivacySchedule.ENABLED, false)) return;
+            if (Intent.ACTION_SCREEN_ON.equals(action) || Intent.ACTION_USER_PRESENT.equals(action)) {
+                dev.island.IslandService.wake(context, Intent.ACTION_USER_PRESENT.equals(action));
+            }
             if (Intent.ACTION_SCREEN_OFF.equals(action)) LifecycleTrace.note(context, "listener: screen off", active);
             else if (Intent.ACTION_SCREEN_ON.equals(action)) LifecycleTrace.note(context, "listener: screen on", active);
             else if (Intent.ACTION_USER_PRESENT.equals(action)) LifecycleTrace.note(context, "listener: user present", active);
@@ -167,9 +170,12 @@ public final class IslandListener extends NotificationListenerService {
                 alertStart = System.currentTimeMillis();
                 refresh();
             } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
-                // A fast wake can make isInteractive() true before the OFF broadcast
-                // runs. Always discard private content at this boundary. ON and
-                // USER_PRESENT rebuild ongoing activities without replaying alerts.
+                // A delayed OFF must not tear down the newer unlocked session.
+                // Keep the Android 12 recovery path below if power changes mid-pause.
+                if (canPresent()) {
+                    if (!active) refresh();
+                    return;
+                }
                 if (active) {
                     long since = alertStart;
                     Map<String, Long> pending = alerts.pendingPosts();

@@ -14,6 +14,7 @@
         <item>Appearance</item>
         <item>Profiles and transfer</item>
         <item>Replies and switcher</item>
+        <item>Background reliability</item>
     </string-array>
     <string-array name="screen_details">
         <item>Customize</item>
@@ -30,6 +31,7 @@
         <item>Presets, motion and effects</item>
         <item>Save a setup or move it to another phone</item>
         <item>Quick replies and activity arrows</item>
+        <item>Battery optimization, connections and recovery</item>
     </string-array>
     <string name="tools">Try and troubleshoot</string>
     <string name="configuration">Personalize</string>

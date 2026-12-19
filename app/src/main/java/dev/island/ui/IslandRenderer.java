@@ -87,6 +87,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
     /** Where the expanded island's touch window may reach, clear of system gesture edges. */
     private final Rect shield = new Rect();
     private boolean canvasAttached;
+    private boolean parked;
     /** Where Android really put the overlay windows. Read on the touch thread too. */
     private final OverlayOrigin origin = new OverlayOrigin();
     private boolean touchAttached;
@@ -241,7 +242,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         lastWaiting = waiting;
         // Listener updates and the screen receiver run in either order. Sample power
         // once per render so a delayed OFF cannot cancel a newer wake or unlock.
+        parked = !awake && canvasAttached && enabled && preferences.getBoolean("lockscreen", false)
+                && !IslandConfig.privateSharing(context);
         if (!awake) {
+            dev.island.events.LifecycleTrace.sleep();
             lock.screenOff(keyguard);
             main.removeCallbacks(endUnlock);
         } else {
@@ -269,7 +273,10 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             if (!present) {
                 // A real screen-off, opt-out or privacy pause still clears immediately.
                 if (canvasAttached || wasPresent) canvas.blank();
-                removeWindows();
+                if (parked) {
+                    removeTouch();
+                    canvas.setVisibility(android.view.View.INVISIBLE);
+                } else removeWindows();
             } else if (anonymous || !leavingLock) {
                 // Drop private layers synchronously, without detaching the safe background
                 // or taking the opacity spring through HIDDEN on the way to the padlock.
@@ -283,6 +290,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         items = next == null || privateMode || !present || !isPresent ? Collections.emptyList() : next;
         if (privateMode && !wasPrivate) {
             main.removeCallbacks(endUnlock);
+            dev.island.events.LifecycleTrace.expect(false);
             lock.enterLocked(showedUnlocked, android.os.SystemClock.uptimeMillis());
         }
         items = withLockMotif(items);
@@ -391,6 +399,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         int duration = UNLOCK_LENGTHS[Math.max(0, Math.min(UNLOCK_LENGTHS.length - 1, length))];
         int method = enabled ? UnlockMethod.take(context, now) : 0;
         if (lock.userPresent(now, duration, enabled, method)) {
+            dev.island.events.LifecycleTrace.expect(true);
             main.removeCallbacks(endUnlock);
             main.postAtTime(endUnlock, lock.unlockUntil());
         }
@@ -574,7 +583,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
             return;
         }
         if (next == IslandView.HIDDEN && !present) {
-            // render() already scrubbed the scene and removed both windows.
+            // render() already scrubbed the scene and removed the touch window.
             return;
         }
         if (next == IslandView.HIDDEN && !canvasAttached) {
@@ -584,6 +593,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
         }
         canvas.setLockedIdle(privateMode && next == IslandView.IDLE);
         canvas.setScene(primary, next, next == IslandView.EXPANDED ? null : secondary);
+        if (next != IslandView.HIDDEN) canvas.setVisibility(android.view.View.VISIBLE);
         if (!canvasAttached && next != IslandView.HIDDEN) {
             canvasParams.height = Math.max(canvas.maximumHeight(), canvas.requiredHeight());
             try {
@@ -681,6 +691,7 @@ public final class IslandRenderer implements IslandHub.Renderer, IslandView.Call
 
     @Override
     public void onSettled() {
+        if (parked) return;
         if (canvas.mode() == IslandView.HIDDEN && !watchingInsets) {
             removeWindows();
             return;

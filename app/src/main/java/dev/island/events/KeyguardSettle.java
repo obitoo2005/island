@@ -28,6 +28,9 @@ public final class KeyguardSettle {
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static Context app;
     private static int step = -1;
+    // Only a delivered USER_PRESENT justifies a short high-resolution settle window.
+    private static boolean confirming;
+    private static long deadline;
     private static int armed;
     private static int settled;
     private static int expired;
@@ -41,6 +44,7 @@ public final class KeyguardSettle {
         if (!awakeAndLocked(context)) return;
         app = context.getApplicationContext();
         if (step >= 0) return;
+        confirming = false;
         armed++;
         step = 0;
         LifecycleTrace.note(context, "settle: armed", false);
@@ -49,8 +53,18 @@ public final class KeyguardSettle {
 
     /** A real unlock supersedes any long backoff left over from SCREEN_ON. */
     public static void userPresent(Context context) {
+        if (!awakeAndLocked(context)) {
+            cancel();
+            return;
+        }
+        if (step >= 0 && confirming) return;
         cancel();
-        awaitUnlock(context);
+        app = context.getApplicationContext();
+        confirming = true;
+        deadline = android.os.SystemClock.uptimeMillis() + 6350;
+        armed++;
+        step = 0;
+        main.postDelayed(check, 16);
     }
 
     private static void check() {
@@ -60,17 +74,20 @@ public final class KeyguardSettle {
             step = -1;
             settled++;
             LifecycleTrace.note(context, "settle: unlocked, resuming", false);
-            IslandListener.refreshIfConnected();
             IslandHub.refresh();
+            IslandListener.refreshIfConnected();
             return;
         }
-        if (!awakeAndLocked(context) || ++step >= STEPS.length) {
+        step++;
+        long remaining = deadline - android.os.SystemClock.uptimeMillis();
+        if (!awakeAndLocked(context) || (confirming ? remaining <= 0 : step >= STEPS.length)) {
             step = -1;
             expired++;
             LifecycleTrace.note(context, "settle: stopped", false);
             return;
         }
-        main.postDelayed(check, STEPS[step]);
+        long gap = step < 8 ? 16 : step < 30 ? 32 : 128;
+        main.postDelayed(check, confirming ? Math.min(gap, remaining) : STEPS[step]);
     }
 
     static boolean awakeAndLocked(Context context) {

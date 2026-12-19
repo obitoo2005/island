@@ -10,6 +10,12 @@ import android.text.TextUtils;
 import android.view.accessibility.AccessibilityEvent;
 
 import dev.island.ui.IslandRenderer;
+import dev.island.events.IslandListener;
+import dev.island.events.KeyguardSettle;
+import dev.island.events.LifecycleTrace;
+import android.hardware.display.DisplayManager;
+import android.view.Display;
+import android.os.PowerManager;
 
 /**
  * Hosts the island's windows. Android only lets accessibility overlays draw and take touches above
@@ -35,11 +41,71 @@ public final class IslandService extends AccessibilityService {
             dev.island.events.IslandListener.refreshIfConnected();
         }
     };
+    // The default display can turn on before SCREEN_ON reaches either service.
+    // Display changes are hints only. Never infer an unlock from display state.
+    private int displayState;
+    private final DisplayManager.DisplayListener display = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) {}
+        @Override public void onDisplayRemoved(int id) {}
+        @Override public void onDisplayChanged(int id) {
+            if (id != Display.DEFAULT_DISPLAY || renderer == null) return;
+            Display current = getSystemService(DisplayManager.class).getDisplay(id);
+            if (current == null || current.getState() == displayState) return;
+            displayState = current.getState();
+            if (displayState == Display.STATE_ON && getSystemService(PowerManager.class).isInteractive()) {
+                wake(IslandService.this, false);
+                IslandListener.refreshIfConnected();
+            } else if (!getSystemService(PowerManager.class).isInteractive()) {
+                sleep();
+                IslandListener.refreshIfConnected();
+            }
+        }
+    };
+
+    private void sleep() {
+        KeyguardSettle.cancel();
+        IslandHub.stopPreview();
+        if (renderer != null) renderer.screenOff();
+        Advanced.screenOff();
+    }
+
+    // Whichever receiver runs first selects the safe scene before reading rankings,
+    // evaluating profiles or contacting optional services.
+    public static void wake(Context c, boolean unlocking) {
+        LifecycleTrace.signal(unlocking);
+        if (unlocking && bound != null && bound.renderer != null) bound.renderer.userPresent();
+        if (IslandHub.previewing() && (!IslandConfig.unlocked(c) || IslandConfig.privateSharing(c))) Samples.stop();
+        IslandHub.refresh();
+        if (unlocking) KeyguardSettle.userPresent(c);
+        else KeyguardSettle.awaitUnlock(c);
+    }
+
     private final android.content.BroadcastReceiver screen = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent intent) {
-            if (automatic != null && !Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) automatic.check();
+            String action = intent.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                if (c.getSystemService(PowerManager.class).isInteractive()) {
+                    LifecycleTrace.note(c, "service: late screen off", false);
+                    if (!IslandConfig.unlocked(c)) wake(c, false);
+                } else sleep();
+                return;
+            }
+            if (Intent.ACTION_USER_PRESENT.equals(action) || Intent.ACTION_SCREEN_ON.equals(action)) {
+                boolean unlocking = Intent.ACTION_USER_PRESENT.equals(action);
+                wake(c, unlocking);
+                LifecycleTrace.note(c, unlocking ? "service: user present" : "service: screen on", false);
+                IslandListener.refreshIfConnected();
+                if (automatic != null) automatic.check();
+                if (unlocking) Advanced.userPresent();
+                else if (c.getSystemService(PowerManager.class).isInteractive()) Advanced.screenOn(c);
+                if (!IslandListener.connected()) IslandListener.reconnect(c);
+                return;
+            }
+            if (automatic != null) automatic.check();
             if (android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(intent.getAction())) {
                 if (renderer != null) renderer.refreshConfiguration();
+                if (IslandListener.connected()) IslandListener.refreshIfConnected();
+                else IslandListener.reconnect(c);
                 return;
             }
             if (Intent.ACTION_TIME_CHANGED.equals(intent.getAction())) Tools.wallClockChanged(c);
@@ -52,36 +118,6 @@ public final class IslandService extends AccessibilityService {
                     && !IslandConfig.prefs(c).getBoolean(PrivacySchedule.ENABLED, false)) {
                 // The at-a-glance card shows the time, so it follows the minute while it is open.
                 if (Tools.cardShowing()) IslandHub.refresh();
-                return;
-            }
-            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
-                Advanced.screenOff();
-                IslandHub.stopPreview();
-                if (renderer != null) renderer.screenOff();
-                // Android 12 can deliver SCREEN_OFF seconds late, after the user has woken and
-                // unlocked again. The listener drops its content at the same boundary and then
-                // publishes what is new since the unlock, but the two receivers run in either
-                // order. Ask the listener for its current state so a late blank never wins.
-                if (c.getSystemService(android.os.PowerManager.class).isInteractive() && IslandConfig.unlocked(c)) {
-                    dev.island.events.LifecycleTrace.note(c, "service: late screen off", false);
-                    dev.island.events.IslandListener.refreshIfConnected();
-                }
-                return;
-            }
-            if (Intent.ACTION_USER_PRESENT.equals(intent.getAction())
-                    || Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
-                dev.island.events.LifecycleTrace.note(c, Intent.ACTION_USER_PRESENT.equals(intent.getAction())
-                        ? "service: user present" : "service: screen on", false);
-                boolean unlocking = Intent.ACTION_USER_PRESENT.equals(intent.getAction());
-                boolean fresh = unlocking && renderer != null && renderer.userPresent();
-                if (fresh) dev.island.events.KeyguardSettle.userPresent(c);
-                else dev.island.events.KeyguardSettle.awaitUnlock(c);
-                // Apply the current privacy state before reconciling notifications and media.
-                if ((!IslandConfig.unlocked(c) || IslandConfig.privateSharing(c)) && IslandHub.previewing()) Samples.stop();
-                IslandHub.refresh();
-                if (unlocking) Advanced.userPresent();
-                else Advanced.screenOn(c);
-                dev.island.events.IslandListener.refreshIfConnected();
                 return;
             }
             if ((!IslandConfig.unlocked(c) || IslandConfig.privateSharing(c)) && IslandHub.previewing()) Samples.stop();
@@ -133,11 +169,17 @@ public final class IslandService extends AccessibilityService {
                 Editions.invalidate();
             }
             Tools.attach(this);
-            Advanced.attach(this);
             IslandHub.attach(renderer);
+            getSystemService(DisplayManager.class).registerDisplayListener(display, null);
+            Advanced.attach(this);
+            if (getSystemService(PowerManager.class).isInteractive()) {
+                KeyguardSettle.awaitUnlock(this);
+                Advanced.screenOn(this);
+            }
             dev.island.events.IslandListener.reconnect(this);
             Recovery.clear(this);
-        }
+        } else IslandHub.refresh();
+        IslandListener.refreshIfConnected();
     }
 
     @Override
@@ -181,6 +223,7 @@ public final class IslandService extends AccessibilityService {
         if (automatic != null) { automatic.close(); automatic = null; }
         if (bound == this) bound = null;
         if (renderer != null) {
+            getSystemService(DisplayManager.class).unregisterDisplayListener(display);
             Advanced.detach();
             if (!Advanced.BUILD) getContentResolver().unregisterContentObserver(services);
             unregisterReceiver(screen);
